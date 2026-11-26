@@ -16,7 +16,7 @@
                 Background="{arc:ArcDesignTokenResource Surface}"
                 BorderThickness="0,0,0,1"
                 BorderBrush="{arc:ArcDesignTokenResource BorderSubtle}">
-            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="10">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="10">
                 <arc:Badge Size="Small"
                            Tone="Info"
                            Content="{Binding SessionManager.ActiveSessionSummary}"
@@ -41,7 +41,10 @@
                             VerticalAlignment="Center"
                             Click="OnResetLayout" />
 
-                <arc:ThemeSwitcher Grid.Column="5" IsIconOnly="True" />
+                <arc:Select x:Name="LanguagePicker" Grid.Column="5"
+                            Size="Small" Width="112" VerticalAlignment="Center"
+                            AutomationProperties.Name="组件语言" ToolTip.Tip="组件语言" />
+                <arc:ThemeSwitcher Grid.Column="6" IsIconOnly="True" />
             </Grid>
         </Border>
 

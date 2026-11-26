@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using TKCode.Arc;
+using TKCode.Arc.Localization;
 using Vesper.Services;
 using Vesper.Settings;
 using Vesper.ViewModels;
@@ -18,6 +19,17 @@ public partial class MainView : UserControl
     public MainView()
     {
         InitializeComponent();
+        LanguagePicker.TextSelector = item => AppSetup.Languages[(LanguageTag)item!];
+        LanguagePicker.ItemsSource = AppSetup.Languages.Keys.ToArray();
+        LanguagePicker.SelectedItem = ArcLanguage.Current;
+        LanguagePicker.SelectionChanged += (_, _) =>
+        {
+            var language = (LanguageTag)LanguagePicker.SelectedItem!;
+            ArcLanguage.Set(language);
+            AppSettings.Current.Language = language.Value;
+            AppSettings.Current.TrySavePreferences();
+        };
+
         _declaredLayout = Dock.SaveLayout();
 
         if (AppSettings.Current.DockLayout is { } saved)

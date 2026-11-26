@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Avalonia.Controls;
 using TKCode.Arc;
+using TKCode.Arc.Localization;
 using Vesper.Models;
 
 namespace Vesper.Settings;
@@ -28,6 +29,7 @@ public sealed class AppSettings
     public Guid? CredentialRevision { get; internal set; }
 
     public ArcAppearance Appearance { get; set; } = ArcAppearance.System;
+    public string Language { get; set; } = LanguageTags.ZhCN.Value;
     public string? DockLayout { get; set; }
     public WindowPlacement? Window { get; set; }
 
