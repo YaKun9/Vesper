@@ -1,0 +1,50 @@
+<arc:ArcWindow xmlns="https://github.com/avaloniaui"
+               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+               xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+               xmlns:vm="using:Vesper.ViewModels"
+               x:Class="Vesper.Views.HostEditorWindow"
+               x:DataType="vm:HostEditorViewModel"
+               Width="508"
+               SizeToContent="Height"
+               CanResize="False"
+               CanMinimize="False"
+               UnavailableCaptionButtons="Hide"
+               WindowStartupLocation="CenterOwner">
+    <StackPanel Margin="16" Spacing="10">
+        <Grid ColumnDefinitions="*,144" ColumnSpacing="10">
+            <arc:Input Label="名称" Size="Small" Text="{Binding Name}" Placeholder="生产主节点" />
+            <arc:Input Grid.Column="1" Label="标签" Size="Small" Text="{Binding Tag}" Placeholder="Prod" />
+        </Grid>
+
+        <Grid ColumnDefinitions="*,144" ColumnSpacing="10">
+            <arc:Input Label="主机地址" Size="Small" Text="{Binding Host}" Placeholder="192.168.1.10" />
+            <arc:Input Grid.Column="1" Label="端口" Size="Small" Text="{Binding Port}" Placeholder="22" />
+        </Grid>
+
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+            <arc:Input Label="用户名" Size="Small" Text="{Binding Username}" Placeholder="root" />
+            <arc:PasswordField Grid.Column="1" Label="密码 / 私钥口令" Size="Small" Text="{Binding Password}" />
+        </Grid>
+
+        <arc:Input Label="私钥路径（可选）" Size="Small" Text="{Binding PrivateKeyPath}" Placeholder="~/.ssh/id_ed25519" />
+
+        <TextBlock IsVisible="{Binding HasError}"
+                   Text="{Binding Error}"
+                   Foreground="{arc:ArcDesignTokenResource Danger}"
+                   TextWrapping="Wrap" />
+
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="0,4,0,0">
+            <arc:Button Content="删除"
+                        Variant="Danger"
+                        Size="Small"
+                        IsVisible="{Binding CanDelete}"
+                        Click="OnDelete" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10">
+                <arc:Button Content="取消" Variant="Ghost" Size="Small" IsCancel="True" Click="OnCancel" />
+                <arc:Button Content="保存" Variant="Secondary" Size="Small" IsDefault="True" Click="OnSave" />
+                <arc:Button Content="新标签连接" Variant="Secondary" Size="Small" Click="OnConnectInNewTab" />
+                <arc:Button Content="连接" Variant="Primary" Size="Small" Click="OnConnect" />
+            </StackPanel>
+        </Grid>
+    </StackPanel>
+</arc:ArcWindow>

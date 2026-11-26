@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+             xmlns:lucide="https://github.com/AIDotNet/TKCode.Arc/lucide"
              xmlns:models="using:Vesper.Models"
              xmlns:services="using:Vesper.Services"
              xmlns:views="using:Vesper.Views"
@@ -9,47 +10,70 @@
              x:DataType="vm:MainViewModel"
              x:Class="Vesper.Views.MainView">
 
+    <UserControl.Styles>
+        <Style Selector="arc|Button.activity-button">
+            <Setter Property="Width" Value="34" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Variant" Value="Ghost" />
+            <Setter Property="Size" Value="Small" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="arc|Button.activity-button.pane-visible">
+            <Setter Property="Background" Value="{arc:ArcDesignTokenResource SurfaceMuted}" />
+        </Style>
+        <Style Selector="arc|Button.activity-button.pane-active">
+            <Setter Property="Background" Value="{arc:ArcDesignTokenResource AccentSubtle}" />
+            <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource Foreground}" />
+        </Style>
+    </UserControl.Styles>
+
     <DockPanel>
-        <Border DockPanel.Dock="Top"
-                Height="42"
-                Padding="12,0"
+        <Border DockPanel.Dock="Left"
+                Width="44"
                 Background="{arc:ArcDesignTokenResource Surface}"
-                BorderThickness="0,0,0,1"
-                BorderBrush="{arc:ArcDesignTokenResource BorderSubtle}">
-            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="10">
-                <arc:Badge Size="Small"
-                           Tone="Info"
-                           Content="{Binding SessionManager.ActiveSessionSummary}"
-                           VerticalAlignment="Center" />
-
-                <arc:Button Grid.Column="1"
-                            Content="+ 新建终端标签"
-                            Variant="Secondary"
-                            Size="Small"
-                            VerticalAlignment="Center"
-                            Command="{Binding NewSessionTabCommand}" />
-
-                <arc:Switch Grid.Column="3"
-                            Content="广播键入"
-                            VerticalAlignment="Center"
-                            IsChecked="{Binding SessionManager.IsBroadcastEnabled}" />
-
-                <arc:Button Grid.Column="4"
-                            Content="重置布局"
-                            Variant="Ghost"
-                            Size="Small"
-                            VerticalAlignment="Center"
-                            Click="OnResetLayout" />
-
-                <arc:Select x:Name="LanguagePicker" Grid.Column="5"
-                            Size="Small" Width="112" VerticalAlignment="Center"
-                            AutomationProperties.Name="组件语言" ToolTip.Tip="组件语言" />
-                <arc:ThemeSwitcher Grid.Column="6" IsIconOnly="True" />
-            </Grid>
+                BorderBrush="{arc:ArcDesignTokenResource BorderSubtle}"
+                BorderThickness="0,0,1,0">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Top" Margin="0,6" Spacing="4">
+                    <arc:Button x:Name="HostsActivity"
+                                Classes="activity-button"
+                                AutomationProperties.Name="SSH 主机"
+                                ToolTip.Tip="SSH 主机"
+                                CommandParameter="{Binding #HostsPane}"
+                                Click="OnPaneActivityClick">
+                        <lucide:LucideIcon Kind="Server" Size="17" />
+                    </arc:Button>
+                    <arc:Button x:Name="LogsActivity"
+                                Classes="activity-button"
+                                AutomationProperties.Name="运维日志"
+                                ToolTip.Tip="运维日志"
+                                CommandParameter="{Binding #LogsPane}"
+                                Click="OnPaneActivityClick">
+                        <lucide:LucideIcon Kind="ScrollText" Size="17" />
+                    </arc:Button>
+                    <arc:Button x:Name="AgentActivity"
+                                Classes="activity-button"
+                                AutomationProperties.Name="AI Ops Agent"
+                                ToolTip.Tip="AI Ops Agent"
+                                CommandParameter="{Binding #AgentPane}"
+                                Click="OnPaneActivityClick">
+                        <lucide:LucideIcon Kind="Sparkles" Size="17" />
+                    </arc:Button>
+                </StackPanel>
+                <arc:Button DockPanel.Dock="Bottom"
+                            Classes="activity-button"
+                            Margin="0,6"
+                            AutomationProperties.Name="设置"
+                            ToolTip.Tip="设置"
+                            Click="OnOpenSettings">
+                    <lucide:LucideIcon Kind="Settings" Size="17" />
+                </arc:Button>
+            </DockPanel>
         </Border>
 
         <arc:DockLayout x:Name="Dock"
-                        Margin="6"
+                        Margin="4"
                         DocumentsSource="{Binding SessionManager.Sessions}">
             <arc:DockLayout.DocumentTemplate>
                 <DataTemplate x:DataType="services:SshSessionService">
@@ -74,155 +98,100 @@
 
             <arc:DockSplit Orientation="Horizontal">
                 <!-- SSH 主机 -->
-                <arc:DockGroup Size="24">
-                    <arc:DockPane Id="hosts" Title="SSH 主机" Icon="{x:Static arc:ArcIcons.Server}" PreferredSide="Left">
-                        <DockPanel Margin="10">
-                            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
-                                <TextBlock Text="已保存主机"
-                                           VerticalAlignment="Center"
-                                           FontWeight="SemiBold"
-                                           FontSize="{arc:ArcDesignTokenResource TypeSM}"
-                                           Foreground="{arc:ArcDesignTokenResource Foreground}" />
+                <arc:DockGroup Size="20">
+                    <arc:DockPane x:Name="HostsPane" Id="hosts" Title="SSH 主机"
+                                  Icon="{x:Static arc:ArcIcons.Server}" PreferredSide="Left">
+                        <DockPanel Margin="6">
+                            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="6" Margin="0,0,0,6">
+                                <arc:Input Label="搜索主机"
+                                           IsLabelVisible="False"
+                                           AutomationProperties.Name="搜索主机"
+                                           Size="Small"
+                                           Placeholder="搜索主机"
+                                           ToolTip.Tip="按名称、标签或地址搜索"
+                                           Text="{Binding HostSearch}" />
                                 <arc:Button Grid.Column="1"
-                                            Content="+ 新增主机"
                                             Variant="Secondary"
                                             Size="Small"
-                                            Command="{Binding NewHostCommand}" />
+                                            Width="{arc:ArcDesignTokenResource ControlSizeSM}"
+                                            Padding="0"
+                                            VerticalAlignment="Center"
+                                            AutomationProperties.Name="新增主机"
+                                            ToolTip.Tip="新增主机"
+                                            Click="OnOpenHostEditor">
+                                    <lucide:LucideIcon Kind="Plus" Size="14" />
+                                </arc:Button>
                             </Grid>
 
-                            <Border DockPanel.Dock="Bottom"
-                                    Padding="10"
-                                    Margin="0,8,0,0"
-                                    CornerRadius="8"
-                                    Background="{arc:ArcDesignTokenResource SurfaceMuted}"
-                                    BorderThickness="1"
-                                    BorderBrush="{arc:ArcDesignTokenResource BorderSubtle}">
-                                <StackPanel Spacing="8">
-                                    <TextBlock Text="主机连接配置"
-                                               FontWeight="SemiBold"
-                                               FontSize="{arc:ArcDesignTokenResource TypeXS}"
-                                               Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
-
-                                    <Grid ColumnDefinitions="*,84" ColumnSpacing="8">
-                                        <arc:Input Label="名称"
-                                                   Size="Small"
-                                                   Text="{Binding EditName}"
-                                                   Placeholder="生产主节点" />
-                                        <arc:Input Grid.Column="1"
-                                                   Label="标签"
-                                                   Size="Small"
-                                                   Text="{Binding EditTag}"
-                                                   Placeholder="Prod" />
-                                    </Grid>
-
-                                    <Grid ColumnDefinitions="*,76" ColumnSpacing="8">
-                                        <arc:Input Label="主机地址"
-                                                   Size="Small"
-                                                   Text="{Binding EditHost}"
-                                                   Placeholder="192.168.1.10" />
-                                        <arc:Input Grid.Column="1"
-                                                   Label="端口"
-                                                   Size="Small"
-                                                   Text="{Binding EditPort}"
-                                                   Placeholder="22" />
-                                    </Grid>
-
-                                    <Grid ColumnDefinitions="110,*" ColumnSpacing="8">
-                                        <arc:Input Label="用户名"
-                                                   Size="Small"
-                                                   Text="{Binding EditUsername}"
-                                                   Placeholder="root" />
-                                        <arc:PasswordField Grid.Column="1"
-                                                           Label="密码 / 私钥口令"
-                                                           Size="Small"
-                                                           Text="{Binding EditPassword}" />
-                                    </Grid>
-
-                                    <arc:Input Label="私钥路径（可选）"
-                                               Size="Small"
-                                               Text="{Binding EditPrivateKeyPath}"
-                                               Placeholder="C:\Users\...\id_ed25519" />
-
-                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="6" Margin="0,2,0,0">
-                                        <arc:Button Content="连接主机"
-                                                    Variant="Primary"
-                                                    Size="Small"
-                                                    HorizontalAlignment="Stretch"
-                                                    Command="{Binding ConnectCommand}" />
-                                        <arc:Button Grid.Column="1"
-                                                    Content="+ 新标签连接"
-                                                    Variant="Secondary"
-                                                    Size="Small"
-                                                    HorizontalAlignment="Stretch"
-                                                    Command="{Binding OpenNewSessionAndConnectCommand}" />
-                                    </Grid>
-
-                                    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
-                                        <arc:Button Content="保存修改"
-                                                    Variant="Ghost"
-                                                    Size="Small"
-                                                    HorizontalAlignment="Stretch"
-                                                    Command="{Binding SaveHostCommand}" />
-                                        <arc:Button Grid.Column="1"
-                                                    Content="断开当前"
-                                                    Variant="Ghost"
-                                                    Size="Small"
-                                                    HorizontalAlignment="Stretch"
-                                                    Command="{Binding DisconnectActiveCommand}" />
-                                        <arc:Button Grid.Column="2"
-                                                    Content="删除"
-                                                    Variant="Ghost"
-                                                    Size="Small"
-                                                    HorizontalAlignment="Stretch"
-                                                    Command="{Binding DeleteHostCommand}" />
-                                    </Grid>
-                                </StackPanel>
-                            </Border>
-
                             <ScrollViewer>
-                                <ItemsControl ItemsSource="{Binding Hosts}">
+                                <ItemsControl ItemsSource="{Binding FilteredHosts}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="models:HostProfile">
-                                            <Border Margin="0,0,0,6"
-                                                    Padding="10,8"
-                                                    CornerRadius="8"
+                                            <Border Margin="0,0,0,4"
+                                                    Padding="8,5"
+                                                    CornerRadius="6"
                                                     Background="{arc:ArcDesignTokenResource SurfaceMuted}"
                                                     BorderThickness="1"
                                                     BorderBrush="{arc:ArcDesignTokenResource BorderSubtle}">
-                                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-                                                    <StackPanel Spacing="2" VerticalAlignment="Center">
-                                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                                                    <StackPanel Spacing="1" VerticalAlignment="Center">
+                                                        <Grid ColumnSpacing="4">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="5*" />
+                                                                <ColumnDefinition Width="3*" MaxWidth="46" />
+                                                            </Grid.ColumnDefinitions>
                                                             <TextBlock Text="{Binding Name}"
                                                                        FontWeight="SemiBold"
                                                                        FontSize="{arc:ArcDesignTokenResource TypeSM}"
-                                                                       Foreground="{arc:ArcDesignTokenResource Foreground}"
+                                                                       TextTrimming="CharacterEllipsis"
+                                                                       ToolTip.Tip="{Binding Name}"
                                                                        VerticalAlignment="Center" />
-                                                            <arc:Badge Size="Small"
+                                                            <arc:Badge Grid.Column="1"
+                                                                       Size="Small"
                                                                        Tone="Neutral"
-                                                                       Content="{Binding Tag}"
-                                                                       VerticalAlignment="Center" />
-                                                        </StackPanel>
+                                                                       HorizontalAlignment="Right"
+                                                                       CornerRadius="{arc:ArcDesignTokenResource
+                                                                           RadiusControl}"
+                                                                       ToolTip.Tip="{Binding Tag}">
+                                                                <TextBlock Text="{Binding Tag}"
+                                                                           TextTrimming="CharacterEllipsis" />
+                                                            </arc:Badge>
+                                                        </Grid>
                                                         <TextBlock Text="{Binding EndpointSummary}"
-                                                                   FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}"
-                                                                   FontSize="11.5"
-                                                                   Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
+                                                                   FontFamily="{arc:ArcDesignTokenResource
+                                                                       MonoFontFamily}"
+                                                                   FontSize="{arc:ArcDesignTokenResource TypeXS}"
+                                                                   Foreground="{arc:ArcDesignTokenResource
+                                                                       TextSecondary}"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   ToolTip.Tip="{Binding EndpointSummary}" />
                                                     </StackPanel>
-
-                                                    <arc:Button Grid.Column="1"
-                                                                Content="编辑"
-                                                                Variant="Ghost"
-                                                                Size="Small"
+                                                    <StackPanel Grid.Column="1"
+                                                                Orientation="Horizontal"
                                                                 VerticalAlignment="Center"
-                                                                Command="{Binding #RootView.((vm:MainViewModel)DataContext).SelectHostCommand}"
-                                                                CommandParameter="{Binding}" />
-
-                                                    <arc:Button Grid.Column="2"
-                                                                Content="连接"
-                                                                Variant="Secondary"
-                                                                Size="Small"
-                                                                VerticalAlignment="Center"
-                                                                Command="{Binding #RootView.((vm:MainViewModel)DataContext).QuickConnectHostCommand}"
-                                                                CommandParameter="{Binding}" />
+                                                                Spacing="2">
+                                                        <arc:Button Variant="Ghost"
+                                                                    Size="Small"
+                                                                    Width="24"
+                                                                    Padding="0"
+                                                                    AutomationProperties.Name="编辑主机"
+                                                                    ToolTip.Tip="编辑主机"
+                                                                    Click="OnOpenHostEditor"
+                                                                    CommandParameter="{Binding}">
+                                                            <lucide:LucideIcon Kind="Pencil" Size="14" />
+                                                        </arc:Button>
+                                                        <arc:Button Variant="Ghost"
+                                                                    Size="Small"
+                                                                    Width="24"
+                                                                    Padding="0"
+                                                                    AutomationProperties.Name="连接主机"
+                                                                    ToolTip.Tip="连接主机"
+                                                                    Command="{Binding
+                                                                        #RootView.DataContext.QuickConnectHostCommand}"
+                                                                    CommandParameter="{Binding}">
+                                                            <lucide:LucideIcon Kind="Plug" Size="14" />
+                                                        </arc:Button>
+                                                    </StackPanel>
                                                 </Grid>
                                             </Border>
                                         </DataTemplate>
@@ -234,12 +203,13 @@
                 </arc:DockGroup>
 
                 <!-- 终端与日志 -->
-                <arc:DockSplit Orientation="Vertical" Size="48">
-                    <arc:DockDocumentArea Size="72" />
+                <arc:DockSplit Orientation="Vertical" Size="56">
+                    <arc:DockDocumentArea Size="78" />
 
-                    <arc:DockGroup Size="28">
-                        <arc:DockPane Id="logs" Title="运维日志" Icon="{x:Static arc:ArcIcons.List}" PreferredSide="Bottom">
-                            <DockPanel Margin="10,8">
+                    <arc:DockGroup Size="22" MinSize="96">
+                        <arc:DockPane x:Name="LogsPane" Id="logs" Title="运维日志"
+                                      Icon="{x:Static arc:ArcIcons.List}" PreferredSide="Bottom">
+                            <DockPanel Margin="8,6">
                                 <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
                                     <TextBlock Text="实时事件流（自动保留最近 500 条）"
                                                VerticalAlignment="Center"
@@ -256,21 +226,25 @@
                                     <ItemsControl ItemsSource="{Binding SessionManager.Logs}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="models:LogEntry">
-                                                <Border Padding="6,3"
+                                                <Border Padding="6,2"
                                                         Margin="0,0,0,2"
                                                         CornerRadius="4"
                                                         Background="{arc:ArcDesignTokenResource SurfaceMuted}">
                                                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                                                         <TextBlock Text="{Binding Header}"
-                                                                   FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}"
-                                                                   FontSize="11.5"
-                                                                   Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
+                                                                   FontFamily="{arc:ArcDesignTokenResource
+                                                                       MonoFontFamily}"
+                                                                   FontSize="{arc:ArcDesignTokenResource TypeXS}"
+                                                                   Foreground="{arc:ArcDesignTokenResource
+                                                                       TextSecondary}" />
                                                         <TextBlock Grid.Column="1"
                                                                    Text="{Binding Message}"
-                                                                   FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}"
-                                                                   FontSize="12"
+                                                                   FontFamily="{arc:ArcDesignTokenResource
+                                                                       MonoFontFamily}"
+                                                                   FontSize="{arc:ArcDesignTokenResource TypeSM}"
                                                                    TextWrapping="Wrap"
-                                                                   Foreground="{arc:ArcDesignTokenResource Foreground}" />
+                                                                   Foreground="{arc:ArcDesignTokenResource
+                                                                       Foreground}" />
                                                     </Grid>
                                                 </Border>
                                             </DataTemplate>
@@ -279,105 +253,35 @@
                                 </ScrollViewer>
                             </DockPanel>
                         </arc:DockPane>
-
-                        <arc:DockPane Id="ai-settings" Title="AI 设置" Icon="{x:Static arc:ArcIcons.SlidersHorizontal}" PreferredSide="Bottom">
-                            <ScrollViewer Margin="12,10">
-                                <Grid ColumnDefinitions="*,*"
-                                      RowDefinitions="Auto,Auto"
-                                      ColumnSpacing="12"
-                                      RowSpacing="10"
-                                      MaxWidth="780"
-                                      HorizontalAlignment="Left">
-                                    <arc:Input Label="OpenAI 兼容 Endpoint"
-                                               Size="Small"
-                                               Text="{Binding AiEndpoint}"
-                                               Placeholder="https://api.deepseek.com/v1" />
-
-                                    <arc:Input Grid.Column="1"
-                                               Label="模型名称"
-                                               Size="Small"
-                                               Text="{Binding AiModel}"
-                                               Placeholder="deepseek-chat / gpt-4o-mini" />
-
-                                    <arc:PasswordField Grid.Row="1"
-                                                       Label="API Key"
-                                                       Size="Small"
-                                                       Text="{Binding AiApiKey}" />
-
-                                    <arc:Button Grid.Row="1"
-                                                Grid.Column="1"
-                                                Content="保存并应用 AI 配置"
-                                                Variant="Primary"
-                                                Size="Small"
-                                                HorizontalAlignment="Left"
-                                                VerticalAlignment="Bottom"
-                                                Command="{Binding SaveAiSettingsCommand}" />
-                                </Grid>
-                            </ScrollViewer>
-                        </arc:DockPane>
                     </arc:DockGroup>
                 </arc:DockSplit>
 
                 <!-- AI 助手 -->
-                <arc:DockGroup Size="28">
-                    <arc:DockPane Id="agent" Title="AI Ops Agent" Icon="{x:Static arc:ArcIcons.Sparkles}" PreferredSide="Right">
-                        <DockPanel Margin="10">
-                            <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,8">
-                                <Border Padding="10,6"
-                                        CornerRadius="6"
-                                        Background="{arc:ArcDesignTokenResource SurfaceMuted}"
-                                        BorderThickness="1"
-                                        BorderBrush="{arc:ArcDesignTokenResource BorderSubtle}">
-                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                                        <arc:Badge Size="Small"
-                                                   Tone="{Binding SessionManager.ActiveSession.ConnectionBadgeTone, FallbackValue=Neutral}"
-                                                   Content="{Binding SessionManager.ActiveSession.ConnectionStateText, FallbackValue='无会话'}"
-                                                   VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="1"
-                                                   Text="{Binding SessionManager.ActiveSession.EndpointSummary, FallbackValue='未选择任何终端会话'}"
-                                                   VerticalAlignment="Center"
-                                                   FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}"
-                                                   FontSize="{arc:ArcDesignTokenResource TypeXS}"
-                                                   Foreground="{arc:ArcDesignTokenResource TextSecondary}"
-                                                   TextTrimming="CharacterEllipsis" />
-                                    </Grid>
-                                </Border>
-
-                                <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="6">
-                                    <arc:Button Content="诊断终端报错"
-                                                Variant="Secondary"
-                                                Size="Small"
-                                                HorizontalAlignment="Stretch"
-                                                Command="{Binding DiagnoseTerminalCommand}" />
-                                    <arc:Button Grid.Column="1"
-                                                Content="当前主机体检"
-                                                Variant="Secondary"
-                                                Size="Small"
-                                                HorizontalAlignment="Stretch"
-                                                Command="{Binding QuickHealthCheckCommand}" />
-                                    <arc:Button Grid.Column="2"
-                                                Content="重置"
-                                                Variant="Ghost"
-                                                Size="Small"
-                                                Command="{Binding ClearAgentChatCommand}" />
-                                </Grid>
-                            </StackPanel>
-
-                            <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,8,0,0">
-                                <Border IsVisible="{Binding SessionManager.ActiveSession.HasPendingApproval, FallbackValue=False}"
+                <arc:DockGroup Size="24">
+                    <arc:DockPane x:Name="AgentPane" Id="agent" Title="AI Ops Agent"
+                                  Icon="{x:Static arc:ArcIcons.Sparkles}" PreferredSide="Right">
+                        <DockPanel Margin="6">
+                            <StackPanel DockPanel.Dock="Bottom" Spacing="4" Margin="0,4,0,0">
+                                <Border IsVisible="{Binding SessionManager.ActiveSession.HasPendingApproval,
+                                            FallbackValue=False}"
                                         Padding="10"
                                         CornerRadius="8"
                                         BorderThickness="1"
                                         BorderBrush="{arc:ArcDesignTokenResource Warning}"
                                         Background="{arc:ArcDesignTokenResource WarningSubtle}">
                                     <StackPanel Spacing="6">
-                                        <TextBlock Text="{Binding SessionManager.ActiveSession.PendingApprovalRisk, FallbackValue=''}"
+                                        <TextBlock Text="{Binding SessionManager.ActiveSession.PendingApprovalRisk,
+                                                       FallbackValue=''}"
                                                    FontWeight="SemiBold"
                                                    FontSize="{arc:ArcDesignTokenResource TypeXS}"
                                                    Foreground="{arc:ArcDesignTokenResource Foreground}"
                                                    TextWrapping="Wrap" />
-                                        <Border Padding="8,6" CornerRadius="6" Background="{arc:ArcDesignTokenResource SurfaceMuted}">
-                                            <TextBlock Text="{Binding SessionManager.ActiveSession.PendingApprovalCommand, FallbackValue=''}"
+                                        <Border Padding="8,6"
+                                                CornerRadius="6"
+                                                Background="{arc:ArcDesignTokenResource SurfaceMuted}">
+                                            <TextBlock Text="{Binding
+                                                           SessionManager.ActiveSession.PendingApprovalCommand,
+                                                           FallbackValue=''}"
                                                        FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}"
                                                        FontSize="{arc:ArcDesignTokenResource TypeSM}"
                                                        TextWrapping="Wrap" />
@@ -404,16 +308,36 @@
                                     </StackPanel>
                                 </Border>
 
+                                <WrapPanel ItemSpacing="4" LineSpacing="4">
+                                    <arc:Button Content="诊断报错"
+                                                Variant="Ghost"
+                                                Size="Small"
+                                                Command="{Binding DiagnoseTerminalCommand}" />
+                                    <arc:Button Content="主机体检"
+                                                Variant="Ghost"
+                                                Size="Small"
+                                                Command="{Binding QuickHealthCheckCommand}" />
+                                    <arc:Button Content="重置"
+                                                Variant="Ghost"
+                                                Size="Small"
+                                                ToolTip.Tip="重置当前会话的 AI 排障对话"
+                                                Command="{Binding ClearAgentChatCommand}" />
+                                </WrapPanel>
+
                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                                     <arc:Input Label="向 Ops Agent 提问"
                                                IsLabelVisible="False"
                                                Text="{Binding AgentPrompt}"
-                                               Placeholder="向当前会话的 Ops Agent 提问（回车发送）…"
+                                               Size="Small"
+                                               VerticalAlignment="Center"
+                                               Placeholder="输入问题…"
+                                               ToolTip.Tip="回车发送"
                                                KeyDown="OnAgentPromptKeyDown" />
                                     <arc:Button Grid.Column="1"
                                                 Content="发送"
                                                 Variant="Primary"
-                                                VerticalAlignment="Top"
+                                                Size="Small"
+                                                VerticalAlignment="Center"
                                                 Command="{Binding SendAgentPromptCommand}" />
                                 </Grid>
                             </StackPanel>
@@ -422,23 +346,28 @@
                                 <ItemsControl ItemsSource="{Binding SessionManager.ActiveSession.ChatMessages}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="models:AgentChatMessage">
-                                            <Border Margin="0,0,0,10"
-                                                    Padding="10,8"
-                                                    CornerRadius="8"
+                                            <Border Margin="0,0,0,6"
+                                                    Padding="8,6"
+                                                    CornerRadius="6"
                                                     BorderThickness="1"
                                                     BorderBrush="{arc:ArcDesignTokenResource BorderSubtle}"
                                                     Background="{arc:ArcDesignTokenResource SurfaceMuted}">
                                                 <StackPanel Spacing="6">
-                                                    <Grid ColumnDefinitions="*,Auto">
+                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                                                         <TextBlock Text="{Binding Author}"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   ToolTip.Tip="{Binding Author}"
                                                                    FontWeight="SemiBold"
                                                                    FontSize="{arc:ArcDesignTokenResource TypeXS}"
-                                                                   Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
+                                                                   Foreground="{arc:ArcDesignTokenResource
+                                                                       TextSecondary}" />
                                                         <TextBlock Grid.Column="1"
                                                                    Text="{Binding Timestamp}"
-                                                                   FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}"
-                                                                   FontSize="11"
-                                                                   Foreground="{arc:ArcDesignTokenResource TextMuted}" />
+                                                                   FontFamily="{arc:ArcDesignTokenResource
+                                                                       MonoFontFamily}"
+                                                                   FontSize="{arc:ArcDesignTokenResource TypeXS}"
+                                                                   Foreground="{arc:ArcDesignTokenResource
+                                                                       TextMuted}" />
                                                     </Grid>
 
                                                     <ItemsControl IsVisible="{Binding HasToolCalls}"
@@ -449,11 +378,15 @@
                                                                         Padding="6,3"
                                                                         CornerRadius="4"
                                                                         BorderThickness="1"
-                                                                        BorderBrush="{arc:ArcDesignTokenResource BorderSubtle}">
+                                                                        BorderBrush="{arc:ArcDesignTokenResource
+                                                                            BorderSubtle}">
                                                                     <TextBlock Text="{Binding DisplayText}"
-                                                                               FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}"
-                                                                               FontSize="11.5"
-                                                                               Foreground="{arc:ArcDesignTokenResource TextSecondary}"
+                                                                               FontFamily="{arc:ArcDesignTokenResource
+                                                                                   MonoFontFamily}"
+                                                                               FontSize="{arc:ArcDesignTokenResource
+                                                                                   TypeXS}"
+                                                                               Foreground="{arc:ArcDesignTokenResource
+                                                                                   TextSecondary}"
                                                                                TextWrapping="Wrap" />
                                                                 </Border>
                                                             </DataTemplate>

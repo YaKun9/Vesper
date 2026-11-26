@@ -6,6 +6,7 @@ using Avalonia.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using TKCode.Terminal.Core;
 using Vesper.Services;
+using Vesper.Settings;
 
 namespace Vesper.Views;
 
@@ -28,12 +29,16 @@ public partial class TerminalSessionView : UserControl
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        var settings = AppSettings.Current;
+        Terminal.FontSize = settings.TerminalFontSize;
+        settings.TerminalFontSizeChanged += OnTerminalFontSizeChanged;
         _sessionManager ??= App.Services?.GetService<SessionManager>();
         BindSession(DataContext as SshSessionService);
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        AppSettings.Current.TerminalFontSizeChanged -= OnTerminalFontSizeChanged;
         UnbindSession();
         base.OnDetachedFromVisualTree(e);
     }
@@ -77,6 +82,12 @@ public partial class TerminalSessionView : UserControl
     private void OnTerminalFrameUpdated(FrameSnapshot snapshot)
     {
         Dispatcher.UIThread.Post(() => Terminal.Snapshot = snapshot, DispatcherPriority.Render);
+    }
+
+    private void OnTerminalFontSizeChanged(double size)
+    {
+        Terminal.FontSize = size;
+        SyncSizeToSession(Terminal.Bounds.Size);
     }
 
     private void OnTerminalSizeChanged(object? sender, SizeChangedEventArgs e)

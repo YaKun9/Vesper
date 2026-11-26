@@ -2,6 +2,8 @@
 
 [README](README.md) 说明项目用途和运行方式。修改业务行为前，先查[已实施的决定](.agents/notes/implemented/)中与任务相关的记录，再核对当前代码。代码能说明现在怎么做，不代表每个实现细节都是长期要求。
 
+新增或修改 TKCode.Arc 界面前，从[官方文档索引（llms.txt）](https://docs.tkcode.si/llms.txt)定位并查阅相关控件的 Markdown 文档，具体 API 按 [Directory.Packages.props](Directory.Packages.props) 锁定的版本核对。
+
 生成 Git 提交信息时，遵循[提交信息规范](.github/copilot-instructions.md)。
 
 ## 提案不是授权

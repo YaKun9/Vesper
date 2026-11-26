@@ -3,7 +3,9 @@
                xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
                xmlns:lucide="https://github.com/AIDotNet/TKCode.Arc/lucide"
                xmlns:views="using:Vesper.Views"
+               xmlns:vm="using:Vesper.ViewModels"
                x:Class="Vesper.Views.MainWindow"
+               x:DataType="vm:MainViewModel"
                Title="Vesper"
                Width="1280"
                Height="800"
@@ -15,6 +17,19 @@
             <arc:TitleBar.Icon>
                 <lucide:LucideIcon Kind="Sparkles" Size="14" VerticalAlignment="Center" />
             </arc:TitleBar.Icon>
+            <arc:TitleBar.RightContent>
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <arc:Button Content="+ 新建终端"
+                                Variant="Ghost"
+                                Size="Small"
+                                VerticalAlignment="Center"
+                                Command="{Binding NewSessionTabCommand}" />
+                    <arc:Switch Content="广播键入"
+                                MinHeight="{arc:ArcDesignTokenResource ControlSizeSM}"
+                                VerticalAlignment="Center"
+                                IsChecked="{Binding SessionManager.IsBroadcastEnabled}" />
+                </StackPanel>
+            </arc:TitleBar.RightContent>
         </arc:TitleBar>
     </arc:ArcWindow.TitleBar>
     <views:MainView />

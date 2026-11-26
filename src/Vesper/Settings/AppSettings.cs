@@ -13,12 +13,16 @@ namespace Vesper.Settings;
 /// </summary>
 public sealed class AppSettings
 {
+    internal const int MinimumTerminalFontSize = 11;
+    internal const int MaximumTerminalFontSize = 20;
+
     private ISettingsStore _store = null!;
 
     public static AppSettings Current => field ??= Load(Store);
 
     public static string DefaultPath { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify),
+        Environment.GetFolderPath(
+            Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify),
         "Vesper",
         "settings.json");
 
@@ -31,6 +35,27 @@ public sealed class AppSettings
     public string Language { get; set; } = LanguageTags.ZhCN.Value;
     public string? DockLayout { get; set; }
     public WindowPlacement? Window { get; set; }
+
+    public double TerminalFontSize
+    {
+        get;
+        set
+        {
+            if (double.IsNaN(value))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value));
+            }
+
+            var size = Math.Clamp(Math.Round(value), MinimumTerminalFontSize, MaximumTerminalFontSize);
+            if (size != field)
+            {
+                field = size;
+                TerminalFontSizeChanged?.Invoke(size);
+            }
+        }
+    } = 13;
+
+    public event Action<double>? TerminalFontSizeChanged;
 
     public List<HostProfile> Hosts { get; set; } =
     [

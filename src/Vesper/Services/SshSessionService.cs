@@ -48,7 +48,6 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     public string DockTitle => Title;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusBadge))]
     [NotifyPropertyChangedFor(nameof(ConnectionStateText))]
     [NotifyPropertyChangedFor(nameof(ConnectionBadgeTone))]
     [NotifyPropertyChangedFor(nameof(CanConnect))]
@@ -56,7 +55,6 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     private bool _isConnected;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusBadge))]
     [NotifyPropertyChangedFor(nameof(ConnectionStateText))]
     [NotifyPropertyChangedFor(nameof(ConnectionBadgeTone))]
     [NotifyPropertyChangedFor(nameof(CanConnect))]
@@ -74,10 +72,6 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     public BadgeTone ConnectionBadgeTone => IsConnecting
         ? BadgeTone.Warning
         : (IsConnected ? BadgeTone.Success : BadgeTone.Neutral);
-
-    public string StatusBadge => IsConnecting
-        ? $"连接中 · {Profile.EndpointSummary}"
-        : (IsConnected ? $"已连接 · {Profile.EndpointSummary}" : $"未连接 · {Profile.EndpointSummary}");
 
     public ObservableCollection<AgentChatMessage> ChatMessages { get; } = [];
 
@@ -103,7 +97,6 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     public string PendingApprovalReason => PendingApproval?.Reason ?? string.Empty;
 
     public event Action<FrameSnapshot>? FrameUpdated;
-    public event Action<SshSessionService>? StateChanged;
 
     public SshSessionService(HostProfile profile, Action<string, string, LogLevel>? logger = null)
     {
@@ -132,7 +125,6 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         Profile.Tag = updated.Tag;
         Profile.Password = updated.Password;
         Profile.PrivateKeyPath = updated.PrivateKeyPath;
-        OnPropertyChanged(nameof(StatusBadge));
         UpdateTabTitle(null);
     }
 
@@ -189,7 +181,8 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
 
         SetConnectingState(true);
         Log($"正在连接 {Profile.EndpointSummary} ...", LogLevel.Info);
-        WriteLocalAnsi($"\r\n\x1b[36m[Vesper]\x1b[0m 正在连接 \x1b[1m{Profile.Name} ({Profile.EndpointSummary})\x1b[0m ...\r\n");
+        WriteLocalAnsi(
+            $"\r\n\x1b[36m[Vesper]\x1b[0m 正在连接 \x1b[1m{Profile.Name} ({Profile.EndpointSummary})\x1b[0m ...\r\n");
 
         SshClient? client = null;
         ShellStream? stream = null;
@@ -691,7 +684,6 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         {
             IsConnecting = connecting;
             UpdateTabTitle(null);
-            StateChanged?.Invoke(this);
         }
         else
         {
@@ -699,7 +691,6 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
             {
                 IsConnecting = connecting;
                 UpdateTabTitle(null);
-                StateChanged?.Invoke(this);
             });
         }
     }
@@ -710,7 +701,6 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         {
             IsConnected = connected;
             UpdateTabTitle(null);
-            StateChanged?.Invoke(this);
         }
         else
         {
@@ -718,17 +708,15 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
             {
                 IsConnected = connected;
                 UpdateTabTitle(null);
-                StateChanged?.Invoke(this);
             });
         }
     }
 
     private void UpdateTabTitle(string? remoteOscTitle)
     {
-        var body = string.IsNullOrWhiteSpace(remoteOscTitle)
+        Title = string.IsNullOrWhiteSpace(remoteOscTitle)
             ? Profile.Name
             : $"{Profile.Name} · {remoteOscTitle.Trim()}";
-        Title = IsConnected ? $"{body} [已连接]" : body;
     }
 
     private void Log(string message, LogLevel level)
@@ -788,9 +776,11 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         public void Bell() { }
         public void TitleChanged(string title) => PostForCurrentStream(() => owner.UpdateTabTitle(title));
         public void WorkingDirectoryChanged(string raw) { }
-        public ClipboardWriteResult ClipboardWrite(ClipboardTarget target, string mime, ReadOnlySpan<byte> data) => default;
+        public ClipboardWriteResult ClipboardWrite(ClipboardTarget target, string mime, ReadOnlySpan<byte> data) =>
+            default;
         public ClipboardReadDecision ClipboardRead(in PendingClipboardRead request) => default;
-        public void Notification(string title, string body) => PostForCurrentStream(() => owner.Log($"{title}: {body}", LogLevel.Info));
+        public void Notification(string title, string body) =>
+            PostForCurrentStream(() => owner.Log($"{title}: {body}", LogLevel.Info));
         public void Progress(ProgressState state, int? percent) { }
         public void SemanticPrompt(in SemanticPromptEvent e) { }
         public void RenderHold(bool hold) { }
