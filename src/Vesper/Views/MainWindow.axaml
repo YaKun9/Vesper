@@ -1,0 +1,21 @@
+<arc:ArcWindow xmlns="https://github.com/avaloniaui"
+               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+               xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+               xmlns:lucide="https://github.com/AIDotNet/TKCode.Arc/lucide"
+               xmlns:views="using:Vesper.Views"
+               x:Class="Vesper.Views.MainWindow"
+               Title="Vesper"
+               Width="1280"
+               Height="800"
+               MinWidth="800"
+               MinHeight="520"
+               WindowStartupLocation="CenterScreen">
+    <arc:ArcWindow.TitleBar>
+        <arc:TitleBar>
+            <arc:TitleBar.Icon>
+                <lucide:LucideIcon Kind="Sparkles" Size="14" VerticalAlignment="Center" />
+            </arc:TitleBar.Icon>
+        </arc:TitleBar>
+    </arc:ArcWindow.TitleBar>
+    <views:MainView />
+</arc:ArcWindow>

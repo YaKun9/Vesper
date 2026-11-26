@@ -1,0 +1,811 @@
+using System.Collections.ObjectModel;
+using System.Text;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Agents.AI;
+using Renci.SshNet;
+using TKCode.Arc;
+using TKCode.Terminal.Core;
+using Vesper.Models;
+
+namespace Vesper.Services;
+
+public sealed partial class SshSessionService : ObservableObject, IDockItem, IDisposable, IAsyncDisposable
+{
+    private readonly object _coreLock = new();
+    private readonly TerminalCore _core;
+    private readonly InputEncoder _inputEncoder = new();
+    private readonly TerminalEffectsBridge _effects;
+    private readonly Action<string, string, LogLevel>? _logger;
+
+    private SshClient? _sshClient;
+    private SftpClient? _sftpClient;
+    private ShellStream? _shellStream;
+    private CancellationTokenSource? _connectCts;
+    private CancellationTokenSource? _readCts;
+    private CancellationTokenSource? _agentTurnCts;
+    private Task _connectTask = Task.CompletedTask;
+    private Task _readTask = Task.CompletedTask;
+    private Task _closeTask = Task.CompletedTask;
+    private bool _disposed;
+
+    private int _columns = 100;
+    private int _rows = 30;
+    private int _cellWidth = 8;
+    private int _cellHeight = 16;
+
+    public string SessionId { get; } = Guid.NewGuid().ToString("N")[..8];
+    public string DockId => $"doc:ssh-{SessionId}";
+    private HostProfile Profile { get; }
+    public string HostName => Profile.Name;
+    internal bool HasSameTarget(HostProfile profile) => Profile.HasSameTarget(profile);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DockTitle))]
+    private string _title;
+
+    public string DockTitle => Title;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatusBadge))]
+    [NotifyPropertyChangedFor(nameof(ConnectionStateText))]
+    [NotifyPropertyChangedFor(nameof(ConnectionBadgeTone))]
+    [NotifyPropertyChangedFor(nameof(CanConnect))]
+    [NotifyPropertyChangedFor(nameof(CanDisconnect))]
+    private bool _isConnected;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatusBadge))]
+    [NotifyPropertyChangedFor(nameof(ConnectionStateText))]
+    [NotifyPropertyChangedFor(nameof(ConnectionBadgeTone))]
+    [NotifyPropertyChangedFor(nameof(CanConnect))]
+    [NotifyPropertyChangedFor(nameof(CanDisconnect))]
+    private bool _isConnecting;
+
+    public bool CanConnect => !IsConnecting && !_disposed;
+    public bool CanDisconnect => IsConnected || IsConnecting;
+    public string EndpointSummary => Profile.EndpointSummary;
+
+    public string ConnectionStateText => IsConnecting
+        ? "连接中"
+        : (IsConnected ? "已连接" : "未连接");
+
+    public BadgeTone ConnectionBadgeTone => IsConnecting
+        ? BadgeTone.Warning
+        : (IsConnected ? BadgeTone.Success : BadgeTone.Neutral);
+
+    public string StatusBadge => IsConnecting
+        ? $"连接中 · {Profile.EndpointSummary}"
+        : (IsConnected ? $"已连接 · {Profile.EndpointSummary}" : $"未连接 · {Profile.EndpointSummary}");
+
+    public ObservableCollection<AgentChatMessage> ChatMessages { get; } = [];
+
+    internal AgentSession? AgentSession { get; set; }
+
+    [ObservableProperty]
+    private bool _isAgentBusy;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPendingApproval))]
+    [NotifyPropertyChangedFor(nameof(PendingApprovalRisk))]
+    [NotifyPropertyChangedFor(nameof(PendingApprovalCommand))]
+    [NotifyPropertyChangedFor(nameof(PendingApprovalReason))]
+    private PendingApprovalItem? _pendingApproval;
+
+    public bool HasPendingApproval => PendingApproval is not null;
+
+    public string PendingApprovalRisk => PendingApproval is null
+        ? string.Empty
+        : $"[{PendingApproval.RiskLevel}] {PendingApproval.ToolName} · {Profile.Name} ({Profile.EndpointSummary})";
+
+    public string PendingApprovalCommand => PendingApproval?.CommandPreview ?? string.Empty;
+    public string PendingApprovalReason => PendingApproval?.Reason ?? string.Empty;
+
+    public event Action<FrameSnapshot>? FrameUpdated;
+    public event Action<SshSessionService>? StateChanged;
+
+    public SshSessionService(HostProfile profile, Action<string, string, LogLevel>? logger = null)
+    {
+        Profile = profile.Clone();
+        _logger = logger;
+        _title = Profile.Name;
+
+        _effects = new TerminalEffectsBridge(this);
+        var options = new TerminalCoreOptions(new TerminalSize(_columns, _rows, _cellWidth, _cellHeight))
+        {
+            ScrollbackMaxLines = 5000
+        };
+        _core = TerminalCore.Create(in options, _effects);
+        WriteWelcomeBanner();
+        ResetChat(includeWelcome: true);
+    }
+
+    public void RefreshSameTargetCredentials(HostProfile updated)
+    {
+        if (!Profile.HasSameTarget(updated))
+        {
+            throw new InvalidOperationException("禁止将已有会话实例换绑到另一台远程主机。");
+        }
+
+        Profile.Name = updated.Name;
+        Profile.Tag = updated.Tag;
+        Profile.Password = updated.Password;
+        Profile.PrivateKeyPath = updated.PrivateKeyPath;
+        OnPropertyChanged(nameof(StatusBadge));
+        UpdateTabTitle(null);
+    }
+
+    // 会话持有取消源；每个回合只借用令牌，并自行释放与外部调用关联的取消源。
+    internal CancellationToken AgentCancellation => (_agentTurnCts ??= new()).Token;
+
+    internal void InvalidateAgentContext()
+    {
+        _agentTurnCts?.Cancel();
+        _agentTurnCts?.Dispose();
+        _agentTurnCts = null;
+        PendingApproval = null;
+        AgentSession = null;
+    }
+
+    public FrameSnapshot? CaptureFrame(bool force = false)
+    {
+        lock (_coreLock)
+        {
+            return _disposed ? null : _core.CaptureFrame(force);
+        }
+    }
+
+    [RelayCommand]
+    private async Task Connect(CancellationToken ct)
+    {
+        try
+        {
+            await ConnectAsync(ct);
+        }
+        catch (Exception)
+        {
+            // ConnectCoreAsync 已把失败原因写入当前终端与日志，按钮不再把异常抛到 UI 线程。
+        }
+    }
+
+    public Task ConnectAsync(CancellationToken ct = default)
+    {
+        if (IsConnecting || _disposed)
+        {
+            return _connectTask;
+        }
+
+        return _connectTask = ConnectCoreAsync(ct);
+    }
+
+    private async Task ConnectCoreAsync(CancellationToken ct)
+    {
+        Disconnect();
+
+        var connectCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        _connectCts = connectCts;
+        var token = connectCts.Token;
+
+        SetConnectingState(true);
+        Log($"正在连接 {Profile.EndpointSummary} ...", LogLevel.Info);
+        WriteLocalAnsi($"\r\n\x1b[36m[Vesper]\x1b[0m 正在连接 \x1b[1m{Profile.Name} ({Profile.EndpointSummary})\x1b[0m ...\r\n");
+
+        SshClient? client = null;
+        ShellStream? stream = null;
+        SftpClient? sftp = null;
+
+        try
+        {
+            await _readTask;
+            token.ThrowIfCancellationRequested();
+            var authMethods = BuildAuthMethods(Profile);
+            var connInfo = new ConnectionInfo(Profile.Host, Profile.Port, Profile.Username, authMethods)
+            {
+                Timeout = TimeSpan.FromSeconds(15)
+            };
+
+            client = new SshClient(connInfo);
+            await client.ConnectAsync(token);
+
+            if (_disposed || token.IsCancellationRequested)
+            {
+                throw new OperationCanceledException(token);
+            }
+
+            stream = client.CreateShellStream(
+                terminalName: "xterm-256color",
+                columns: (uint)_columns,
+                rows: (uint)_rows,
+                width: (uint)(_columns * _cellWidth),
+                height: (uint)(_rows * _cellHeight),
+                bufferSize: 4096);
+
+            try
+            {
+                sftp = new SftpClient(connInfo);
+                await sftp.ConnectAsync(token);
+            }
+            catch (OperationCanceledException) when (_disposed || token.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                DisposeTempResources(null, sftp, null);
+                sftp = null;
+                Log($"SFTP 辅助通道未建立（不影响终端使用）：{ex.Message}", LogLevel.Warning);
+            }
+
+            lock (_coreLock)
+            {
+                if (_disposed || token.IsCancellationRequested)
+                {
+                    throw new OperationCanceledException(token);
+                }
+                _core.Reset();
+            }
+
+            _sshClient = client;
+            _shellStream = stream;
+            _sftpClient = sftp;
+            client = null;
+            stream = null;
+            sftp = null;
+
+            _readCts = new CancellationTokenSource();
+            var readStream = _shellStream;
+            var readToken = _readCts.Token;
+            _readTask = Task.Run(() => ReadLoopAsync(readStream, readToken), CancellationToken.None);
+
+            SetConnectedState(true);
+            Log($"已连接 {Profile.Name} ({Profile.EndpointSummary})", LogLevel.Success);
+        }
+        catch (OperationCanceledException)
+        {
+            SetConnectedState(false);
+            if (!_disposed)
+            {
+                Log($"已取消连接 {Profile.Name} ({Profile.EndpointSummary})", LogLevel.Info);
+                WriteLocalAnsi($"\r\n\x1b[33m[Vesper] 连接已取消。\x1b[0m\r\n");
+            }
+        }
+        catch (Exception ex)
+        {
+            SetConnectedState(false);
+            Log($"连接失败：{ex.Message}", LogLevel.Error);
+            WriteLocalAnsi($"\r\n\x1b[31m[Vesper] 连接失败：{ex.Message}\x1b[0m\r\n");
+            throw;
+        }
+        finally
+        {
+            DisposeTempResources(stream, sftp, client);
+            if (ReferenceEquals(_connectCts, connectCts))
+            {
+                _connectCts = null;
+            }
+            connectCts.Dispose();
+            SetConnectingState(false);
+        }
+    }
+
+    [RelayCommand]
+    public void Disconnect()
+    {
+        var wasConnectedOrConnecting = _sshClient is not null || IsConnected || IsConnecting;
+
+        _connectCts?.Cancel();
+
+        InvalidateAgentContext();
+
+        _readCts?.Cancel();
+        _readCts?.Dispose();
+        _readCts = null;
+
+        DisposeTempResources(_shellStream, _sftpClient, _sshClient);
+        _shellStream = null;
+        _sftpClient = null;
+        _sshClient = null;
+
+        SetConnectedState(false);
+
+        if (wasConnectedOrConnecting)
+        {
+            Log($"已断开 {Profile.Name} ({Profile.EndpointSummary})", LogLevel.Info);
+            if (!_disposed)
+            {
+                WriteLocalAnsi($"\r\n\x1b[33m[Vesper] 已断开与 {Profile.EndpointSummary} 的连接。\x1b[0m\r\n");
+            }
+        }
+    }
+
+    [RelayCommand]
+    public void ClearTerminal()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (IsConnected)
+        {
+            SendText("\x0c");
+        }
+        else
+        {
+            lock (_coreLock)
+            {
+                _core.Reset();
+            }
+            WriteWelcomeBanner();
+        }
+    }
+
+    public void ResetChat(bool includeWelcome = true)
+    {
+        InvalidateAgentContext();
+        ChatMessages.Clear();
+
+        if (includeWelcome)
+        {
+            ChatMessages.Add(AgentChatMessage.CreateStatic(
+                AgentMessageRole.System,
+                "Vesper Ops Agent",
+                $"当前主机：**{Profile.Name}**（{Profile.EndpointSummary}）。自定义命令需要你批准后才会执行。"));
+        }
+    }
+
+    public void Resize(int columns, int rows, int cellWidth, int cellHeight)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        columns = Math.Max(20, columns);
+        rows = Math.Max(6, rows);
+        if (columns == _columns && rows == _rows && cellWidth == _cellWidth && cellHeight == _cellHeight)
+        {
+            return;
+        }
+
+        _columns = columns;
+        _rows = rows;
+        _cellWidth = Math.Max(1, cellWidth);
+        _cellHeight = Math.Max(1, cellHeight);
+
+        FrameSnapshot? snapshot;
+        lock (_coreLock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+            _core.Resize(new TerminalSize(_columns, _rows, _cellWidth, _cellHeight));
+            snapshot = _core.CaptureFrame(force: true);
+        }
+
+        if (snapshot is not null)
+        {
+            FrameUpdated?.Invoke(snapshot);
+        }
+
+        if (_shellStream is not null && IsConnected)
+        {
+            try
+            {
+                _shellStream.ChangeWindowSize(
+                    (uint)_columns,
+                    (uint)_rows,
+                    (uint)(_columns * _cellWidth),
+                    (uint)(_rows * _cellHeight));
+            }
+            catch (Exception ex)
+            {
+                Log($"同步窗口尺寸失败：{ex.Message}", LogLevel.Warning);
+            }
+        }
+    }
+
+    public void SendKey(KeyInput keyInput)
+    {
+        if (_disposed || !IsConnected || _shellStream is null)
+        {
+            return;
+        }
+
+        Span<byte> buffer = stackalloc byte[128];
+        int written;
+        lock (_coreLock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+            var modes = _core.ReadInputModes();
+            _inputEncoder.Apply(in modes);
+            written = _inputEncoder.EncodeKey(in keyInput, buffer);
+        }
+
+        if (written > 0)
+        {
+            WriteToStream(buffer[..written]);
+        }
+    }
+
+    public void SendText(string text)
+    {
+        if (_disposed || string.IsNullOrEmpty(text))
+        {
+            return;
+        }
+
+        if (!IsConnected || _shellStream is null)
+        {
+            WriteLocalAnsi(text);
+            return;
+        }
+
+        var bytes = Encoding.UTF8.GetBytes(text);
+        WriteToStream(bytes);
+    }
+
+    public void SendCommandToTerminal(string command)
+    {
+        var normalized = command.TrimEnd('\r', '\n') + "\n";
+        SendText(normalized);
+    }
+
+    public void WriteLocalAnsi(string ansiText)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        var bytes = Encoding.UTF8.GetBytes(ansiText);
+        FrameSnapshot? snapshot;
+        lock (_coreLock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+            _core.Write(bytes);
+            snapshot = _core.CaptureFrame(force: false);
+        }
+        if (snapshot is not null)
+        {
+            FrameUpdated?.Invoke(snapshot);
+        }
+    }
+
+    public string ReadTerminalTail(int maxLines = 80)
+    {
+        string raw;
+        lock (_coreLock)
+        {
+            if (_disposed)
+            {
+                return string.Empty;
+            }
+            raw = _core.FormatPlainText();
+        }
+
+        var lines = raw.Replace("\r\n", "\n").Split('\n');
+        var nonEmptyEnd = lines.Length;
+        while (nonEmptyEnd > 0 && string.IsNullOrWhiteSpace(lines[nonEmptyEnd - 1]))
+        {
+            nonEmptyEnd--;
+        }
+
+        var take = Math.Clamp(maxLines, 10, 300);
+        var start = Math.Max(0, nonEmptyEnd - take);
+        var tail = string.Join('\n', lines[start..nonEmptyEnd]);
+        return SensitiveDataRedactor.Redact(tail);
+    }
+
+    public async Task<(int ExitCode, string Output, string Error)> ExecuteRemoteCommandAsync(
+        string command,
+        CancellationToken ct = default)
+    {
+        if (_disposed || _sshClient is not { IsConnected: true })
+        {
+            throw new InvalidOperationException($"会话 [{Profile.Name}] 当前尚未连接 SSH 服务器。");
+        }
+
+        using var cmd = _sshClient.CreateCommand(command);
+        cmd.CommandTimeout = TimeSpan.FromSeconds(30);
+        await cmd.ExecuteAsync(ct);
+
+        var stdout = SensitiveDataRedactor.Redact(cmd.Result ?? string.Empty);
+        var stderr = SensitiveDataRedactor.Redact(cmd.Error ?? string.Empty);
+        return (cmd.ExitStatus ?? -1, stdout, stderr);
+    }
+
+    public async Task<string> ReadRemoteFileAsync(string remotePath, CancellationToken ct = default)
+    {
+        if (_disposed || _sftpClient is not { IsConnected: true } client)
+        {
+            throw new InvalidOperationException($"会话 [{Profile.Name}] 的 SFTP 通道未连接，无法读取远程文件。");
+        }
+
+        using var stream = await client.OpenAsync(remotePath, FileMode.Open, FileAccess.Read, ct);
+        var buffer = new byte[128 * 1024];
+        var count = await stream.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, ct);
+        // 保留 StreamReader 的 BOM 检测，限制的是远端读取字节而非解码后的字符。
+        using var reader = new StreamReader(new MemoryStream(buffer, 0, count), Encoding.UTF8);
+        return SensitiveDataRedactor.Redact(reader.ReadToEnd());
+    }
+
+    private async Task ReadLoopAsync(ShellStream stream, CancellationToken ct)
+    {
+        var buffer = new byte[8192];
+        try
+        {
+            while (!ct.IsCancellationRequested && !_disposed)
+            {
+                var read = await stream.ReadAsync(buffer.AsMemory(), ct);
+                if (read <= 0)
+                {
+                    break;
+                }
+
+                FrameSnapshot? snapshot;
+                lock (_coreLock)
+                {
+                    if (_disposed || ct.IsCancellationRequested)
+                    {
+                        break;
+                    }
+                    _core.Write(buffer.AsSpan(0, read));
+                    snapshot = _core.CaptureFrame(force: false);
+                }
+
+                if (snapshot is not null && !_disposed)
+                {
+                    FrameUpdated?.Invoke(snapshot);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // 主动断开或销毁会话触发的读取取消属于正常生命周期结束。
+        }
+        catch (Exception ex)
+        {
+            if (!_disposed && !ct.IsCancellationRequested)
+            {
+                Log($"SSH 读取中断：{ex.Message}", LogLevel.Warning);
+                WriteLocalAnsi($"\r\n\x1b[31m[Vesper] 连接中断：{ex.Message}\x1b[0m\r\n");
+            }
+        }
+        finally
+        {
+            if (!ct.IsCancellationRequested && !_disposed)
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (ReferenceEquals(_shellStream, stream))
+                    {
+                        Disconnect();
+                    }
+                });
+            }
+        }
+    }
+
+    internal void WriteToStream(ReadOnlySpan<byte> data)
+    {
+        if (_disposed || _shellStream is null || data.IsEmpty)
+        {
+            return;
+        }
+
+        try
+        {
+            _shellStream.Write(data.ToArray(), 0, data.Length);
+            _shellStream.Flush();
+        }
+        catch (Exception ex)
+        {
+            Log($"写入终端流失败：{ex.Message}", LogLevel.Error);
+        }
+    }
+
+    private static void DisposeTempResources(ShellStream? stream, SftpClient? sftp, SshClient? client)
+    {
+        try
+        {
+            stream?.Dispose();
+        }
+        catch (Exception)
+        {
+            // 半途取消连接时清理临时 ShellStream 的异常可安全忽略。
+        }
+
+        try
+        {
+            sftp?.Disconnect();
+        }
+        catch (Exception)
+        {
+            // 半途取消连接时断开临时 SftpClient 的异常可安全忽略。
+        }
+
+        try
+        {
+            sftp?.Dispose();
+        }
+        catch (Exception)
+        {
+            // 半途取消连接时释放临时 SftpClient 的异常可安全忽略。
+        }
+
+        try
+        {
+            client?.Disconnect();
+        }
+        catch (Exception)
+        {
+            // 半途取消连接时断开临时 SshClient 的异常可安全忽略。
+        }
+
+        try
+        {
+            client?.Dispose();
+        }
+        catch (Exception)
+        {
+            // 半途取消连接时释放临时 SshClient 的异常可安全忽略。
+        }
+    }
+
+    private static AuthenticationMethod[] BuildAuthMethods(HostProfile profile)
+    {
+        var list = new List<AuthenticationMethod>();
+        if (!string.IsNullOrWhiteSpace(profile.PrivateKeyPath) && File.Exists(profile.PrivateKeyPath))
+        {
+            var keyFile = string.IsNullOrEmpty(profile.Password)
+                ? new PrivateKeyFile(profile.PrivateKeyPath)
+                : new PrivateKeyFile(profile.PrivateKeyPath, profile.Password);
+            list.Add(new PrivateKeyAuthenticationMethod(profile.Username, keyFile));
+        }
+
+        if (!string.IsNullOrEmpty(profile.Password))
+        {
+            list.Add(new PasswordAuthenticationMethod(profile.Username, profile.Password));
+        }
+
+        if (list.Count == 0)
+        {
+            throw new InvalidOperationException("请先填写密码或有效的私钥文件路径。");
+        }
+
+        return list.ToArray();
+    }
+
+    private void SetConnectingState(bool connecting)
+    {
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            IsConnecting = connecting;
+            UpdateTabTitle(null);
+            StateChanged?.Invoke(this);
+        }
+        else
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                IsConnecting = connecting;
+                UpdateTabTitle(null);
+                StateChanged?.Invoke(this);
+            });
+        }
+    }
+
+    private void SetConnectedState(bool connected)
+    {
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            IsConnected = connected;
+            UpdateTabTitle(null);
+            StateChanged?.Invoke(this);
+        }
+        else
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                IsConnected = connected;
+                UpdateTabTitle(null);
+                StateChanged?.Invoke(this);
+            });
+        }
+    }
+
+    private void UpdateTabTitle(string? remoteOscTitle)
+    {
+        var body = string.IsNullOrWhiteSpace(remoteOscTitle)
+            ? Profile.Name
+            : $"{Profile.Name} · {remoteOscTitle.Trim()}";
+        Title = IsConnected ? $"{body} [已连接]" : body;
+    }
+
+    private void Log(string message, LogLevel level)
+    {
+        _logger?.Invoke(Profile.Name, message, level);
+    }
+
+    private void WriteWelcomeBanner()
+    {
+        WriteLocalAnsi(
+            "\x1b[1;36m _    __                         \r\n" +
+            "| |  / /__  _________  ___  _____\r\n" +
+            "| | / / _ \\/ ___/ __ \\/ _ \\/ ___/\r\n" +
+            "| |/ /  __(__  ) /_/ /  __/ /    \r\n" +
+            "|___/\\___/____/ .___/\\___/_/     \r\n" +
+            "             /_/                 \x1b[0m\r\n\r\n" +
+            $"\x1b[90m会话标签：{Profile.Name} ({Profile.EndpointSummary}) · SessionId: {SessionId}\x1b[0m\r\n" +
+            "点击「连接 / 重连」连接这台主机。\r\n\r\n");
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        Disconnect();
+
+        _closeTask = ReleaseCoreAfterIoAsync();
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        Dispose();
+        return new ValueTask(_closeTask);
+    }
+
+    private async Task ReleaseCoreAfterIoAsync()
+    {
+        // ConnectCoreAsync 已向调用方报告连接错误；这里只等待其 finally 释放临时连接。
+        await Task.WhenAll(_connectTask, _readTask).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        lock (_coreLock)
+        {
+            _core.Dispose();
+        }
+    }
+
+    private sealed class TerminalEffectsBridge(SshSessionService owner) : ITerminalEffects
+    {
+        public void WriteToPty(ReadOnlySpan<byte> reply)
+        {
+            var bytes = reply.ToArray();
+            PostForCurrentStream(() => owner.WriteToStream(bytes));
+        }
+        public void Bell() { }
+        public void TitleChanged(string title) => PostForCurrentStream(() => owner.UpdateTabTitle(title));
+        public void WorkingDirectoryChanged(string raw) { }
+        public ClipboardWriteResult ClipboardWrite(ClipboardTarget target, string mime, ReadOnlySpan<byte> data) => default;
+        public ClipboardReadDecision ClipboardRead(in PendingClipboardRead request) => default;
+        public void Notification(string title, string body) => PostForCurrentStream(() => owner.Log($"{title}: {body}", LogLevel.Info));
+        public void Progress(ProgressState state, int? percent) { }
+        public void SemanticPrompt(in SemanticPromptEvent e) { }
+        public void RenderHold(bool hold) { }
+        public void ResizeWindowRequested(int columns, int rows) { }
+        public void FullReset() { }
+        public void UnknownOsc(ReadOnlySpan<byte> payload, bool truncated) { }
+
+        private void PostForCurrentStream(Action effect)
+        {
+            // 原生终端在 _core.Write 内同步回调。退出锁后执行，并丢弃旧连接排队的效果。
+            if (owner._shellStream is not { } stream) return;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (ReferenceEquals(owner._shellStream, stream)) effect();
+            });
+        }
+    }
+}

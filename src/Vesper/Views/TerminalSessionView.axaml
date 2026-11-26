@@ -1,0 +1,54 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+             xmlns:term="clr-namespace:TKCode.Terminal.Avalonia;assembly=TKCode.Arc.Terminal"
+             xmlns:services="using:Vesper.Services"
+             x:DataType="services:SshSessionService"
+             x:Class="Vesper.Views.TerminalSessionView">
+    <DockPanel>
+        <Border DockPanel.Dock="Top"
+                Padding="10,6"
+                Background="{arc:ArcDesignTokenResource SurfaceMuted}"
+                BorderThickness="0,0,0,1"
+                BorderBrush="{arc:ArcDesignTokenResource BorderSubtle}">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
+                <arc:Badge Size="Small"
+                           Tone="{Binding ConnectionBadgeTone}"
+                           Content="{Binding ConnectionStateText}"
+                           VerticalAlignment="Center" />
+
+                <TextBlock Grid.Column="1"
+                           Text="{Binding EndpointSummary}"
+                           VerticalAlignment="Center"
+                           FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}"
+                           FontSize="{arc:ArcDesignTokenResource TypeXS}"
+                           Foreground="{arc:ArcDesignTokenResource TextSecondary}"
+                           TextTrimming="CharacterEllipsis" />
+
+                <arc:Button Grid.Column="2"
+                            Content="连接 / 重连"
+                            Variant="Secondary"
+                            Size="Small"
+                            IsEnabled="{Binding CanConnect}"
+                            Command="{Binding ConnectCommand}" />
+                <arc:Button Grid.Column="3"
+                            Content="断开"
+                            Variant="Ghost"
+                            Size="Small"
+                            IsEnabled="{Binding CanDisconnect}"
+                            Command="{Binding DisconnectCommand}" />
+                <arc:Button Grid.Column="4"
+                            Content="清屏"
+                            Variant="Ghost"
+                            Size="Small"
+                            Command="{Binding ClearTerminalCommand}" />
+            </Grid>
+        </Border>
+
+        <Border Background="{arc:ArcDesignTokenResource SurfaceMuted}" Padding="8,6">
+            <term:TerminalView x:Name="Terminal"
+                               Focusable="True"
+                               FontSize="13.5" />
+        </Border>
+    </DockPanel>
+</UserControl>

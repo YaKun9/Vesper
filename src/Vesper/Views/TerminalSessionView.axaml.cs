@@ -1,0 +1,196 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Input.Platform;
+using Avalonia.Threading;
+using Microsoft.Extensions.DependencyInjection;
+using TKCode.Terminal.Core;
+using Vesper.Services;
+
+namespace Vesper.Views;
+
+public partial class TerminalSessionView : UserControl
+{
+    private SshSessionService? _session;
+    private SessionManager? _sessionManager;
+
+    public TerminalSessionView()
+    {
+        InitializeComponent();
+
+        DataContextChanged += OnDataContextChanged;
+        Terminal.PointerPressed += (_, _) => Terminal.Focus();
+        Terminal.SizeChanged += OnTerminalSizeChanged;
+        Terminal.TextEntered += OnTerminalTextEntered;
+        Terminal.KeyDown += OnTerminalKeyDown;
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _sessionManager ??= App.Services?.GetService<SessionManager>();
+        BindSession(DataContext as SshSessionService);
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        UnbindSession();
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    private void OnDataContextChanged(object? sender, EventArgs e)
+    {
+        BindSession(DataContext as SshSessionService);
+    }
+
+    private void BindSession(SshSessionService? next)
+    {
+        if (ReferenceEquals(_session, next))
+        {
+            if (_session is not null)
+            {
+                Terminal.Snapshot = _session.CaptureFrame(force: true);
+            }
+            return;
+        }
+
+        UnbindSession();
+        _session = next;
+
+        if (_session is not null)
+        {
+            _session.FrameUpdated += OnTerminalFrameUpdated;
+            Terminal.Snapshot = _session.CaptureFrame(force: true);
+            SyncSizeToSession(Terminal.Bounds.Size);
+        }
+    }
+
+    private void UnbindSession()
+    {
+        if (_session is not null)
+        {
+            _session.FrameUpdated -= OnTerminalFrameUpdated;
+            _session = null;
+        }
+    }
+
+    private void OnTerminalFrameUpdated(FrameSnapshot snapshot)
+    {
+        Dispatcher.UIThread.Post(() => Terminal.Snapshot = snapshot, DispatcherPriority.Render);
+    }
+
+    private void OnTerminalSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        SyncSizeToSession(e.NewSize);
+    }
+
+    private void SyncSizeToSession(Size availableSize)
+    {
+        if (_session is null || availableSize.Width <= 0 || availableSize.Height <= 0)
+        {
+            return;
+        }
+
+        var size = Terminal.GridSizeFor(availableSize);
+        _session.Resize(size.Columns, size.Rows, size.CellWidth, size.CellHeight);
+    }
+
+    private void OnTerminalTextEntered(object? sender, string text)
+    {
+        if (_session is null || string.IsNullOrEmpty(text))
+        {
+            return;
+        }
+
+        RouteText(text);
+    }
+
+    private async void OnTerminalKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (_session is null)
+        {
+            return;
+        }
+
+        var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+
+        // Ctrl+Shift+V 粘贴到远端终端（开启广播时同步粘贴到所有已连接会话）
+        if (ctrl && shift && e.Key == Key.V)
+        {
+            if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+            {
+                var pasted = await clipboard.TryGetTextAsync();
+                if (!string.IsNullOrEmpty(pasted))
+                {
+                    RouteText(pasted);
+                }
+            }
+            e.Handled = true;
+            return;
+        }
+
+        // 常用控制组合键 (Ctrl+A ~ Ctrl+Z)
+        if (ctrl && !shift && e.Key >= Key.A && e.Key <= Key.Z)
+        {
+            var ctrlCode = (char)(e.Key - Key.A + 1);
+            RouteText(ctrlCode.ToString());
+            e.Handled = true;
+            return;
+        }
+
+        string? seq = e.Key switch
+        {
+            Key.Enter => "\r",
+            Key.Back => "\x7f",
+            Key.Tab => "\t",
+            Key.Escape => "\x1b",
+            Key.Up => "\x1b[A",
+            Key.Down => "\x1b[B",
+            Key.Right => "\x1b[C",
+            Key.Left => "\x1b[D",
+            Key.Home => "\x1b[H",
+            Key.End => "\x1b[F",
+            Key.Insert => "\x1b[2~",
+            Key.Delete => "\x1b[3~",
+            Key.PageUp => "\x1b[5~",
+            Key.PageDown => "\x1b[6~",
+            Key.F1 => "\x1bOP",
+            Key.F2 => "\x1bOQ",
+            Key.F3 => "\x1bOR",
+            Key.F4 => "\x1bOS",
+            Key.F5 => "\x1b[15~",
+            Key.F6 => "\x1b[17~",
+            Key.F7 => "\x1b[18~",
+            Key.F8 => "\x1b[19~",
+            Key.F9 => "\x1b[20~",
+            Key.F10 => "\x1b[21~",
+            Key.F11 => "\x1b[23~",
+            Key.F12 => "\x1b[24~",
+            _ => null
+        };
+
+        if (seq is not null)
+        {
+            RouteText(seq);
+            e.Handled = true;
+        }
+    }
+
+    private void RouteText(string text)
+    {
+        if (_session is null)
+        {
+            return;
+        }
+
+        if (_sessionManager is not null)
+        {
+            _sessionManager.RouteText(_session, text);
+        }
+        else
+        {
+            _session.SendText(text);
+        }
+    }
+}

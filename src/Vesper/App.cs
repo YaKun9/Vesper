@@ -1,0 +1,32 @@
+using Avalonia;
+using Avalonia.Controls.ApplicationLifetimes;
+using Microsoft.Extensions.DependencyInjection;
+using Vesper.Services;
+using Vesper.Settings;
+using Vesper.ViewModels;
+using Vesper.Views;
+
+namespace Vesper;
+
+public class App : Application
+{
+    public static IServiceProvider Services { get; private set; } = null!;
+
+    public override void OnFrameworkInitializationCompleted()
+    {
+        Services = AppServices.Build();
+        AppSettings.Current.TrackTheme();
+        switch (ApplicationLifetime)
+        {
+            case IClassicDesktopStyleApplicationLifetime desktop:
+                desktop.MainWindow = new MainWindow { DataContext = CreateMainViewModel() };
+                break;
+            case ISingleViewApplicationLifetime singleView:
+                singleView.MainView = new MainView { DataContext = CreateMainViewModel() };
+                break;
+        }
+        base.OnFrameworkInitializationCompleted();
+    }
+
+    private static MainViewModel CreateMainViewModel() => Services.GetRequiredService<MainViewModel>();
+}
