@@ -1,5 +1,6 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Vesper.Localization;
 using Vesper.Models;
 
 namespace Vesper.ViewModels;
@@ -30,11 +31,10 @@ public sealed partial class HostEditorViewModel : ObservableObject
     [ObservableProperty]
     private string _privateKeyPath;
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasError))]
-    private string _error = string.Empty;
+    private AppLangResourceKind? _errorKind;
 
-    public bool HasError => Error.Length > 0;
+    public string Error => _errorKind is { } kind ? AppLangResources.Get(kind) : string.Empty;
+    public bool HasError => _errorKind is not null;
 
     public bool CanDelete => _original is not null;
 
@@ -56,8 +56,11 @@ public sealed partial class HostEditorViewModel : ObservableObject
         if (!int.TryParse(Port, out var port) || port is < 1 or > 65535 ||
             string.IsNullOrWhiteSpace(Host) || string.IsNullOrWhiteSpace(Username))
         {
-            Error = "请填写主机地址、用户名和 1 到 65535 之间的端口。";
-            _main.SessionManager.AppendLog("Hosts", $"未保存：{Error}", LogLevel.Error);
+            SetError(AppLangResourceKind.InvalidHostDetails);
+            _main.SessionManager.AppendLog(
+                AppLangResources.Get(AppLangResourceKind.LogSourceHosts),
+                AppLangResources.Format(AppLangResourceKind.HostNotSaved, Error),
+                LogLevel.Error);
             return null;
         }
 
@@ -72,7 +75,7 @@ public sealed partial class HostEditorViewModel : ObservableObject
 
         if (!_main.SaveHost(_original, host))
         {
-            Error = "保存主机配置或加密凭据失败，请查看运维日志。";
+            SetError(AppLangResourceKind.SaveHostFailed);
             return null;
         }
 
@@ -86,7 +89,16 @@ public sealed partial class HostEditorViewModel : ObservableObject
             return true;
         }
 
-        Error = "删除主机失败，请查看运维日志。";
+        SetError(AppLangResourceKind.DeleteHostFailed);
         return false;
+    }
+
+    internal void RefreshLanguage() => OnPropertyChanged(nameof(Error));
+
+    private void SetError(AppLangResourceKind kind)
+    {
+        _errorKind = kind;
+        OnPropertyChanged(nameof(Error));
+        OnPropertyChanged(nameof(HasError));
     }
 }

@@ -1,3 +1,5 @@
+using Vesper.Localization;
+
 namespace Vesper.Settings;
 
 /// <summary>Where <see cref="AppSettings"/> keeps its JSON text.</summary>
@@ -78,7 +80,8 @@ public sealed class FileSettingsStore(string path, string? keyPath = null) : ISe
         try { File.Delete(VaultPath(obsolete)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            System.Diagnostics.Trace.TraceWarning($"旧版凭据文件未能清理：{e.Message}");
+            System.Diagnostics.Trace.TraceWarning(
+                AppLangResources.Format(AppLangResourceKind.LegacyCredentialCleanupFailed, e.Message));
         }
     }
 
@@ -98,7 +101,7 @@ public sealed class FileSettingsStore(string path, string? keyPath = null) : ISe
         var current = Read();
         if ((current is null ? null : ReadRevision(current)) != expected)
         {
-            throw new IOException("配置已在另一窗口更新，请重新打开 Vesper 后再保存。");
+            throw new IOException(AppLangResources.Get(AppLangResourceKind.ConfigurationConflict));
         }
 
         var temporary = $"{Path}.{Guid.NewGuid():N}.tmp";

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Vesper.Localization;
 
 namespace Vesper.Settings;
 
@@ -16,7 +17,7 @@ public static partial class CredentialVault
         var encrypted = File.ReadAllBytes(path);
         if (encrypted.Length <= NonceSize + TagSize)
         {
-            throw new InvalidDataException("凭据保险箱不完整。");
+            throw new InvalidDataException(AppLangResources.Get(AppLangResourceKind.IncompleteCredentialVault));
         }
 
         var plainBytes = new byte[encrypted.Length - NonceSize - TagSize];
@@ -24,7 +25,7 @@ public static partial class CredentialVault
         aes.Decrypt(encrypted.AsSpan(0, NonceSize), encrypted.AsSpan(NonceSize + TagSize),
             encrypted.AsSpan(NonceSize, TagSize), plainBytes);
         var payload = JsonSerializer.Deserialize(plainBytes, VaultJsonContext.Default.VaultPayload)
-            ?? throw new InvalidDataException("凭据保险箱内容为空。");
+            ?? throw new InvalidDataException(AppLangResources.Get(AppLangResourceKind.EmptyCredentialVault));
         settings.Ai.ApiKey = payload.AiApiKey ?? string.Empty;
         foreach (var host in settings.Hosts)
         {
@@ -69,7 +70,8 @@ public static partial class CredentialVault
     private static byte[] ReadMasterKey(string path)
     {
         var key = File.ReadAllBytes(path);
-        return key.Length == KeySize ? key : throw new InvalidDataException("保险箱主密钥长度不正确。");
+        return key.Length == KeySize ? key
+            : throw new InvalidDataException(AppLangResources.Get(AppLangResourceKind.InvalidCredentialKeyLength));
     }
 
     private static byte[] GetOrCreateMasterKey(string path)

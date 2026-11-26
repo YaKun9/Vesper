@@ -1,5 +1,6 @@
 using Avalonia.Interactivity;
 using TKCode.Arc;
+using TKCode.Arc.Localization;
 using Vesper.ViewModels;
 
 namespace Vesper.Views;
@@ -12,6 +13,20 @@ public partial class HostEditorWindow : ArcWindow
     {
         InitializeComponent();
     }
+
+    protected override void OnOpened(EventArgs e)
+    {
+        base.OnOpened(e);
+        ArcLanguage.Changed += OnLanguageChanged;
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        ArcLanguage.Changed -= OnLanguageChanged;
+        base.OnClosed(e);
+    }
+
+    private void OnLanguageChanged(object? sender, LanguageChangedEventArgs e) => ViewModel.RefreshLanguage();
 
     private void OnSave(object? sender, RoutedEventArgs e)
     {

@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using TKCode.Arc;
 using TKCode.Arc.Localization;
+using Vesper.Localization;
 using Vesper.Models;
 
 namespace Vesper.Settings;
@@ -80,7 +81,7 @@ public sealed class AppSettings
     [
         new HostProfile
         {
-            Name = "本地演示 / Dev",
+            Name = "localhost",
             Host = "127.0.0.1",
             Port = 22,
             Username = "root",
@@ -95,7 +96,7 @@ public sealed class AppSettings
         var json = store.Read();
         var settings = json is null ? new AppSettings()
             : JsonSerializer.Deserialize(json, AppSettingsJsonContext.Default.AppSettings)
-                ?? throw new JsonException("配置文件内容为空。");
+                ?? throw new JsonException(AppLangResources.Get(AppLangResourceKind.EmptySettingsFile));
         settings._store = store;
         if (json is null)
         {

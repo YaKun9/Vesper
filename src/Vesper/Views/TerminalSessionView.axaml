@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+             xmlns:loc="using:Vesper.Localization"
              xmlns:term="clr-namespace:TKCode.Terminal.Avalonia;assembly=TKCode.Arc.Terminal"
              xmlns:services="using:Vesper.Services"
              x:DataType="services:SshSessionService"
@@ -28,20 +29,20 @@
                            ToolTip.Tip="{Binding EndpointSummary}" />
 
                 <arc:Button Grid.Column="2"
-                            Content="重连"
-                            ToolTip.Tip="连接 / 重连"
+                            Content="{loc:AppLangResource Reconnect}"
+                            ToolTip.Tip="{loc:AppLangResource ConnectOrReconnect}"
                             Variant="Ghost"
                             Size="Small"
                             IsEnabled="{Binding CanConnect}"
                             Command="{Binding ConnectCommand}" />
                 <arc:Button Grid.Column="3"
-                            Content="断开"
+                            Content="{loc:AppLangResource Disconnect}"
                             Variant="Ghost"
                             Size="Small"
                             IsEnabled="{Binding CanDisconnect}"
                             Command="{Binding DisconnectCommand}" />
                 <arc:Button Grid.Column="4"
-                            Content="清屏"
+                            Content="{loc:AppLangResource ClearTerminal}"
                             Variant="Ghost"
                             Size="Small"
                             Command="{Binding ClearTerminalCommand}" />

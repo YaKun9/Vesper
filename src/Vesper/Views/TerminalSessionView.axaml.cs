@@ -71,11 +71,13 @@ public partial class TerminalSessionView : UserControl
 
     private void UnbindSession()
     {
-        if (_session is not null)
+        if (_session is null)
         {
-            _session.FrameUpdated -= OnTerminalFrameUpdated;
-            _session = null;
+            return;
         }
+
+        _session.FrameUpdated -= OnTerminalFrameUpdated;
+        _session = null;
     }
 
     private void OnTerminalFrameUpdated(FrameSnapshot snapshot)

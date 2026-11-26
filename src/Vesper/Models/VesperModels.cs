@@ -4,13 +4,14 @@ using System.Text.Json.Serialization;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using StreamMark.Avalonia;
+using Vesper.Localization;
 
 namespace Vesper.Models;
 
 public sealed class HostProfile
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
-    public string Name { get; set; } = "新服务器";
+    public string Name { get; set; } = AppLangResources.Get(AppLangResourceKind.DefaultHostName);
     public string Host { get; set; } = "127.0.0.1";
     public int Port { get; set; } = 22;
     public string Username { get; set; } = "root";
@@ -85,11 +86,11 @@ public sealed partial class AgentToolCallItem : ObservableObject
     [NotifyPropertyChangedFor(nameof(DisplayText))]
     private string _status;
 
-    public AgentToolCallItem(string toolName, string detail = "", string status = "执行中")
+    public AgentToolCallItem(string toolName, string detail = "", string? status = null)
     {
         ToolName = toolName;
         _detail = detail;
-        _status = status;
+        _status = status ?? AppLangResources.Get(AppLangResourceKind.ToolRunning);
     }
 
     public string DisplayText => string.IsNullOrWhiteSpace(Detail)
@@ -137,9 +138,12 @@ public sealed partial class AgentChatMessage : ObservableObject
         return msg;
     }
 
-    public static AgentChatMessage CreateStreamingAssistant(string author = "Vesper Ops Agent")
+    public static AgentChatMessage CreateStreamingAssistant(string? author = null)
     {
-        return new AgentChatMessage(AgentMessageRole.Assistant, author, isStreaming: true);
+        return new AgentChatMessage(
+            AgentMessageRole.Assistant,
+            author ?? AppLangResources.Get(AppLangResourceKind.AgentAuthor),
+            isStreaming: true);
     }
 
     /// <summary>
@@ -153,7 +157,7 @@ public sealed partial class AgentChatMessage : ObservableObject
         }
     }
 
-    public AgentToolCallItem RecordToolCall(string toolName, string detail = "", string status = "执行中")
+    public AgentToolCallItem RecordToolCall(string toolName, string detail = "", string? status = null)
     {
         var item = new AgentToolCallItem(toolName, detail, status);
         if (Dispatcher.UIThread.CheckAccess())

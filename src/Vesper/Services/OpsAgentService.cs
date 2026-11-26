@@ -1,9 +1,12 @@
 using System.ClientModel;
 using System.ComponentModel;
 using System.Text.RegularExpressions;
+using Avalonia.Threading;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using OpenAI;
+using TKCode.Arc.Localization;
+using Vesper.Localization;
 using Vesper.Models;
 
 namespace Vesper.Services;
@@ -14,7 +17,7 @@ public sealed record PendingApprovalItem(
     string ToolName,
     string CommandPreview,
     string Reason,
-    string RiskLevel);
+    AppLangResourceKind RiskLevel);
 
 public sealed partial class OpsAgentService
 {
@@ -26,7 +29,7 @@ public sealed partial class OpsAgentService
 
     private readonly SessionManager _sessionManager;
     private ChatClientAgent? _agent;
-    private string? _configuredFingerprint;
+    private (string Endpoint, string Model, string ApiKey, LanguageTag Language)? _configuredFingerprint;
 
     public OpsAgentService(SessionManager sessionManager)
     {
@@ -59,7 +62,7 @@ public sealed partial class OpsAgentService
     {
         if (!ReferenceEquals(pending.TargetSession, targetSession) || !ReferenceEquals(pending, targetSession.PendingApproval))
         {
-            throw new InvalidOperationException("此审批已失效或不属于当前会话。");
+            throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.ApprovalExpired));
         }
 
         targetSession.PendingApproval = null;
@@ -74,6 +77,7 @@ public sealed partial class OpsAgentService
         IEnumerable<ChatMessage> messages,
         CancellationToken externalCt)
     {
+        await Dispatcher.UIThread.Resume();
         var agent = GetAgent(settings);
         using var turnCts = CancellationTokenSource.CreateLinkedTokenSource(targetSession.AgentCancellation, externalCt);
         var ct = turnCts.Token;
@@ -111,10 +115,13 @@ public sealed partial class OpsAgentService
                                 reason,
                                 risk);
 
-                            assistantMessage.RecordToolCall(toolName, cmdPreview, $"等待人工审批 ({risk})");
+                            assistantMessage.RecordToolCall(
+                                toolName, cmdPreview,
+                                AppLangResources.Format(
+                                    AppLangResourceKind.AwaitingApproval, AppLangResources.Get(risk)));
                             _sessionManager.AppendLog(
                                 targetSession.HostName,
-                                $"[Agent 等待审批] {toolName}: {cmdPreview}",
+                                AppLangResources.Format(AppLangResourceKind.AwaitingApprovalLog, toolName, cmdPreview),
                                 LogLevel.Warning);
                             break;
                     }
@@ -133,24 +140,26 @@ public sealed partial class OpsAgentService
     {
         if (string.IsNullOrWhiteSpace(settings.ApiKey))
         {
-            throw new InvalidOperationException("请先在底部「AI 设置」中填写 API Key（支持 OpenAI / DeepSeek / Ollama 兼容接口）。");
+            throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.AiApiKeyRequired));
         }
 
         if (string.IsNullOrWhiteSpace(settings.Endpoint) || string.IsNullOrWhiteSpace(settings.Model))
         {
-            throw new InvalidOperationException("请先填写完整的 AI Endpoint 和 Model 名称。");
+            throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.AiEndpointAndModelRequired));
         }
 
-        var fingerprint = $"{settings.Endpoint.Trim()}|{settings.Model.Trim()}|{settings.ApiKey.Trim()}";
+        var fingerprint = (
+            Endpoint: settings.Endpoint.Trim(), Model: settings.Model.Trim(),
+            ApiKey: settings.ApiKey.Trim(), Language: ArcLanguage.Current);
         if (_agent is null || _configuredFingerprint != fingerprint)
         {
             var openAi = new OpenAIClient(
-                new ApiKeyCredential(settings.ApiKey.Trim()),
-                new OpenAIClientOptions { Endpoint = new Uri(settings.Endpoint.Trim()) });
+                new ApiKeyCredential(fingerprint.ApiKey),
+                new OpenAIClientOptions { Endpoint = new Uri(fingerprint.Endpoint) });
 
-            IChatClient chatClient = openAi.GetChatClient(settings.Model.Trim()).AsIChatClient();
+            IChatClient chatClient = openAi.GetChatClient(fingerprint.Model).AsIChatClient();
 
-            AITool readTerminalTool = AIFunctionFactory.Create(ReadTerminalTail, "read_terminal_tail");
+            AITool readTerminalTool = AIFunctionFactory.Create(ReadTerminalTailAsync, "read_terminal_tail");
             AITool readonlyProbeTool = AIFunctionFactory.Create(RunReadOnlyProbeAsync, "run_readonly_probe");
             AITool readFileTool = AIFunctionFactory.Create(ReadRemoteFileAsync, "read_remote_file");
 
@@ -159,114 +168,137 @@ public sealed partial class OpsAgentService
 
             _agent = new ChatClientAgent(
                 chatClient,
-                instructions:
-                    "你是 Vesper 内置的资深 Linux 运维与排障 Agent。回答一律使用简洁中文，Markdown 排版。\n" +
-                    "工作原则：\n" +
-                    "1. 排查问题时，优先自动调用 read_terminal_tail、run_readonly_probe（预置只读探针白名单）或 read_remote_file 收集事实，不要盲猜。\n" +
-                    "2. run_readonly_probe 仅支持预定义的 probeKind 白名单；当需要执行白名单之外的自定义 Shell 命令或对服务器做任何变更时，必须调用 exec_shell_command（系统会自动弹出审批卡片由用户确认），并在 reason 中写清命令目的、影响范围与回滚方式。",
+                instructions: AppLangResources.Get(AppLangResourceKind.AgentInstructions),
                 name: "VesperOps",
                 tools: [readTerminalTool, readonlyProbeTool, readFileTool, execShellTool]);
 
+            // 仅替换回复语言时，保留对话上下文和待核准的工具调用。
+            if (_configuredFingerprint is { } previous &&
+                (previous.Endpoint, previous.Model, previous.ApiKey) !=
+                (fingerprint.Endpoint, fingerprint.Model, fingerprint.ApiKey))
+            {
+                ResetAllSessions();
+            }
             _configuredFingerprint = fingerprint;
-            ResetAllSessions();
         }
 
         return _agent;
     }
 
     private static TurnExecutionContext RequireTurnContext() =>
-        _turnContext.Value ?? throw new InvalidOperationException("缺少当前会话的 Agent 执行上下文。");
+        _turnContext.Value ?? throw new InvalidOperationException(
+            AppLangResources.Get(AppLangResourceKind.MissingAgentContext));
 
-    [Description("读取当前 SSH 会话终端屏幕上最近的输出内容（已自动脱敏）。")]
-    private string ReadTerminalTail(
-        [Description("要读取的最近行数，建议 40 到 120 之间。")] int maxLines = 80)
+    [Description("Read recent terminal output from the current SSH session with secrets redacted.")]
+    private async Task<string> ReadTerminalTailAsync(
+        [Description("Number of recent lines to read. Prefer 40 to 120.")] int maxLines = 80)
     {
+        await Dispatcher.UIThread.Resume();
         var ctx = RequireTurnContext();
-        var trace = ctx.AssistantMessage.RecordToolCall("read_terminal_tail", $"最近 {maxLines} 行");
-        _sessionManager.AppendLog(ctx.Session.HostName, $"[Agent 工具] read_terminal_tail ({maxLines} 行)", LogLevel.Agent);
+        var trace = ctx.AssistantMessage.RecordToolCall(
+            "read_terminal_tail", AppLangResources.Format(AppLangResourceKind.RecentTerminalLines, maxLines));
+        _sessionManager.AppendLog(
+            ctx.Session.HostName,
+            AppLangResources.Format(AppLangResourceKind.ReadTerminalToolLog, "read_terminal_tail", maxLines),
+            LogLevel.Agent);
 
         var output = ctx.Session.ReadTerminalTail(maxLines);
-        trace.Status = "完成";
+        trace.Status = AppLangResources.Get(AppLangResourceKind.ToolCompleted);
         return output;
     }
 
-    [Description("在当前 SSH 会话远端服务器执行预置的免审批只读探针。仅接受白名单内的 probeKind，绝不执行任意自由格式命令。")]
+    [Description("Run a predefined read-only check on the current SSH host without approval. " +
+        "Only listed probeKind values are accepted.")]
     private async Task<string> RunReadOnlyProbeAsync(
-        [Description("只读探针类型，可选值：system_overview | cpu_and_load | memory_usage | disk_usage | top_processes | listening_ports | network_interfaces | failed_services | service_status | service_logs | docker_ps | kernel_dmesg")]
+        [Description("Read-only check: system_overview | cpu_and_load | memory_usage | disk_usage | top_processes | " +
+            "listening_ports | network_interfaces | failed_services | service_status | service_logs | docker_ps | kernel_dmesg")]
         string probeKind,
-        [Description("仅当 probeKind 为 service_status 或 service_logs 时必填：systemd 服务单元名称（仅限字母、数字、点、下划线、连字符、@，例如 nginx 或 ssh.service）")]
+        [Description("Required for service_status and service_logs: a systemd unit name such as nginx or ssh.service. " +
+            "Use ASCII letters, digits, dots, underscores, hyphens, and @.")]
         string target = "",
         CancellationToken ct = default)
     {
+        await Dispatcher.UIThread.Resume();
         var ctx = RequireTurnContext();
         var normalizedKind = (probeKind ?? string.Empty).Trim().ToLowerInvariant();
         var trimmedTarget = (target ?? string.Empty).Trim();
 
         if (!TryBuildProbeCommand(normalizedKind, trimmedTarget, out var command, out var validationError))
         {
-            ctx.AssistantMessage.RecordToolCall("run_readonly_probe", $"{normalizedKind} ({trimmedTarget})", "参数拒绝");
+            ctx.AssistantMessage.RecordToolCall(
+                "run_readonly_probe", $"{normalizedKind} ({trimmedTarget})",
+                AppLangResources.Get(AppLangResourceKind.ToolRejectedArguments));
             return validationError;
         }
 
         var displayDetail = string.IsNullOrEmpty(trimmedTarget) ? normalizedKind : $"{normalizedKind}: {trimmedTarget}";
         var trace = ctx.AssistantMessage.RecordToolCall("run_readonly_probe", displayDetail);
-        _sessionManager.AppendLog(ctx.Session.HostName, $"[Agent 只读探针] {displayDetail} -> {command}", LogLevel.Agent);
+        _sessionManager.AppendLog(
+            ctx.Session.HostName, AppLangResources.Format(AppLangResourceKind.ReadOnlyProbeLog, displayDetail, command),
+            LogLevel.Agent);
 
         try
         {
             var (exitCode, stdout, stderr) = await ctx.Session.ExecuteRemoteCommandAsync(command, ct);
-            trace.Status = $"Exit {exitCode}";
+            trace.Status = AppLangResources.Format(AppLangResourceKind.ToolExitCode, exitCode);
             return $"Probe: {displayDetail}\nCommand: {command}\nExitCode: {exitCode}\nSTDOUT:\n{stdout}\nSTDERR:\n{stderr}";
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            trace.Status = "失败";
-            return $"探针执行失败：{ex.Message}";
+            trace.Status = AppLangResources.Get(AppLangResourceKind.ToolFailed);
+            return AppLangResources.Format(AppLangResourceKind.ProbeExecutionFailed, ex.Message);
         }
     }
 
-    [Description("通过当前 SSH 会话的 SFTP 通道读取远端配置文件或日志文本内容（限 128KB，自动脱敏）。")]
+    [Description("Read a remote configuration file or log over the current session's SFTP channel. " +
+        "Limited to 128 KB with secrets redacted.")]
     private async Task<string> ReadRemoteFileAsync(
-        [Description("远端文件绝对路径，例如 /etc/nginx/nginx.conf")] string remotePath,
+        [Description("Absolute remote file path, for example /etc/nginx/nginx.conf.")] string remotePath,
         CancellationToken ct)
     {
+        await Dispatcher.UIThread.Resume();
         var ctx = RequireTurnContext();
         var trace = ctx.AssistantMessage.RecordToolCall("read_remote_file", remotePath);
-        _sessionManager.AppendLog(ctx.Session.HostName, $"[Agent 读取文件] {remotePath}", LogLevel.Agent);
+        _sessionManager.AppendLog(
+            ctx.Session.HostName, AppLangResources.Format(AppLangResourceKind.ReadFileLog, remotePath), LogLevel.Agent);
 
         try
         {
             var content = await ctx.Session.ReadRemoteFileAsync(remotePath, ct);
-            trace.Status = $"已读 {content.Length} 字符";
+            trace.Status = AppLangResources.Format(AppLangResourceKind.FileCharactersRead, content.Length);
             return content;
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            trace.Status = "失败";
-            return $"读取文件失败：{ex.Message}";
+            trace.Status = AppLangResources.Get(AppLangResourceKind.ToolFailed);
+            return AppLangResources.Format(AppLangResourceKind.FileReadFailed, ex.Message);
         }
     }
 
-    [Description("在当前 SSH 会话远端服务器执行自定义或会修改系统状态的 Shell 命令（如自定义排查脚本、重启服务、修改配置、清理文件）。调用前强制经过人工审批。")]
+    [Description("Run a custom or state-changing shell command on the current SSH host after human approval.")]
     private async Task<string> ExecApprovedShellCommandAsync(
-        [Description("要执行的完整 Linux Shell 命令")] string command,
-        [Description("简短说明执行该命令的目的、影响范围与回滚方式")] string reason,
+        [Description("Complete Linux shell command to run.")] string command,
+        [Description("Briefly explain the command's purpose, scope of impact, and how to roll back.")] string reason,
         CancellationToken ct)
     {
+        await Dispatcher.UIThread.Resume();
         var ctx = RequireTurnContext();
-        var trace = ctx.AssistantMessage.RecordToolCall("exec_shell_command", command, "已批准，执行中");
-        _sessionManager.AppendLog(ctx.Session.HostName, $"[已批准执行命令] {command} ({reason})", LogLevel.Warning);
+        var trace = ctx.AssistantMessage.RecordToolCall(
+            "exec_shell_command", command, AppLangResources.Get(AppLangResourceKind.ApprovedCommandRunning));
+        _sessionManager.AppendLog(
+            ctx.Session.HostName, AppLangResources.Format(AppLangResourceKind.ApprovedCommandLog, command, reason),
+            LogLevel.Warning);
 
         try
         {
             var (exitCode, stdout, stderr) = await ctx.Session.ExecuteRemoteCommandAsync(command, ct);
-            trace.Status = $"已执行 (Exit {exitCode})";
-            return $"已执行（ExitCode: {exitCode}）\nSTDOUT:\n{stdout}\nSTDERR:\n{stderr}";
+            trace.Status = AppLangResources.Format(AppLangResourceKind.CommandExecuted, exitCode);
+            return $"{trace.Status}\nSTDOUT:\n{stdout}\nSTDERR:\n{stderr}";
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            trace.Status = "执行异常";
-            return $"命令执行失败：{ex.Message}";
+            trace.Status = AppLangResources.Get(AppLangResourceKind.ToolFailed);
+            return AppLangResources.Format(AppLangResourceKind.CommandExecutionFailed, ex.Message);
         }
     }
 
@@ -315,7 +347,7 @@ public sealed partial class OpsAgentService
             case "service_logs":
                 if (string.IsNullOrEmpty(target) || !SafeServiceUnitRegex().IsMatch(target))
                 {
-                    error = "拒绝执行：service_status / service_logs 的 target 必须为合法的 systemd 服务单元标识符（仅允许字母、数字、.、_、-、@，长度 1..64）。如需执行复杂自定义命令，请调用 exec_shell_command 申请人工审批。";
+                    error = AppLangResources.Get(AppLangResourceKind.InvalidProbeServiceUnit);
                     return false;
                 }
                 command = probeKind == "service_status"
@@ -323,7 +355,7 @@ public sealed partial class OpsAgentService
                     : $"journalctl -u {target} -n 80 --no-pager";
                 return true;
             default:
-                error = $"未知的只读探针类型 '{probeKind}'。可选白名单为：system_overview, cpu_and_load, memory_usage, disk_usage, top_processes, listening_ports, network_interfaces, failed_services, service_status, service_logs, docker_ps, kernel_dmesg。如需执行其他自由格式命令，请调用 exec_shell_command 申请人工审批。";
+                error = AppLangResources.Format(AppLangResourceKind.UnknownProbeKind, probeKind);
                 return false;
         }
     }
@@ -342,12 +374,14 @@ public sealed partial class OpsAgentService
             return (string.Join(", ", args.Select(kv => $"{kv.Key}={kv.Value}")), reason);
         }
 
-        return (fnCall?.Name ?? "(未知操作)", string.Empty);
+        return (fnCall?.Name ?? AppLangResources.Get(AppLangResourceKind.UnknownOperation), string.Empty);
     }
 
-    private static string ClassifyRisk(string command)
+    private static AppLangResourceKind ClassifyRisk(string command)
     {
-        return HighRiskRegex().IsMatch(command) ? "高危" : "需审批命令";
+        return HighRiskRegex().IsMatch(command)
+            ? AppLangResourceKind.HighRisk
+            : AppLangResourceKind.CommandRequiresApproval;
     }
 
     [GeneratedRegex(@"^[a-zA-Z0-9_.@-]{1,64}$", RegexOptions.Compiled)]

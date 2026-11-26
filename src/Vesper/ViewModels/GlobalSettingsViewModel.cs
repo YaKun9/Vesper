@@ -1,6 +1,7 @@
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Vesper.Localization;
 using Vesper.Models;
 using Vesper.Services;
 using Vesper.Settings;
@@ -14,12 +15,11 @@ public enum SettingsSection
     Workspace
 }
 
-public sealed record TerminalFontOption(string Label, string Family, string ResolvedFamily);
+public sealed record TerminalFontOption(string Family, string ResolvedFamily);
 
 public sealed partial class GlobalSettingsViewModel : ObservableObject
 {
-    private static readonly TerminalFontOption _defaultFontOption = new("默认（Geist Mono）", string.Empty, string.Empty);
-
+    private readonly TerminalFontOption _defaultFontOption = new(string.Empty, string.Empty);
     private readonly SessionManager _sessionManager;
     private readonly OpsAgentService _agent;
     private readonly AppSettings _settings = AppSettings.Current;
@@ -35,6 +35,18 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
     public bool ShowsWorkspace => SelectedSection == SettingsSection.Workspace;
 
     public IReadOnlyList<TerminalFontOption> TerminalFontOptions { get; }
+
+    public Func<object?, string?> TerminalFontTextSelector
+    {
+        get
+        {
+            var defaultLabel = AppLangResources.Get(AppLangResourceKind.DefaultTerminalFont);
+            var defaultOption = _defaultFontOption;
+            return item => item is TerminalFontOption option
+                ? (ReferenceEquals(option, defaultOption) ? defaultLabel : option.Family)
+                : null;
+        }
+    }
 
     [ObservableProperty]
     private TerminalFontOption? _selectedTerminalFont;
@@ -65,8 +77,9 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
     [ObservableProperty]
     private string _aiApiKey;
 
-    [ObservableProperty]
-    private string _saveStatus = string.Empty;
+    private AppLangResourceKind? _saveStatusKind;
+
+    public string SaveStatus => _saveStatusKind is { } kind ? AppLangResources.Get(kind) : string.Empty;
 
     internal GlobalSettingsViewModel(SessionManager sessionManager, OpsAgentService agent)
     {
@@ -77,7 +90,7 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
         [
             _defaultFontOption,
             ..TerminalFonts.GetInstalledFonts(FontManager.Current.SystemFonts)
-                .Select(font => new TerminalFontOption(font.Name, font.Name, font.ResolvedName))
+                .Select(font => new TerminalFontOption(font.Name, font.ResolvedName))
         ];
 
         var selected = TerminalFontOptions.FirstOrDefault(option =>
@@ -97,6 +110,12 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
         _aiEndpoint = ai.Endpoint;
         _aiModel = ai.Model;
         _aiApiKey = ai.ApiKey;
+    }
+
+    internal void RefreshLanguage()
+    {
+        OnPropertyChanged(nameof(TerminalFontTextSelector));
+        OnPropertyChanged(nameof(SaveStatus));
     }
 
     partial void OnSelectedTerminalFontChanged(TerminalFontOption? value)
@@ -135,13 +154,25 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
         catch (Exception ex)
         {
             _settings.Ai = previous;
-            _sessionManager.AppendLog("Settings", $"保存 AI 配置或加密密钥失败：{ex.Message}", LogLevel.Error);
-            SaveStatus = "保存 AI 配置或加密密钥失败，请查看运维日志。";
+            _sessionManager.AppendLog(
+                AppLangResources.Get(AppLangResourceKind.LogSourceSettings),
+                AppLangResources.Format(AppLangResourceKind.SaveAiFailedLog, ex.Message),
+                LogLevel.Error);
+            SetSaveStatus(AppLangResourceKind.SaveAiFailed);
             return;
         }
 
-        _sessionManager.AppendLog("AI", $"已保存 AI 配置与加密密钥：{AiModel} @ {AiEndpoint}", LogLevel.Success);
+        _sessionManager.AppendLog(
+            "AI",
+            AppLangResources.Format(AppLangResourceKind.AiSettingsSavedLog, AiModel, AiEndpoint),
+            LogLevel.Success);
         _agent.ResetAllSessions();
-        SaveStatus = "AI 配置已保存并应用。";
+        SetSaveStatus(AppLangResourceKind.AiSettingsApplied);
+    }
+
+    private void SetSaveStatus(AppLangResourceKind kind)
+    {
+        _saveStatusKind = kind;
+        OnPropertyChanged(nameof(SaveStatus));
     }
 }

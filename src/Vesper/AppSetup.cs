@@ -3,18 +3,28 @@ using TKCode.Arc;
 using TKCode.Arc.DesignTokens;
 using TKCode.Arc.Fonts;
 using TKCode.Arc.Localization;
+using Vesper.Localization;
 using Vesper.Settings;
 
 namespace Vesper;
 
 public static class AppSetup
 {
-    internal static IReadOnlyDictionary<LanguageTag, string> Languages { get; } = new Dictionary<LanguageTag, string>
+    internal static IReadOnlyList<LanguageTag> Languages { get; } =
+        [LanguageTags.ZhCN, LanguageTags.EnUS];
+
+    private static LanguageTag ResolveInitialLanguage()
     {
-        [LanguageTags.ZhCN] = "简体中文",
-        [LanguageTags.ZhTW] = "繁體中文",
-        [LanguageTags.EnUS] = "English"
-    };
+        var settings = AppSettings.Current;
+        if (LanguageTag.TryParse(settings.Language, out var saved) && Languages.Contains(saved))
+        {
+            return saved;
+        }
+
+        settings.Language = LanguageTags.ZhCN.Value;
+        settings.TrySavePreferences();
+        return LanguageTags.ZhCN;
+    }
 
     public static AppBuilder UseArcApp(this AppBuilder builder) =>
         builder.WithInterFont()
@@ -24,7 +34,8 @@ public static class AppSetup
                    .UseArcDock()
                    .UseArcMarkdown()
                    .UseArcHighlighting()
-                   .UseLanguages(LanguageTag.Parse(AppSettings.Current.Language), Languages.Keys)
+                   .UsePackage(nameof(Vesper), package => package.AddLanguages([AppLangResources.Catalog]))
+                   .UseLanguages(ResolveInitialLanguage(), Languages)
                    .WithTheme(theme => theme
                        .Appearance(AppSettings.Current.Appearance)
                        .Token(nameof(ArcDesignTokenKind.TypeXS), "11")

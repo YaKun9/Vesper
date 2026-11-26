@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+             xmlns:loc="using:Vesper.Localization"
              xmlns:lucide="https://github.com/AIDotNet/TKCode.Arc/lucide"
              xmlns:models="using:Vesper.Models"
              xmlns:services="using:Vesper.Services"
@@ -38,24 +39,24 @@
                 <StackPanel DockPanel.Dock="Top" Margin="0,6" Spacing="4">
                     <arc:Button x:Name="HostsActivity"
                                 Classes="activity-button"
-                                AutomationProperties.Name="SSH 主机"
-                                ToolTip.Tip="SSH 主机"
+                                AutomationProperties.Name="{loc:AppLangResource SshHosts}"
+                                ToolTip.Tip="{loc:AppLangResource SshHosts}"
                                 CommandParameter="{Binding #HostsPane}"
                                 Click="OnPaneActivityClick">
                         <lucide:LucideIcon Kind="Server" Size="17" />
                     </arc:Button>
                     <arc:Button x:Name="LogsActivity"
                                 Classes="activity-button"
-                                AutomationProperties.Name="运维日志"
-                                ToolTip.Tip="运维日志"
+                                AutomationProperties.Name="{loc:AppLangResource OpsLogs}"
+                                ToolTip.Tip="{loc:AppLangResource OpsLogs}"
                                 CommandParameter="{Binding #LogsPane}"
                                 Click="OnPaneActivityClick">
                         <lucide:LucideIcon Kind="ScrollText" Size="17" />
                     </arc:Button>
                     <arc:Button x:Name="AgentActivity"
                                 Classes="activity-button"
-                                AutomationProperties.Name="AI Ops Agent"
-                                ToolTip.Tip="AI Ops Agent"
+                                AutomationProperties.Name="{loc:AppLangResource OpsAgent}"
+                                ToolTip.Tip="{loc:AppLangResource OpsAgent}"
                                 CommandParameter="{Binding #AgentPane}"
                                 Click="OnPaneActivityClick">
                         <lucide:LucideIcon Kind="Sparkles" Size="17" />
@@ -64,8 +65,8 @@
                 <arc:Button DockPanel.Dock="Bottom"
                             Classes="activity-button"
                             Margin="0,6"
-                            AutomationProperties.Name="设置"
-                            ToolTip.Tip="设置"
+                            AutomationProperties.Name="{loc:AppLangResource Settings}"
+                            ToolTip.Tip="{loc:AppLangResource Settings}"
                             Click="OnOpenSettings">
                     <lucide:LucideIcon Kind="Settings" Size="17" />
                 </arc:Button>
@@ -85,10 +86,10 @@
                 <StackPanel HorizontalAlignment="Center"
                             VerticalAlignment="Center"
                             Spacing="10">
-                    <TextBlock Text="当前没有打开的 SSH 终端标签页"
+                    <TextBlock Text="{loc:AppLangResource NoTerminalTabs}"
                                HorizontalAlignment="Center"
                                Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
-                    <arc:Button Content="+ 新建终端会话标签"
+                    <arc:Button Content="{loc:AppLangResource NewTerminalTab}"
                                 Variant="Primary"
                                 Size="Small"
                                 HorizontalAlignment="Center"
@@ -99,16 +100,16 @@
             <arc:DockSplit Orientation="Horizontal">
                 <!-- SSH 主机 -->
                 <arc:DockGroup Size="20">
-                    <arc:DockPane x:Name="HostsPane" Id="hosts" Title="SSH 主机"
+                    <arc:DockPane x:Name="HostsPane" Id="hosts" Title="{loc:AppLangResource SshHosts}"
                                   Icon="{x:Static arc:ArcIcons.Server}" PreferredSide="Left">
                         <DockPanel Margin="6">
                             <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="6" Margin="0,0,0,6">
-                                <arc:Input Label="搜索主机"
+                                <arc:Input Label="{loc:AppLangResource SearchHosts}"
                                            IsLabelVisible="False"
-                                           AutomationProperties.Name="搜索主机"
+                                           AutomationProperties.Name="{loc:AppLangResource SearchHosts}"
                                            Size="Small"
-                                           Placeholder="搜索主机"
-                                           ToolTip.Tip="按名称、标签或地址搜索"
+                                           Placeholder="{loc:AppLangResource SearchHosts}"
+                                           ToolTip.Tip="{loc:AppLangResource SearchHostsHint}"
                                            Text="{Binding HostSearch}" />
                                 <arc:Button Grid.Column="1"
                                             Variant="Secondary"
@@ -116,8 +117,8 @@
                                             Width="{arc:ArcDesignTokenResource ControlSizeSM}"
                                             Padding="0"
                                             VerticalAlignment="Center"
-                                            AutomationProperties.Name="新增主机"
-                                            ToolTip.Tip="新增主机"
+                                            AutomationProperties.Name="{loc:AppLangResource AddHost}"
+                                            ToolTip.Tip="{loc:AppLangResource AddHost}"
                                             Click="OnOpenHostEditor">
                                     <lucide:LucideIcon Kind="Plus" Size="14" />
                                 </arc:Button>
@@ -174,8 +175,8 @@
                                                                     Size="Small"
                                                                     Width="24"
                                                                     Padding="0"
-                                                                    AutomationProperties.Name="编辑主机"
-                                                                    ToolTip.Tip="编辑主机"
+                                                                    AutomationProperties.Name="{loc:AppLangResource EditHost}"
+                                                                    ToolTip.Tip="{loc:AppLangResource EditHost}"
                                                                     Click="OnOpenHostEditor"
                                                                     CommandParameter="{Binding}">
                                                             <lucide:LucideIcon Kind="Pencil" Size="14" />
@@ -184,10 +185,11 @@
                                                                     Size="Small"
                                                                     Width="24"
                                                                     Padding="0"
-                                                                    AutomationProperties.Name="连接主机"
-                                                                    ToolTip.Tip="连接主机"
+                                                                    AutomationProperties.Name="{loc:AppLangResource ConnectHost}"
+                                                                    ToolTip.Tip="{loc:AppLangResource ConnectHost}"
                                                                     Command="{Binding
-                                                                        #RootView.DataContext.QuickConnectHostCommand}"
+                                                                        #RootView.((vm:MainViewModel)DataContext).QuickConnectHostCommand,
+                                                                        FallbackValue={x:Null}}"
                                                                     CommandParameter="{Binding}">
                                                             <lucide:LucideIcon Kind="Plug" Size="14" />
                                                         </arc:Button>
@@ -207,16 +209,16 @@
                     <arc:DockDocumentArea Size="78" />
 
                     <arc:DockGroup Size="22" MinSize="96">
-                        <arc:DockPane x:Name="LogsPane" Id="logs" Title="运维日志"
+                        <arc:DockPane x:Name="LogsPane" Id="logs" Title="{loc:AppLangResource OpsLogs}"
                                       Icon="{x:Static arc:ArcIcons.List}" PreferredSide="Bottom">
                             <DockPanel Margin="8,6">
                                 <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
-                                    <TextBlock Text="实时事件流（自动保留最近 500 条）"
+                                    <TextBlock Text="{loc:AppLangResource RecentEvents}"
                                                VerticalAlignment="Center"
                                                FontSize="{arc:ArcDesignTokenResource TypeXS}"
                                                Foreground="{arc:ArcDesignTokenResource TextMuted}" />
                                     <arc:Button Grid.Column="1"
-                                                Content="清空日志"
+                                                Content="{loc:AppLangResource ClearLogs}"
                                                 Variant="Ghost"
                                                 Size="Small"
                                                 Command="{Binding ClearLogsCommand}" />
@@ -258,7 +260,7 @@
 
                 <!-- AI 助手 -->
                 <arc:DockGroup Size="24">
-                    <arc:DockPane x:Name="AgentPane" Id="agent" Title="AI Ops Agent"
+                    <arc:DockPane x:Name="AgentPane" Id="agent" Title="{loc:AppLangResource OpsAgent}"
                                   Icon="{x:Static arc:ArcIcons.Sparkles}" PreferredSide="Right">
                         <DockPanel Margin="6">
                             <StackPanel DockPanel.Dock="Bottom" Spacing="4" Margin="0,4,0,0">
@@ -287,19 +289,19 @@
                                                        TextWrapping="Wrap" />
                                         </Border>
                                         <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
-                                            <arc:Button Content="批准执行"
+                                            <arc:Button Content="{loc:AppLangResource Approve}"
                                                         Variant="Primary"
                                                         Size="Small"
                                                         HorizontalAlignment="Stretch"
                                                         Command="{Binding ApprovePendingCommand}" />
                                             <arc:Button Grid.Column="1"
-                                                        Content="注入终端"
+                                                        Content="{loc:AppLangResource InsertCommand}"
                                                         Variant="Secondary"
                                                         Size="Small"
                                                         HorizontalAlignment="Stretch"
                                                         Command="{Binding InjectPendingToTerminalCommand}" />
                                             <arc:Button Grid.Column="2"
-                                                        Content="拒绝"
+                                                        Content="{loc:AppLangResource Reject}"
                                                         Variant="Danger"
                                                         Size="Small"
                                                         HorizontalAlignment="Stretch"
@@ -309,32 +311,32 @@
                                 </Border>
 
                                 <WrapPanel ItemSpacing="4" LineSpacing="4">
-                                    <arc:Button Content="诊断报错"
+                                    <arc:Button Content="{loc:AppLangResource DiagnoseErrors}"
                                                 Variant="Ghost"
                                                 Size="Small"
                                                 Command="{Binding DiagnoseTerminalCommand}" />
-                                    <arc:Button Content="主机体检"
+                                    <arc:Button Content="{loc:AppLangResource HostHealthCheck}"
                                                 Variant="Ghost"
                                                 Size="Small"
                                                 Command="{Binding QuickHealthCheckCommand}" />
-                                    <arc:Button Content="重置"
+                                    <arc:Button Content="{loc:AppLangResource Reset}"
                                                 Variant="Ghost"
                                                 Size="Small"
-                                                ToolTip.Tip="重置当前会话的 AI 排障对话"
+                                                ToolTip.Tip="{loc:AppLangResource ResetChatHint}"
                                                 Command="{Binding ClearAgentChatCommand}" />
                                 </WrapPanel>
 
                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                                    <arc:Input Label="向 Ops Agent 提问"
+                                    <arc:Input Label="{loc:AppLangResource AskAgent}"
                                                IsLabelVisible="False"
                                                Text="{Binding AgentPrompt}"
                                                Size="Small"
                                                VerticalAlignment="Center"
-                                               Placeholder="输入问题…"
-                                               ToolTip.Tip="回车发送"
+                                               Placeholder="{loc:AppLangResource EnterQuestion}"
+                                               ToolTip.Tip="{loc:AppLangResource PressEnterToSend}"
                                                KeyDown="OnAgentPromptKeyDown" />
                                     <arc:Button Grid.Column="1"
-                                                Content="发送"
+                                                Content="{loc:AppLangResource Send}"
                                                 Variant="Primary"
                                                 Size="Small"
                                                 VerticalAlignment="Center"
@@ -343,7 +345,8 @@
                             </StackPanel>
 
                             <ScrollViewer x:Name="ChatScrollViewer">
-                                <ItemsControl ItemsSource="{Binding SessionManager.ActiveSession.ChatMessages}">
+                                <ItemsControl ItemsSource="{Binding SessionManager.ActiveSession.ChatMessages,
+                                                                    FallbackValue={x:Null}}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="models:AgentChatMessage">
                                             <Border Margin="0,0,0,6"

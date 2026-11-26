@@ -18,9 +18,9 @@ public partial class GlobalSettingsWindow : ArcWindow
         ThemeSwitch.IsCheckedChanged += OnThemeSwitchChanged;
         SyncThemeSwitch();
 
-        TerminalFontPicker.TextSelector = static item => item is TerminalFontOption option ? option.Label : null;
-        TerminalFontPicker.FilterPredicate = static (item, query) => item is TerminalFontOption option &&
-            (option.Label.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+        TerminalFontPicker.FilterPredicate = (item, query) => item is TerminalFontOption option &&
+            (TerminalFontPicker.TextSelector?.Invoke(option) is { } label &&
+             label.Contains(query, StringComparison.OrdinalIgnoreCase) ||
              option.ResolvedFamily.Contains(query, StringComparison.OrdinalIgnoreCase));
 
         TerminalFontSizePicker.ItemsSource = Enumerable.Range(
@@ -31,16 +31,36 @@ public partial class GlobalSettingsWindow : ArcWindow
         TerminalFontSizePicker.TextSelector =
             static item => $"{((double)item!).ToString("0", CultureInfo.CurrentCulture)} px";
 
-        LanguagePicker.TextSelector = item => AppSetup.Languages[(LanguageTag)item!];
-        LanguagePicker.ItemsSource = AppSetup.Languages.Keys.ToArray();
-        LanguagePicker.SelectedItem = ArcLanguage.Current;
+        LanguagePicker.SelectedValue = ArcLanguage.Current;
         LanguagePicker.SelectionChanged += (_, _) =>
         {
-            var language = (LanguageTag)LanguagePicker.SelectedItem!;
-            ArcLanguage.Set(language);
-            AppSettings.Current.Language = language.Value;
-            AppSettings.Current.TrySavePreferences();
+            if (LanguagePicker.SelectedValue is LanguageTag language && language != ArcLanguage.Current)
+            {
+                ArcLanguage.Set(language);
+                AppSettings.Current.Language = language.Value;
+                AppSettings.Current.TrySavePreferences();
+            }
         };
+    }
+
+    protected override void OnOpened(EventArgs e)
+    {
+        base.OnOpened(e);
+        ArcLanguage.Changed += OnLanguageChanged;
+        LanguagePicker.SelectedValue = ArcLanguage.Current;
+        ((GlobalSettingsViewModel)DataContext!).RefreshLanguage();
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        ArcLanguage.Changed -= OnLanguageChanged;
+        base.OnClosed(e);
+    }
+
+    private void OnLanguageChanged(object? sender, LanguageChangedEventArgs e)
+    {
+        LanguagePicker.SelectedValue = e.NewLanguage;
+        ((GlobalSettingsViewModel)DataContext!).RefreshLanguage();
     }
 
     private void SyncThemeSwitch()

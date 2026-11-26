@@ -4,6 +4,7 @@ using System.Globalization;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using TKCode.Terminal.Core;
+using Vesper.Localization;
 using Vesper.Models;
 
 namespace Vesper.Services;
@@ -30,14 +31,16 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
     public SessionManager()
     {
         Sessions.CollectionChanged += OnSessionsCollectionChanged;
-        AppendLog("System", "工作区已就绪。", LogLevel.Info);
+        AppendLog(
+            AppLangResources.Get(AppLangResourceKind.LogSourceSystem),
+            AppLangResources.Get(AppLangResourceKind.WorkspaceReady));
     }
 
     partial void OnIsBroadcastEnabledChanged(bool value)
     {
         AppendLog(
-            "System",
-            value ? "已开启多会话广播键入：键盘输入将同步发送至所有已连接的 SSH 会话。" : "已关闭多会话广播键入。",
+            AppLangResources.Get(AppLangResourceKind.LogSourceSystem),
+            AppLangResources.Get(value ? AppLangResourceKind.BroadcastEnabled : AppLangResourceKind.BroadcastDisabled),
             value ? LogLevel.Warning : LogLevel.Info);
     }
 

@@ -1,11 +1,13 @@
 <arc:ArcWindow xmlns="https://github.com/avaloniaui"
                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+               xmlns:arcLoc="using:TKCode.Arc.Localization"
+               xmlns:loc="using:Vesper.Localization"
                xmlns:lucide="https://github.com/AIDotNet/TKCode.Arc/lucide"
                xmlns:vm="using:Vesper.ViewModels"
                x:Class="Vesper.Views.GlobalSettingsWindow"
                x:DataType="vm:GlobalSettingsViewModel"
-               Title="全局设置"
+               Title="{loc:AppLangResource GlobalSettings}"
                Width="760"
                Height="520"
                CanResize="False"
@@ -66,35 +68,38 @@
                 BorderBrush="{arc:ArcDesignTokenResource BorderSubtle}"
                 BorderThickness="0,0,1,0">
             <StackPanel Margin="12,20" Spacing="4">
-                <TextBlock Margin="10,0,0,8" Text="设置" Classes="setting-description" FontWeight="SemiBold" />
+                <TextBlock Margin="10,0,0,8"
+                           Text="{loc:AppLangResource Settings}"
+                           Classes="setting-description"
+                           FontWeight="SemiBold" />
                 <arc:Button Classes="settings-nav"
                             Classes.selected="{Binding ShowsAppearance}"
-                            AutomationProperties.Name="外观与终端"
+                            AutomationProperties.Name="{loc:AppLangResource AppearanceAndTerminal}"
                             Command="{Binding SelectSectionCommand}"
                             CommandParameter="{x:Static vm:SettingsSection.Appearance}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <lucide:LucideIcon Kind="SlidersHorizontal" Size="16" VerticalAlignment="Center" />
-                        <TextBlock Text="外观与终端" VerticalAlignment="Center" />
+                        <TextBlock Text="{loc:AppLangResource AppearanceAndTerminal}" VerticalAlignment="Center" />
                     </StackPanel>
                 </arc:Button>
                 <arc:Button Classes="settings-nav"
                             Classes.selected="{Binding ShowsAi}"
-                            AutomationProperties.Name="AI 服务"
+                            AutomationProperties.Name="{loc:AppLangResource AiService}"
                             Command="{Binding SelectSectionCommand}"
                             CommandParameter="{x:Static vm:SettingsSection.Ai}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <lucide:LucideIcon Kind="Sparkles" Size="16" VerticalAlignment="Center" />
-                        <TextBlock Text="AI 服务" VerticalAlignment="Center" />
+                        <TextBlock Text="{loc:AppLangResource AiService}" VerticalAlignment="Center" />
                     </StackPanel>
                 </arc:Button>
                 <arc:Button Classes="settings-nav"
                             Classes.selected="{Binding ShowsWorkspace}"
-                            AutomationProperties.Name="工作区"
+                            AutomationProperties.Name="{loc:AppLangResource Workspace}"
                             Command="{Binding SelectSectionCommand}"
                             CommandParameter="{x:Static vm:SettingsSection.Workspace}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <lucide:LucideIcon Kind="LayoutGrid" Size="16" VerticalAlignment="Center" />
-                        <TextBlock Text="工作区" VerticalAlignment="Center" />
+                        <TextBlock Text="{loc:AppLangResource Workspace}" VerticalAlignment="Center" />
                     </StackPanel>
                 </arc:Button>
             </StackPanel>
@@ -104,14 +109,16 @@
             <StackPanel Margin="24,20">
                 <StackPanel Spacing="16" IsVisible="{Binding ShowsAppearance}">
                     <StackPanel Spacing="4">
-                        <TextBlock Text="外观与终端" Classes="page-title" />
-                        <TextBlock Text="调整应用外观、界面语言和终端的阅读体验。" Classes="setting-description" />
+                        <TextBlock Text="{loc:AppLangResource AppearanceAndTerminal}" Classes="page-title" />
+                        <TextBlock Text="{loc:AppLangResource AppearanceDescription}" Classes="setting-description" />
                     </StackPanel>
 
                     <Border Classes="settings-card">
                         <StackPanel Spacing="12">
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-                                <TextBlock Text="主题外观" Classes="setting-title" VerticalAlignment="Center" />
+                                <TextBlock Text="{loc:AppLangResource ThemeAppearance}"
+                                           Classes="setting-title"
+                                           VerticalAlignment="Center" />
                                 <StackPanel Grid.Column="1"
                                             Orientation="Horizontal"
                                             Spacing="8"
@@ -119,8 +126,8 @@
                                     <lucide:LucideIcon x:Name="LightThemeIcon" Kind="Sun" Size="14"
                                                        VerticalAlignment="Center" />
                                     <arc:Switch x:Name="ThemeSwitch"
-                                                AutomationProperties.Name="深色主题"
-                                                ToolTip.Tip="切换浅色与深色主题"
+                                                AutomationProperties.Name="{loc:AppLangResource DarkTheme}"
+                                                ToolTip.Tip="{loc:AppLangResource ToggleThemeHint}"
                                                 VerticalAlignment="Center" />
                                     <lucide:LucideIcon x:Name="DarkThemeIcon" Kind="Moon" Size="14"
                                                        VerticalAlignment="Center" />
@@ -130,40 +137,52 @@
                             <Border Classes="settings-divider" />
 
                             <Grid ColumnDefinitions="*,180" ColumnSpacing="16">
-                                <TextBlock Text="界面语言" Classes="setting-title" VerticalAlignment="Center" />
+                                <TextBlock Text="{loc:AppLangResource InterfaceLanguage}"
+                                           Classes="setting-title"
+                                           VerticalAlignment="Center" />
                                 <arc:Select x:Name="LanguagePicker"
                                             Grid.Column="1"
                                             Size="Small"
-                                            AutomationProperties.Name="界面语言"
-                                            VerticalAlignment="Center" />
+                                            AutomationProperties.Name="{loc:AppLangResource InterfaceLanguage}"
+                                            VerticalAlignment="Center">
+                                    <arc:SelectItem Content="简体中文"
+                                                    Value="{x:Static arcLoc:LanguageTags.ZhCN}" />
+                                    <arc:SelectItem Content="English"
+                                                    Value="{x:Static arcLoc:LanguageTags.EnUS}" />
+                                </arc:Select>
                             </Grid>
 
                             <Border Classes="settings-divider" />
 
                             <Grid ColumnDefinitions="*,180" ColumnSpacing="16">
-                                <TextBlock Text="终端字体" Classes="setting-title" VerticalAlignment="Center" />
+                                <TextBlock Text="{loc:AppLangResource TerminalFont}"
+                                           Classes="setting-title"
+                                           VerticalAlignment="Center" />
                                 <arc:Combobox x:Name="TerminalFontPicker"
                                               Grid.Column="1"
                                               Size="Small"
                                               MinWidth="0"
-                                              Placeholder="搜索或选择字体"
-                                              EmptyText="没有匹配的字体"
+                                              Placeholder="{loc:AppLangResource ChooseFont}"
+                                              EmptyText="{loc:AppLangResource NoMatchingFonts}"
                                               MaxDropDownHeight="200"
                                               ItemsSource="{Binding TerminalFontOptions}"
+                                              TextSelector="{Binding TerminalFontTextSelector}"
                                               SelectedItem="{Binding SelectedTerminalFont, Mode=TwoWay}"
-                                              AutomationProperties.Name="终端字体"
+                                              AutomationProperties.Name="{loc:AppLangResource TerminalFont}"
                                               VerticalAlignment="Center" />
                             </Grid>
 
                             <Border Classes="settings-divider" />
 
                             <Grid ColumnDefinitions="*,180" ColumnSpacing="16">
-                                <TextBlock Text="终端字体大小" Classes="setting-title" VerticalAlignment="Center" />
+                                <TextBlock Text="{loc:AppLangResource TerminalFontSize}"
+                                           Classes="setting-title"
+                                           VerticalAlignment="Center" />
                                 <arc:Select x:Name="TerminalFontSizePicker"
                                             Grid.Column="1"
                                             Size="Small"
                                             SelectedItem="{Binding TerminalFontSize, Mode=TwoWay}"
-                                            AutomationProperties.Name="终端字体大小"
+                                            AutomationProperties.Name="{loc:AppLangResource TerminalFontSize}"
                                             VerticalAlignment="Center" />
                             </Grid>
 
@@ -173,8 +192,9 @@
                                     BorderBrush="{arc:ArcDesignTokenResource BorderSubtle}"
                                     BorderThickness="1">
                                 <StackPanel Spacing="4">
-                                    <TextBlock Text="终端字体预览" Classes="setting-description" />
-                                    <TextBlock Text="user@host:~$ ls -la  # 中文与符号 ──┤"
+                                    <TextBlock Text="{loc:AppLangResource TerminalFontPreview}"
+                                               Classes="setting-description" />
+                                    <TextBlock Text="{loc:AppLangResource TerminalFontSample}"
                                                FontFamily="{Binding TerminalPreviewFont}"
                                                FontSize="{Binding TerminalFontSize}"
                                                TextWrapping="Wrap" />
@@ -186,23 +206,24 @@
 
                 <StackPanel Spacing="16" IsVisible="{Binding ShowsAi}">
                     <StackPanel Spacing="4">
-                        <TextBlock Text="AI 服务" Classes="page-title" />
-                        <TextBlock Text="配置 AI Ops Agent 使用的 OpenAI 兼容服务。" Classes="setting-description" />
+                        <TextBlock Text="{loc:AppLangResource AiService}" Classes="page-title" />
+                        <TextBlock Text="{loc:AppLangResource AiServiceDescription}" Classes="setting-description" />
                     </StackPanel>
 
                     <Border Classes="settings-card">
                         <StackPanel Spacing="12">
                             <Grid ColumnDefinitions="*,236" ColumnSpacing="16">
                                 <StackPanel Spacing="3">
-                                    <TextBlock Text="OpenAI 兼容 Endpoint" Classes="setting-title" />
-                                    <TextBlock Text="兼容 API 的基础地址。" Classes="setting-description" />
+                                    <TextBlock Text="{loc:AppLangResource AiEndpoint}" Classes="setting-title" />
+                                    <TextBlock Text="{loc:AppLangResource AiEndpointDescription}"
+                                               Classes="setting-description" />
                                 </StackPanel>
                                 <arc:Input Grid.Column="1"
-                                           Label="OpenAI 兼容 Endpoint"
+                                           Label="{loc:AppLangResource AiEndpoint}"
                                            IsLabelVisible="False"
                                            Size="Small"
                                            Text="{Binding AiEndpoint}"
-                                           Placeholder="https://api.openai.com/v1"
+                                           Placeholder="{loc:AppLangResource AiEndpointExample}"
                                            VerticalAlignment="Center" />
                             </Grid>
 
@@ -210,15 +231,16 @@
 
                             <Grid ColumnDefinitions="*,236" ColumnSpacing="16">
                                 <StackPanel Spacing="3">
-                                    <TextBlock Text="模型名称" Classes="setting-title" />
-                                    <TextBlock Text="服务商提供的模型标识。" Classes="setting-description" />
+                                    <TextBlock Text="{loc:AppLangResource AiModel}" Classes="setting-title" />
+                                    <TextBlock Text="{loc:AppLangResource AiModelDescription}"
+                                               Classes="setting-description" />
                                 </StackPanel>
                                 <arc:Input Grid.Column="1"
-                                           Label="模型名称"
+                                           Label="{loc:AppLangResource AiModel}"
                                            IsLabelVisible="False"
                                            Size="Small"
                                            Text="{Binding AiModel}"
-                                           Placeholder="gpt-4o-mini"
+                                           Placeholder="{loc:AppLangResource AiModelExample}"
                                            VerticalAlignment="Center" />
                             </Grid>
 
@@ -226,11 +248,12 @@
 
                             <Grid ColumnDefinitions="*,236" ColumnSpacing="16">
                                 <StackPanel Spacing="3">
-                                    <TextBlock Text="API Key" Classes="setting-title" />
-                                    <TextBlock Text="密钥加密保存在本机。" Classes="setting-description" />
+                                    <TextBlock Text="{loc:AppLangResource ApiKey}" Classes="setting-title" />
+                                    <TextBlock Text="{loc:AppLangResource ApiKeyDescription}"
+                                               Classes="setting-description" />
                                 </StackPanel>
                                 <arc:PasswordField Grid.Column="1"
-                                                   Label="API Key"
+                                                   Label="{loc:AppLangResource ApiKey}"
                                                    IsLabelVisible="False"
                                                    Size="Small"
                                                    Text="{Binding AiApiKey}"
@@ -244,7 +267,7 @@
                                    Classes="setting-description"
                                    VerticalAlignment="Center" />
                         <arc:Button Grid.Column="1"
-                                    Content="保存并应用"
+                                    Content="{loc:AppLangResource SaveAndApply}"
                                     Variant="Primary"
                                     Size="Small"
                                     Command="{Binding SaveAiSettingsCommand}" />
@@ -253,18 +276,19 @@
 
                 <StackPanel Spacing="16" IsVisible="{Binding ShowsWorkspace}">
                     <StackPanel Spacing="4">
-                        <TextBlock Text="工作区" Classes="page-title" />
-                        <TextBlock Text="管理桌面工作台的面板排列。" Classes="setting-description" />
+                        <TextBlock Text="{loc:AppLangResource Workspace}" Classes="page-title" />
+                        <TextBlock Text="{loc:AppLangResource WorkspaceDescription}" Classes="setting-description" />
                     </StackPanel>
 
                     <Border Classes="settings-card">
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                             <StackPanel Spacing="3">
-                                <TextBlock Text="重置默认布局" Classes="setting-title" />
-                                <TextBlock Text="恢复主机、终端、日志与 AI 面板的默认排列" Classes="setting-description" />
+                                <TextBlock Text="{loc:AppLangResource ResetDefaultLayout}" Classes="setting-title" />
+                                <TextBlock Text="{loc:AppLangResource ResetLayoutDescription}"
+                                           Classes="setting-description" />
                             </StackPanel>
                             <arc:Button Grid.Column="1"
-                                        Content="重置布局"
+                                        Content="{loc:AppLangResource ResetLayout}"
                                         Variant="Secondary"
                                         Size="Small"
                                         VerticalAlignment="Center"

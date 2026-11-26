@@ -4,9 +4,12 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using TKCode.Arc;
+using TKCode.Arc.Localization;
+using Vesper.Localization;
 using Vesper.Models;
 using Vesper.Services;
 using Vesper.Settings;
@@ -57,6 +60,21 @@ public partial class MainView : UserControl
         }
         SyncActivityBar();
     }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        ArcLanguage.Changed += OnLanguageChanged;
+        SyncActivityBar();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        ArcLanguage.Changed -= OnLanguageChanged;
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    private void OnLanguageChanged(object? sender, LanguageChangedEventArgs e) => SyncActivityBar();
 
     private void OnDataContextChanged(object? sender, EventArgs e)
     {
@@ -143,9 +161,10 @@ public partial class MainView : UserControl
         var host = ((TKCode.Arc.Button)sender!).CommandParameter as HostProfile;
         var dialog = new HostEditorWindow
         {
-            Title = host is null ? "新增主机" : "编辑主机",
             DataContext = vm.CreateHostEditor(host)
         };
+        var title = host is null ? AppLangResourceKind.AddHost : AppLangResourceKind.EditHost;
+        dialog.Bind(Window.TitleProperty, new DynamicResourceExtension(AppLangResources.Key(title)));
 
         if (await dialog.ShowDialog<(HostProfile Host, bool ForceNewTab)?>(DialogOwner) is { } request)
         {
@@ -173,7 +192,10 @@ public partial class MainView : UserControl
         var active = shown && ReferenceEquals(Dock.ActivePane, pane);
         button.Classes.Set("pane-visible", shown);
         button.Classes.Set("pane-active", active);
-        AutomationProperties.SetItemStatus(button, active ? "当前活动面板" : shown ? "已显示" : "已隐藏");
+        var status = active
+            ? AppLangResourceKind.ActivePanel
+            : (shown ? AppLangResourceKind.PanelShown : AppLangResourceKind.PanelHidden);
+        AutomationProperties.SetItemStatus(button, AppLangResources.Get(status));
     }
 
     private void OnPaneActivityClick(object? sender, RoutedEventArgs e)

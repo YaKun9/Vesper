@@ -6,7 +6,9 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Agents.AI;
 using Renci.SshNet;
 using TKCode.Arc;
+using TKCode.Arc.Localization;
 using TKCode.Terminal.Core;
+using Vesper.Localization;
 using Vesper.Models;
 
 namespace Vesper.Services;
@@ -65,9 +67,9 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     public bool CanDisconnect => IsConnected || IsConnecting;
     public string EndpointSummary => Profile.EndpointSummary;
 
-    public string ConnectionStateText => IsConnecting
-        ? "连接中"
-        : (IsConnected ? "已连接" : "未连接");
+    public string ConnectionStateText => AppLangResources.Get(IsConnecting
+        ? AppLangResourceKind.Connecting
+        : (IsConnected ? AppLangResourceKind.Connected : AppLangResourceKind.Disconnected));
 
     public BadgeTone ConnectionBadgeTone => IsConnecting
         ? BadgeTone.Warning
@@ -89,9 +91,11 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
 
     public bool HasPendingApproval => PendingApproval is not null;
 
-    public string PendingApprovalRisk => PendingApproval is null
-        ? string.Empty
-        : $"[{PendingApproval.RiskLevel}] {PendingApproval.ToolName} · {Profile.Name} ({Profile.EndpointSummary})";
+    public string PendingApprovalRisk => PendingApproval is { } approval
+        ? AppLangResources.Format(
+            AppLangResourceKind.ApprovalRiskSummary,
+            AppLangResources.Get(approval.RiskLevel), approval.ToolName, Profile.Name, Profile.EndpointSummary)
+        : string.Empty;
 
     public string PendingApprovalCommand => PendingApproval?.CommandPreview ?? string.Empty;
     public string PendingApprovalReason => PendingApproval?.Reason ?? string.Empty;
@@ -112,13 +116,20 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         _core = TerminalCore.Create(in options, _effects);
         WriteWelcomeBanner();
         ResetChat(includeWelcome: true);
+        ArcLanguage.Changed += OnLanguageChanged;
+    }
+
+    private void OnLanguageChanged(object? sender, LanguageChangedEventArgs e)
+    {
+        OnPropertyChanged(nameof(ConnectionStateText));
+        OnPropertyChanged(nameof(PendingApprovalRisk));
     }
 
     public void RefreshSameTargetCredentials(HostProfile updated)
     {
         if (!Profile.HasSameTarget(updated))
         {
-            throw new InvalidOperationException("禁止将已有会话实例换绑到另一台远程主机。");
+            throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.CannotRetargetSession));
         }
 
         Profile.Name = updated.Name;
@@ -180,9 +191,10 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         var token = connectCts.Token;
 
         SetConnectingState(true);
-        Log($"正在连接 {Profile.EndpointSummary} ...", LogLevel.Info);
-        WriteLocalAnsi(
-            $"\r\n\x1b[36m[Vesper]\x1b[0m 正在连接 \x1b[1m{Profile.Name} ({Profile.EndpointSummary})\x1b[0m ...\r\n");
+        Log(AppLangResources.Format(AppLangResourceKind.ConnectingToHost, Profile.EndpointSummary), LogLevel.Info);
+        var connecting = AppLangResources.Format(
+            AppLangResourceKind.ConnectingToHost, $"\x1b[1m{Profile.Name} ({Profile.EndpointSummary})\x1b[0m");
+        WriteLocalAnsi($"\r\n\x1b[36m[Vesper]\x1b[0m {connecting}\r\n");
 
         SshClient? client = null;
         ShellStream? stream = null;
@@ -227,7 +239,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
             {
                 DisposeTempResources(null, sftp, null);
                 sftp = null;
-                Log($"SFTP 辅助通道未建立（不影响终端使用）：{ex.Message}", LogLevel.Warning);
+                Log(AppLangResources.Format(AppLangResourceKind.SftpUnavailable, ex.Message), LogLevel.Warning);
             }
 
             lock (_coreLock)
@@ -252,22 +264,26 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
             _readTask = Task.Run(() => ReadLoopAsync(readStream, readToken), CancellationToken.None);
 
             SetConnectedState(true);
-            Log($"已连接 {Profile.Name} ({Profile.EndpointSummary})", LogLevel.Success);
+            Log(AppLangResources.Format(
+                AppLangResourceKind.ConnectedToHost, Profile.Name, Profile.EndpointSummary), LogLevel.Success);
         }
         catch (OperationCanceledException)
         {
             SetConnectedState(false);
             if (!_disposed)
             {
-                Log($"已取消连接 {Profile.Name} ({Profile.EndpointSummary})", LogLevel.Info);
-                WriteLocalAnsi($"\r\n\x1b[33m[Vesper] 连接已取消。\x1b[0m\r\n");
+                Log(AppLangResources.Format(
+                    AppLangResourceKind.HostConnectionCanceled, Profile.Name, Profile.EndpointSummary), LogLevel.Info);
+                var canceled = AppLangResources.Get(AppLangResourceKind.ConnectionCanceled);
+                WriteLocalAnsi($"\r\n\x1b[33m[Vesper] {canceled}\x1b[0m\r\n");
             }
         }
         catch (Exception ex)
         {
             SetConnectedState(false);
-            Log($"连接失败：{ex.Message}", LogLevel.Error);
-            WriteLocalAnsi($"\r\n\x1b[31m[Vesper] 连接失败：{ex.Message}\x1b[0m\r\n");
+            var failure = AppLangResources.Format(AppLangResourceKind.ConnectionFailed, ex.Message);
+            Log(failure, LogLevel.Error);
+            WriteLocalAnsi($"\r\n\x1b[31m[Vesper] {failure}\x1b[0m\r\n");
             throw;
         }
         finally
@@ -304,10 +320,13 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
 
         if (wasConnectedOrConnecting)
         {
-            Log($"已断开 {Profile.Name} ({Profile.EndpointSummary})", LogLevel.Info);
+            Log(AppLangResources.Format(
+                AppLangResourceKind.DisconnectedFromHost, Profile.Name, Profile.EndpointSummary), LogLevel.Info);
             if (!_disposed)
             {
-                WriteLocalAnsi($"\r\n\x1b[33m[Vesper] 已断开与 {Profile.EndpointSummary} 的连接。\x1b[0m\r\n");
+                var disconnected = AppLangResources.Format(
+                    AppLangResourceKind.DisconnectedFromEndpoint, Profile.EndpointSummary);
+                WriteLocalAnsi($"\r\n\x1b[33m[Vesper] {disconnected}\x1b[0m\r\n");
             }
         }
     }
@@ -343,8 +362,8 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         {
             ChatMessages.Add(AgentChatMessage.CreateStatic(
                 AgentMessageRole.System,
-                "Vesper Ops Agent",
-                $"当前主机：**{Profile.Name}**（{Profile.EndpointSummary}）。自定义命令需要你批准后才会执行。"));
+                AppLangResources.Get(AppLangResourceKind.AgentAuthor),
+                AppLangResources.Format(AppLangResourceKind.ChatWelcome, Profile.Name, Profile.EndpointSummary)));
         }
     }
 
@@ -395,7 +414,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
             }
             catch (Exception ex)
             {
-                Log($"同步窗口尺寸失败：{ex.Message}", LogLevel.Warning);
+                Log(AppLangResources.Format(AppLangResourceKind.TerminalResizeFailed, ex.Message), LogLevel.Warning);
             }
         }
     }
@@ -504,7 +523,8 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     {
         if (_disposed || _sshClient is not { IsConnected: true })
         {
-            throw new InvalidOperationException($"会话 [{Profile.Name}] 当前尚未连接 SSH 服务器。");
+            throw new InvalidOperationException(
+                AppLangResources.Format(AppLangResourceKind.SessionNotConnected, Profile.Name));
         }
 
         using var cmd = _sshClient.CreateCommand(command);
@@ -520,7 +540,8 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     {
         if (_disposed || _sftpClient is not { IsConnected: true } client)
         {
-            throw new InvalidOperationException($"会话 [{Profile.Name}] 的 SFTP 通道未连接，无法读取远程文件。");
+            throw new InvalidOperationException(
+                AppLangResources.Format(AppLangResourceKind.SessionSftpNotConnected, Profile.Name));
         }
 
         using var stream = await client.OpenAsync(remotePath, FileMode.Open, FileAccess.Read, ct);
@@ -567,10 +588,12 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         }
         catch (Exception ex)
         {
+            await Dispatcher.UIThread.Resume();
             if (!_disposed && !ct.IsCancellationRequested)
             {
-                Log($"SSH 读取中断：{ex.Message}", LogLevel.Warning);
-                WriteLocalAnsi($"\r\n\x1b[31m[Vesper] 连接中断：{ex.Message}\x1b[0m\r\n");
+                Log(AppLangResources.Format(AppLangResourceKind.SshReadInterrupted, ex.Message), LogLevel.Warning);
+                var interrupted = AppLangResources.Format(AppLangResourceKind.ConnectionInterrupted, ex.Message);
+                WriteLocalAnsi($"\r\n\x1b[31m[Vesper] {interrupted}\x1b[0m\r\n");
             }
         }
         finally
@@ -602,7 +625,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         }
         catch (Exception ex)
         {
-            Log($"写入终端流失败：{ex.Message}", LogLevel.Error);
+            Log(AppLangResources.Format(AppLangResourceKind.TerminalWriteFailed, ex.Message), LogLevel.Error);
         }
     }
 
@@ -672,7 +695,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
 
         if (list.Count == 0)
         {
-            throw new InvalidOperationException("请先填写密码或有效的私钥文件路径。");
+            throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.MissingSshCredentials));
         }
 
         return list.ToArray();
@@ -726,6 +749,9 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
 
     private void WriteWelcomeBanner()
     {
+        var session = AppLangResources.Format(
+            AppLangResourceKind.TerminalWelcomeSession, Profile.Name, Profile.EndpointSummary, SessionId);
+        var hint = AppLangResources.Get(AppLangResourceKind.TerminalWelcomeHint);
         WriteLocalAnsi(
             "\x1b[1;36m _    __                         \r\n" +
             "| |  / /__  _________  ___  _____\r\n" +
@@ -733,8 +759,8 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
             "| |/ /  __(__  ) /_/ /  __/ /    \r\n" +
             "|___/\\___/____/ .___/\\___/_/     \r\n" +
             "             /_/                 \x1b[0m\r\n\r\n" +
-            $"\x1b[90m会话标签：{Profile.Name} ({Profile.EndpointSummary}) · SessionId: {SessionId}\x1b[0m\r\n" +
-            "点击「连接 / 重连」连接这台主机。\r\n\r\n");
+            $"\x1b[90m{session}\x1b[0m\r\n" +
+            $"{hint}\r\n\r\n");
     }
 
     public void Dispose()
@@ -745,6 +771,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         }
 
         _disposed = true;
+        ArcLanguage.Changed -= OnLanguageChanged;
         Disconnect();
 
         _closeTask = ReleaseCoreAfterIoAsync();

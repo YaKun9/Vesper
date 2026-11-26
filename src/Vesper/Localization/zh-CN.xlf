@@ -1,0 +1,878 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="zh-CN">
+    <file id="Vesper.Localization.AppLangResourceKind">
+        <unit id="AppTitle">
+            <segment>
+                <source>Vesper</source>
+            </segment>
+        </unit>
+        <unit id="OpsAgent">
+            <segment>
+                <source>AI Ops Agent</source>
+            </segment>
+        </unit>
+        <unit id="AgentAuthor">
+            <segment>
+                <source>Vesper Ops Agent</source>
+            </segment>
+        </unit>
+        <unit id="AgentHostAuthor">
+            <segment>
+                <source>Vesper Ops Agent · {0}</source>
+            </segment>
+        </unit>
+        <unit id="NewTerminal">
+            <segment>
+                <source>+ 新建终端</source>
+            </segment>
+        </unit>
+        <unit id="BroadcastInput">
+            <segment>
+                <source>广播键入</source>
+            </segment>
+        </unit>
+        <unit id="SshHosts">
+            <segment>
+                <source>SSH 主机</source>
+            </segment>
+        </unit>
+        <unit id="OpsLogs">
+            <segment>
+                <source>运维日志</source>
+            </segment>
+        </unit>
+        <unit id="Settings">
+            <segment>
+                <source>设置</source>
+            </segment>
+        </unit>
+        <unit id="NoTerminalTabs">
+            <segment>
+                <source>当前没有打开的 SSH 终端标签页</source>
+            </segment>
+        </unit>
+        <unit id="NewTerminalTab">
+            <segment>
+                <source>+ 新建终端会话标签</source>
+            </segment>
+        </unit>
+        <unit id="SearchHosts">
+            <segment>
+                <source>搜索主机</source>
+            </segment>
+        </unit>
+        <unit id="SearchHostsHint">
+            <segment>
+                <source>按名称、标签或地址搜索</source>
+            </segment>
+        </unit>
+        <unit id="AddHost">
+            <segment>
+                <source>新增主机</source>
+            </segment>
+        </unit>
+        <unit id="EditHost">
+            <segment>
+                <source>编辑主机</source>
+            </segment>
+        </unit>
+        <unit id="ConnectHost">
+            <segment>
+                <source>连接主机</source>
+            </segment>
+        </unit>
+        <unit id="RecentEvents">
+            <segment>
+                <source>实时事件流（自动保留最近 500 条）</source>
+            </segment>
+        </unit>
+        <unit id="ClearLogs">
+            <segment>
+                <source>清空日志</source>
+            </segment>
+        </unit>
+        <unit id="Approve">
+            <segment>
+                <source>批准执行</source>
+            </segment>
+        </unit>
+        <unit id="InsertCommand">
+            <segment>
+                <source>注入终端</source>
+            </segment>
+        </unit>
+        <unit id="Reject">
+            <segment>
+                <source>拒绝</source>
+            </segment>
+        </unit>
+        <unit id="DiagnoseErrors">
+            <segment>
+                <source>诊断报错</source>
+            </segment>
+        </unit>
+        <unit id="HostHealthCheck">
+            <segment>
+                <source>主机体检</source>
+            </segment>
+        </unit>
+        <unit id="Reset">
+            <segment>
+                <source>重置</source>
+            </segment>
+        </unit>
+        <unit id="ResetChatHint">
+            <segment>
+                <source>重置当前会话的 AI 排障对话</source>
+            </segment>
+        </unit>
+        <unit id="AskAgent">
+            <segment>
+                <source>向 Ops Agent 提问</source>
+            </segment>
+        </unit>
+        <unit id="EnterQuestion">
+            <segment>
+                <source>输入问题…</source>
+            </segment>
+        </unit>
+        <unit id="PressEnterToSend">
+            <segment>
+                <source>回车发送</source>
+            </segment>
+        </unit>
+        <unit id="Send">
+            <segment>
+                <source>发送</source>
+            </segment>
+        </unit>
+        <unit id="Reconnect">
+            <segment>
+                <source>重连</source>
+            </segment>
+        </unit>
+        <unit id="ConnectOrReconnect">
+            <segment>
+                <source>连接 / 重连</source>
+            </segment>
+        </unit>
+        <unit id="Disconnect">
+            <segment>
+                <source>断开</source>
+            </segment>
+        </unit>
+        <unit id="ClearTerminal">
+            <segment>
+                <source>清屏</source>
+            </segment>
+        </unit>
+        <unit id="HostName">
+            <segment>
+                <source>名称</source>
+            </segment>
+        </unit>
+        <unit id="ProductionHostExample">
+            <segment>
+                <source>生产主节点</source>
+            </segment>
+        </unit>
+        <unit id="HostTag">
+            <segment>
+                <source>标签</source>
+            </segment>
+        </unit>
+        <unit id="HostAddress">
+            <segment>
+                <source>主机地址</source>
+            </segment>
+        </unit>
+        <unit id="HostPort">
+            <segment>
+                <source>端口</source>
+            </segment>
+        </unit>
+        <unit id="HostUsername">
+            <segment>
+                <source>用户名</source>
+            </segment>
+        </unit>
+        <unit id="HostPassword">
+            <segment>
+                <source>密码 / 私钥口令</source>
+            </segment>
+        </unit>
+        <unit id="PrivateKeyPath">
+            <segment>
+                <source>私钥路径（可选）</source>
+            </segment>
+        </unit>
+        <unit id="Delete">
+            <segment>
+                <source>删除</source>
+            </segment>
+        </unit>
+        <unit id="Cancel">
+            <segment>
+                <source>取消</source>
+            </segment>
+        </unit>
+        <unit id="Save">
+            <segment>
+                <source>保存</source>
+            </segment>
+        </unit>
+        <unit id="ConnectInNewTab">
+            <segment>
+                <source>新标签连接</source>
+            </segment>
+        </unit>
+        <unit id="Connect">
+            <segment>
+                <source>连接</source>
+            </segment>
+        </unit>
+        <unit id="GlobalSettings">
+            <segment>
+                <source>全局设置</source>
+            </segment>
+        </unit>
+        <unit id="AppearanceAndTerminal">
+            <segment>
+                <source>外观与终端</source>
+            </segment>
+        </unit>
+        <unit id="AiService">
+            <segment>
+                <source>AI 服务</source>
+            </segment>
+        </unit>
+        <unit id="Workspace">
+            <segment>
+                <source>工作区</source>
+            </segment>
+        </unit>
+        <unit id="AppearanceDescription">
+            <segment>
+                <source>调整应用外观、界面语言和终端的阅读体验。</source>
+            </segment>
+        </unit>
+        <unit id="ThemeAppearance">
+            <segment>
+                <source>主题外观</source>
+            </segment>
+        </unit>
+        <unit id="DarkTheme">
+            <segment>
+                <source>深色主题</source>
+            </segment>
+        </unit>
+        <unit id="ToggleThemeHint">
+            <segment>
+                <source>切换浅色与深色主题</source>
+            </segment>
+        </unit>
+        <unit id="InterfaceLanguage">
+            <segment>
+                <source>界面语言</source>
+            </segment>
+        </unit>
+        <unit id="TerminalFont">
+            <segment>
+                <source>终端字体</source>
+            </segment>
+        </unit>
+        <unit id="ChooseFont">
+            <segment>
+                <source>搜索或选择字体</source>
+            </segment>
+        </unit>
+        <unit id="NoMatchingFonts">
+            <segment>
+                <source>没有匹配的字体</source>
+            </segment>
+        </unit>
+        <unit id="TerminalFontSize">
+            <segment>
+                <source>终端字体大小</source>
+            </segment>
+        </unit>
+        <unit id="TerminalFontPreview">
+            <segment>
+                <source>终端字体预览</source>
+            </segment>
+        </unit>
+        <unit id="TerminalFontSample">
+            <segment>
+                <source>user@host:~$ ls -la  # 中文与符号 ──┤</source>
+            </segment>
+        </unit>
+        <unit id="AiServiceDescription">
+            <segment>
+                <source>配置 AI Ops Agent 使用的 OpenAI 兼容服务。</source>
+            </segment>
+        </unit>
+        <unit id="AiEndpoint">
+            <segment>
+                <source>OpenAI 兼容 Endpoint</source>
+            </segment>
+        </unit>
+        <unit id="AiEndpointDescription">
+            <segment>
+                <source>兼容 API 的基础地址。</source>
+            </segment>
+        </unit>
+        <unit id="AiModel">
+            <segment>
+                <source>模型名称</source>
+            </segment>
+        </unit>
+        <unit id="AiModelDescription">
+            <segment>
+                <source>服务商提供的模型标识。</source>
+            </segment>
+        </unit>
+        <unit id="ApiKey">
+            <segment>
+                <source>API 密钥</source>
+            </segment>
+        </unit>
+        <unit id="ApiKeyDescription">
+            <segment>
+                <source>密钥加密保存在本机。</source>
+            </segment>
+        </unit>
+        <unit id="SaveAndApply">
+            <segment>
+                <source>保存并应用</source>
+            </segment>
+        </unit>
+        <unit id="WorkspaceDescription">
+            <segment>
+                <source>管理桌面工作台的面板排列。</source>
+            </segment>
+        </unit>
+        <unit id="ResetDefaultLayout">
+            <segment>
+                <source>重置默认布局</source>
+            </segment>
+        </unit>
+        <unit id="ResetLayoutDescription">
+            <segment>
+                <source>恢复主机、终端、日志与 AI 面板的默认排列</source>
+            </segment>
+        </unit>
+        <unit id="ResetLayout">
+            <segment>
+                <source>重置布局</source>
+            </segment>
+        </unit>
+        <unit id="ActivePanel">
+            <segment>
+                <source>当前活动面板</source>
+            </segment>
+        </unit>
+        <unit id="PanelShown">
+            <segment>
+                <source>已显示</source>
+            </segment>
+        </unit>
+        <unit id="PanelHidden">
+            <segment>
+                <source>已隐藏</source>
+            </segment>
+        </unit>
+        <unit id="Connecting">
+            <segment>
+                <source>连接中</source>
+            </segment>
+        </unit>
+        <unit id="Connected">
+            <segment>
+                <source>已连接</source>
+            </segment>
+        </unit>
+        <unit id="Disconnected">
+            <segment>
+                <source>未连接</source>
+            </segment>
+        </unit>
+        <unit id="ApprovalRiskSummary">
+            <segment>
+                <source>[{0}] {1} · {2}（{3}）</source>
+            </segment>
+        </unit>
+        <unit id="CannotRetargetSession">
+            <segment>
+                <source>不能将已有会话切换到另一台远程主机。</source>
+            </segment>
+        </unit>
+        <unit id="ConnectingToHost">
+            <segment>
+                <source>正在连接 {0}…</source>
+            </segment>
+        </unit>
+        <unit id="SftpUnavailable">
+            <segment>
+                <source>SFTP 通道未建立，终端仍可使用：{0}</source>
+            </segment>
+        </unit>
+        <unit id="ConnectedToHost">
+            <segment>
+                <source>已连接 {0}（{1}）</source>
+            </segment>
+        </unit>
+        <unit id="HostConnectionCanceled">
+            <segment>
+                <source>已取消连接 {0}（{1}）</source>
+            </segment>
+        </unit>
+        <unit id="ConnectionCanceled">
+            <segment>
+                <source>连接已取消。</source>
+            </segment>
+        </unit>
+        <unit id="ConnectionFailed">
+            <segment>
+                <source>连接失败：{0}</source>
+            </segment>
+        </unit>
+        <unit id="DisconnectedFromHost">
+            <segment>
+                <source>已断开 {0}（{1}）</source>
+            </segment>
+        </unit>
+        <unit id="DisconnectedFromEndpoint">
+            <segment>
+                <source>已断开与 {0} 的连接。</source>
+            </segment>
+        </unit>
+        <unit id="ChatWelcome">
+            <segment>
+                <source>当前主机：**{0}**（{1}）。自定义命令需要你批准后才会执行。</source>
+            </segment>
+        </unit>
+        <unit id="TerminalResizeFailed">
+            <segment>
+                <source>同步窗口尺寸失败：{0}</source>
+            </segment>
+        </unit>
+        <unit id="SessionNotConnected">
+            <segment>
+                <source>会话 [{0}] 尚未连接 SSH 服务器。</source>
+            </segment>
+        </unit>
+        <unit id="SessionSftpNotConnected">
+            <segment>
+                <source>会话 [{0}] 的 SFTP 通道未连接，无法读取远程文件。</source>
+            </segment>
+        </unit>
+        <unit id="SshReadInterrupted">
+            <segment>
+                <source>SSH 读取中断：{0}</source>
+            </segment>
+        </unit>
+        <unit id="ConnectionInterrupted">
+            <segment>
+                <source>连接中断：{0}</source>
+            </segment>
+        </unit>
+        <unit id="TerminalWriteFailed">
+            <segment>
+                <source>写入终端流失败：{0}</source>
+            </segment>
+        </unit>
+        <unit id="MissingSshCredentials">
+            <segment>
+                <source>请先填写密码或有效的私钥文件路径。</source>
+            </segment>
+        </unit>
+        <unit id="TerminalWelcomeSession">
+            <segment>
+                <source>会话：{0}（{1}） · 会话 ID：{2}</source>
+            </segment>
+        </unit>
+        <unit id="TerminalWelcomeHint">
+            <segment>
+                <source>点击「连接 / 重连」连接这台主机。</source>
+            </segment>
+        </unit>
+        <unit id="WorkspaceReady">
+            <segment>
+                <source>工作区已就绪。</source>
+            </segment>
+        </unit>
+        <unit id="BroadcastEnabled">
+            <segment>
+                <source>已开启广播键入。键盘输入将同步发送至所有已连接的 SSH 会话。</source>
+            </segment>
+        </unit>
+        <unit id="BroadcastDisabled">
+            <segment>
+                <source>已关闭广播键入。</source>
+            </segment>
+        </unit>
+        <unit id="LogSourceSystem">
+            <segment>
+                <source>系统</source>
+            </segment>
+        </unit>
+        <unit id="LogSourceHosts">
+            <segment>
+                <source>主机</source>
+            </segment>
+        </unit>
+        <unit id="LogSourceSettings">
+            <segment>
+                <source>设置</source>
+            </segment>
+        </unit>
+        <unit id="DefaultHostName">
+            <segment>
+                <source>新服务器</source>
+            </segment>
+        </unit>
+        <unit id="NumberedHostName">
+            <segment>
+                <source>服务器 {0}</source>
+            </segment>
+        </unit>
+        <unit id="HostSaved">
+            <segment>
+                <source>已保存主机与加密凭据：{0}（{1}）</source>
+            </segment>
+        </unit>
+        <unit id="HostDeleted">
+            <segment>
+                <source>已删除主机：{0}</source>
+            </segment>
+        </unit>
+        <unit id="DiagnoseTerminalPrompt">
+            <segment>
+                <source>请先调用 read_terminal_tail 查看当前会话的近期终端输出，找出报错或异常。必要时调用 run_readonly_probe 补充排查，然后说明根因并给出最简修复步骤。</source>
+            </segment>
+        </unit>
+        <unit id="HealthCheckPrompt">
+            <segment>
+                <source>请依次调用 run_readonly_probe（system_overview、cpu_and_load、memory_usage、disk_usage、failed_services），对当前会话的主机进行简要健康检查，并用表格汇总结果。</source>
+            </segment>
+        </unit>
+        <unit id="CommandInsertRefused">
+            <segment>
+                <source>命令未填入终端。请连接主机，并使用不含控制字符的单行命令。</source>
+            </segment>
+        </unit>
+        <unit id="CommandInserted">
+            <segment>
+                <source>已将命令填入终端，尚未执行：{0}</source>
+            </segment>
+        </unit>
+        <unit id="ChatReset">
+            <segment>
+                <source>已重置当前会话的 AI 排障对话。</source>
+            </segment>
+        </unit>
+        <unit id="ChatUser">
+            <segment>
+                <source>你</source>
+            </segment>
+        </unit>
+        <unit id="TurnCanceled">
+            <segment>
+                <source>本轮操作已取消。</source>
+            </segment>
+        </unit>
+        <unit id="TurnFailed">
+            <segment>
+                <source>执行失败</source>
+            </segment>
+        </unit>
+        <unit id="AgentRequestFailed">
+            <segment>
+                <source>Agent 调用失败：{0}</source>
+            </segment>
+        </unit>
+        <unit id="CommandApproval">
+            <segment>
+                <source>命令审批</source>
+            </segment>
+        </unit>
+        <unit id="CommandApproved">
+            <segment>
+                <source>已批准执行</source>
+            </segment>
+        </unit>
+        <unit id="CommandRejected">
+            <segment>
+                <source>已拒绝执行</source>
+            </segment>
+        </unit>
+        <unit id="ApprovalResumeError">
+            <segment>
+                <source>审批恢复失败</source>
+            </segment>
+        </unit>
+        <unit id="ApprovalResumeFailed">
+            <segment>
+                <source>审批恢复失败：{0}</source>
+            </segment>
+        </unit>
+        <unit id="SaveHostsFailedLog">
+            <segment>
+                <source>保存主机配置或加密凭据失败：{0}</source>
+            </segment>
+        </unit>
+        <unit id="InvalidHostDetails">
+            <segment>
+                <source>请填写主机地址、用户名和 1 到 65535 之间的端口。</source>
+            </segment>
+        </unit>
+        <unit id="HostNotSaved">
+            <segment>
+                <source>未保存主机：{0}</source>
+            </segment>
+        </unit>
+        <unit id="SaveHostFailed">
+            <segment>
+                <source>无法保存主机配置或加密凭据，请查看运维日志。</source>
+            </segment>
+        </unit>
+        <unit id="DeleteHostFailed">
+            <segment>
+                <source>无法删除主机，请查看运维日志。</source>
+            </segment>
+        </unit>
+        <unit id="DefaultTerminalFont">
+            <segment>
+                <source>默认（Geist Mono）</source>
+            </segment>
+        </unit>
+        <unit id="SaveAiFailedLog">
+            <segment>
+                <source>保存 AI 配置或加密密钥失败：{0}</source>
+            </segment>
+        </unit>
+        <unit id="SaveAiFailed">
+            <segment>
+                <source>无法保存 AI 配置或加密密钥，请查看运维日志。</source>
+            </segment>
+        </unit>
+        <unit id="AiSettingsSavedLog">
+            <segment>
+                <source>已保存 AI 配置与加密密钥：{0} @ {1}</source>
+            </segment>
+        </unit>
+        <unit id="AiSettingsApplied">
+            <segment>
+                <source>AI 配置已保存并应用。</source>
+            </segment>
+        </unit>
+        <unit id="EmptySettingsFile">
+            <segment>
+                <source>配置文件内容为空。</source>
+            </segment>
+        </unit>
+        <unit id="IncompleteCredentialVault">
+            <segment>
+                <source>凭据保险箱不完整。</source>
+            </segment>
+        </unit>
+        <unit id="EmptyCredentialVault">
+            <segment>
+                <source>凭据保险箱内容为空。</source>
+            </segment>
+        </unit>
+        <unit id="InvalidCredentialKeyLength">
+            <segment>
+                <source>保险箱主密钥长度不正确。</source>
+            </segment>
+        </unit>
+        <unit id="LegacyCredentialCleanupFailed">
+            <segment>
+                <source>无法清理旧版凭据文件：{0}</source>
+            </segment>
+        </unit>
+        <unit id="ConfigurationConflict">
+            <segment>
+                <source>配置已在另一窗口更新，请重新打开 Vesper 后再保存。</source>
+            </segment>
+        </unit>
+        <unit id="ApprovalExpired">
+            <segment>
+                <source>此审批请求已失效或不属于当前会话。</source>
+            </segment>
+        </unit>
+        <unit id="AwaitingApproval">
+            <segment>
+                <source>等待人工审批（{0}）</source>
+            </segment>
+        </unit>
+        <unit id="AwaitingApprovalLog">
+            <segment>
+                <source>[Agent 等待审批] {0}：{1}</source>
+            </segment>
+        </unit>
+        <unit id="AiApiKeyRequired">
+            <segment>
+                <source>请在「设置 → AI 服务」中填写 API 密钥。支持 OpenAI、DeepSeek 和 Ollama 兼容接口。</source>
+            </segment>
+        </unit>
+        <unit id="AiEndpointAndModelRequired">
+            <segment>
+                <source>请在「设置 → AI 服务」中填写端点和模型名称。</source>
+            </segment>
+        </unit>
+        <unit id="AgentInstructions">
+            <segment>
+                <source>你是 Vesper 内置的资深 Linux 运维与排障助手。始终使用简洁的简体中文回复，并使用 Markdown 排版。
+
+1. 排障时，优先调用 read_terminal_tail、run_readonly_probe（预置只读探针）或 read_remote_file 收集事实。
+2. run_readonly_probe 只接受预定义的 probeKind。运行其他自定义 Shell 命令或更改服务器时，必须调用 exec_shell_command 申请人工审批，并在 reason 中说明目的、影响范围和回滚方式。</source>
+            </segment>
+        </unit>
+        <unit id="MissingAgentContext">
+            <segment>
+                <source>缺少当前会话的 Agent 执行上下文。</source>
+            </segment>
+        </unit>
+        <unit id="RecentTerminalLines">
+            <segment>
+                <source>最近 {0} 行</source>
+            </segment>
+        </unit>
+        <unit id="ReadTerminalToolLog">
+            <segment>
+                <source>[Agent 工具] {0}（{1} 行）</source>
+            </segment>
+        </unit>
+        <unit id="ToolRunning">
+            <segment>
+                <source>执行中</source>
+            </segment>
+        </unit>
+        <unit id="ToolCompleted">
+            <segment>
+                <source>完成</source>
+            </segment>
+        </unit>
+        <unit id="ToolRejectedArguments">
+            <segment>
+                <source>参数无效</source>
+            </segment>
+        </unit>
+        <unit id="ReadOnlyProbeLog">
+            <segment>
+                <source>[Agent 只读探针] {0} → {1}</source>
+            </segment>
+        </unit>
+        <unit id="ToolExitCode">
+            <segment>
+                <source>退出代码 {0}</source>
+            </segment>
+        </unit>
+        <unit id="ToolFailed">
+            <segment>
+                <source>失败</source>
+            </segment>
+        </unit>
+        <unit id="ProbeExecutionFailed">
+            <segment>
+                <source>探针执行失败：{0}</source>
+            </segment>
+        </unit>
+        <unit id="ReadFileLog">
+            <segment>
+                <source>[Agent 读取文件] {0}</source>
+            </segment>
+        </unit>
+        <unit id="FileCharactersRead">
+            <segment>
+                <source>已读取 {0} 个字符</source>
+            </segment>
+        </unit>
+        <unit id="FileReadFailed">
+            <segment>
+                <source>读取文件失败：{0}</source>
+            </segment>
+        </unit>
+        <unit id="ApprovedCommandRunning">
+            <segment>
+                <source>已批准，正在执行</source>
+            </segment>
+        </unit>
+        <unit id="ApprovedCommandLog">
+            <segment>
+                <source>[执行已批准的命令] {0}（{1}）</source>
+            </segment>
+        </unit>
+        <unit id="CommandExecuted">
+            <segment>
+                <source>已执行（退出代码 {0}）</source>
+            </segment>
+        </unit>
+        <unit id="CommandExecutionFailed">
+            <segment>
+                <source>命令执行失败：{0}</source>
+            </segment>
+        </unit>
+        <unit id="InvalidProbeServiceUnit">
+            <segment>
+                <source>service_status 和 service_logs 的 target 必须是有效的 systemd 单元名。长度为 1 到 64 个字符，只允许使用英文字母、数字及 . _ - @。如需运行其他命令，请使用 exec_shell_command 申请审批。</source>
+            </segment>
+        </unit>
+        <unit id="UnknownProbeKind">
+            <segment>
+                <source>未知的只读探针类型「{0}」。可选值：system_overview、cpu_and_load、memory_usage、disk_usage、top_processes、listening_ports、network_interfaces、failed_services、service_status、service_logs、docker_ps、kernel_dmesg。如需运行其他命令，请使用 exec_shell_command 申请审批。</source>
+            </segment>
+        </unit>
+        <unit id="UnknownOperation">
+            <segment>
+                <source>（未知操作）</source>
+            </segment>
+        </unit>
+        <unit id="HighRisk">
+            <segment>
+                <source>高风险</source>
+            </segment>
+        </unit>
+        <unit id="CommandRequiresApproval">
+            <segment>
+                <source>需审批</source>
+            </segment>
+        </unit>
+        <unit id="HostTagExample">
+            <segment>
+                <source>Prod</source>
+            </segment>
+        </unit>
+        <unit id="HostAddressExample">
+            <segment>
+                <source>192.168.1.10</source>
+            </segment>
+        </unit>
+        <unit id="HostPortExample">
+            <segment>
+                <source>22</source>
+            </segment>
+        </unit>
+        <unit id="HostUsernameExample">
+            <segment>
+                <source>root</source>
+            </segment>
+        </unit>
+        <unit id="PrivateKeyPathExample">
+            <segment>
+                <source>~/.ssh/id_ed25519</source>
+            </segment>
+        </unit>
+        <unit id="AiEndpointExample">
+            <segment>
+                <source>https://api.openai.com/v1</source>
+            </segment>
+        </unit>
+        <unit id="AiModelExample">
+            <segment>
+                <source>gpt-4o-mini</source>
+            </segment>
+        </unit>
+    </file>
+</xliff>
