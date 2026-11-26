@@ -39,19 +39,17 @@ internal static class TerminalFonts
             : new FontFamily(string.Join(", ", families.Append(_defaultChain)));
     }
 
-    internal static IEnumerable<(string Name, string ResolvedName)> GetInstalledFonts(
-        IFontCollection installed) => installed
+    internal static IEnumerable<string> GetInstalledFontNames(IFontCollection installed) => installed
         .Select(family => family.Name)
-        .Where(name => !name.Any(char.IsControl))
+        .Where(name => !string.IsNullOrWhiteSpace(name) &&
+            !name.Any(char.IsControl) &&
+            !name.Contains('#') &&
+            !string.Equals(name, FontFamily.DefaultFontFamilyName, StringComparison.OrdinalIgnoreCase))
         .Distinct(StringComparer.OrdinalIgnoreCase)
-        .Select(name => (
-            Name: name,
-            ResolvedName: ResolveSystemName(installed, name),
-            Rank: GetRecommendationRank(name)))
-        .Where(font => font.ResolvedName is not null)
+        .Select(name => (Name: name, Rank: GetRecommendationRank(name)))
         .OrderBy(font => font.Rank < 0 ? int.MaxValue : font.Rank)
         .ThenBy(font => font.Name, StringComparer.OrdinalIgnoreCase)
-        .Select(font => (font.Name, font.ResolvedName!));
+        .Select(font => font.Name);
 
     private static string? ResolveSystemName(IFontCollection installed, string name)
     {

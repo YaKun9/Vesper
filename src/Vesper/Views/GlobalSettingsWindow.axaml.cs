@@ -19,9 +19,8 @@ public partial class GlobalSettingsWindow : ArcWindow
         SyncThemeSwitch();
 
         TerminalFontPicker.FilterPredicate = (item, query) => item is TerminalFontOption option &&
-            (TerminalFontPicker.TextSelector?.Invoke(option) is { } label &&
-             label.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-             option.ResolvedFamily.Contains(query, StringComparison.OrdinalIgnoreCase));
+            TerminalFontPicker.TextSelector?.Invoke(option) is { } label &&
+            label.Contains(query, StringComparison.OrdinalIgnoreCase);
 
         TerminalFontSizePicker.ItemsSource = Enumerable.Range(
                 AppSettings.MinimumTerminalFontSize,

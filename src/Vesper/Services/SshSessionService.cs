@@ -76,6 +76,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         : (IsConnected ? BadgeTone.Success : BadgeTone.Neutral);
 
     public ObservableCollection<AgentChatMessage> ChatMessages { get; } = [];
+    public bool HasChatMessages => ChatMessages.Count > 0;
 
     internal AgentSession? AgentSession { get; set; }
 
@@ -87,6 +88,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     [NotifyPropertyChangedFor(nameof(PendingApprovalRisk))]
     [NotifyPropertyChangedFor(nameof(PendingApprovalCommand))]
     [NotifyPropertyChangedFor(nameof(PendingApprovalReason))]
+    [NotifyPropertyChangedFor(nameof(IsPendingApprovalHighRisk))]
     private PendingApprovalItem? _pendingApproval;
 
     public bool HasPendingApproval => PendingApproval is not null;
@@ -99,6 +101,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
 
     public string PendingApprovalCommand => PendingApproval?.CommandPreview ?? string.Empty;
     public string PendingApprovalReason => PendingApproval?.Reason ?? string.Empty;
+    public bool IsPendingApprovalHighRisk => PendingApproval?.RiskLevel == AppLangResourceKind.HighRisk;
 
     public event Action<FrameSnapshot>? FrameUpdated;
 
@@ -115,7 +118,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         };
         _core = TerminalCore.Create(in options, _effects);
         WriteWelcomeBanner();
-        ResetChat(includeWelcome: true);
+        ChatMessages.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasChatMessages));
         ArcLanguage.Changed += OnLanguageChanged;
     }
 
@@ -123,6 +126,10 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     {
         OnPropertyChanged(nameof(ConnectionStateText));
         OnPropertyChanged(nameof(PendingApprovalRisk));
+        foreach (var message in ChatMessages.Where(message => message.HasToolCalls))
+        {
+            message.RefreshToolCallSummary();
+        }
     }
 
     public void RefreshSameTargetCredentials(HostProfile updated)
@@ -136,11 +143,28 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         Profile.Tag = updated.Tag;
         Profile.Password = updated.Password;
         Profile.PrivateKeyPath = updated.PrivateKeyPath;
+        OnPropertyChanged(nameof(HostName));
         UpdateTabTitle(null);
     }
 
-    // 会话持有取消源；每个回合只借用令牌，并自行释放与外部调用关联的取消源。
     internal CancellationToken AgentCancellation => (_agentTurnCts ??= new()).Token;
+
+    internal void CancelAgentTurn()
+    {
+        if (IsAgentBusy)
+        {
+            (_agentTurnCts ??= new()).Cancel();
+        }
+    }
+
+    partial void OnIsAgentBusyChanged(bool value)
+    {
+        if (!value)
+        {
+            _agentTurnCts?.Dispose();
+            _agentTurnCts = null;
+        }
+    }
 
     internal void InvalidateAgentContext()
     {
@@ -353,18 +377,10 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         }
     }
 
-    public void ResetChat(bool includeWelcome = true)
+    public void ResetChat()
     {
         InvalidateAgentContext();
         ChatMessages.Clear();
-
-        if (includeWelcome)
-        {
-            ChatMessages.Add(AgentChatMessage.CreateStatic(
-                AgentMessageRole.System,
-                AppLangResources.Get(AppLangResourceKind.AgentAuthor),
-                AppLangResources.Format(AppLangResourceKind.ChatWelcome, Profile.Name, Profile.EndpointSummary)));
-        }
     }
 
     public void Resize(int columns, int rows, int cellWidth, int cellHeight)

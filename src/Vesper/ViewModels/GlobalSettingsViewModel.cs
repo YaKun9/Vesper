@@ -15,11 +15,11 @@ public enum SettingsSection
     Workspace
 }
 
-public sealed record TerminalFontOption(string Family, string ResolvedFamily);
+public sealed record TerminalFontOption(string Family);
 
 public sealed partial class GlobalSettingsViewModel : ObservableObject
 {
-    private readonly TerminalFontOption _defaultFontOption = new(string.Empty, string.Empty);
+    private readonly TerminalFontOption _defaultFontOption = new(string.Empty);
     private readonly SessionManager _sessionManager;
     private readonly OpsAgentService _agent;
     private readonly AppSettings _settings = AppSettings.Current;
@@ -89,22 +89,13 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
         TerminalFontOptions =
         [
             _defaultFontOption,
-            ..TerminalFonts.GetInstalledFonts(FontManager.Current.SystemFonts)
-                .Select(font => new TerminalFontOption(font.Name, font.ResolvedName))
+            ..TerminalFonts.GetInstalledFontNames(FontManager.Current.SystemFonts)
+                .Select(name => new TerminalFontOption(name))
         ];
 
-        var selected = TerminalFontOptions.FirstOrDefault(option =>
-            string.Equals(option.Family, _settings.TerminalFontFamily, StringComparison.OrdinalIgnoreCase));
-        if (selected is null)
-        {
-            var effectiveFont = TerminalPreviewFont;
-            if (!ReferenceEquals(effectiveFont, TerminalFonts.DefaultFamily))
-            {
-                selected = TerminalFontOptions.FirstOrDefault(option =>
-                    string.Equals(option.ResolvedFamily, effectiveFont.Name, StringComparison.OrdinalIgnoreCase));
-            }
-        }
-        _selectedTerminalFont = selected ?? _defaultFontOption;
+        _selectedTerminalFont = TerminalFontOptions.FirstOrDefault(option =>
+            string.Equals(option.Family, _settings.TerminalFontFamily, StringComparison.OrdinalIgnoreCase))
+            ?? _defaultFontOption;
 
         var ai = _settings.Ai;
         _aiEndpoint = ai.Endpoint;

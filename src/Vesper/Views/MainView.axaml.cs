@@ -1,9 +1,13 @@
 using System.Collections.Specialized;
+using System.ComponentModel;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -19,8 +23,12 @@ namespace Vesper.Views;
 
 public partial class MainView : UserControl
 {
+    private const double ChatBottomThreshold = 24;
+
     private readonly string _declaredLayout;
     private MainViewModel? _vm;
+    private SshSessionService? _chatSession;
+    private bool _followChat = true;
 
     public MainView()
     {
@@ -51,6 +59,7 @@ public partial class MainView : UserControl
 
         Dock.ActivePaneChanged += OnDockActivePaneChanged;
         ChatScrollViewer.ScrollChanged += OnChatScrollChanged;
+        AgentPromptInput.AddHandler(KeyDownEvent, OnAgentPromptKeyDown, RoutingStrategies.Tunnel);
         DataContextChanged += OnDataContextChanged;
 
         foreach (var pane in new[] { HostsPane, LogsPane, AgentPane })
@@ -82,6 +91,7 @@ public partial class MainView : UserControl
         {
             _vm.SessionManager.ActivationRequested -= OnSessionActivationRequested;
             _vm.SessionManager.Logs.CollectionChanged -= OnLogsCollectionChanged;
+            _vm.SessionManager.PropertyChanged -= OnSessionManagerPropertyChanged;
         }
 
         _vm = DataContext as MainViewModel;
@@ -89,20 +99,76 @@ public partial class MainView : UserControl
         {
             _vm.SessionManager.ActivationRequested += OnSessionActivationRequested;
             _vm.SessionManager.Logs.CollectionChanged += OnLogsCollectionChanged;
+            _vm.SessionManager.PropertyChanged += OnSessionManagerPropertyChanged;
             if (_vm.SessionManager.ActiveSession is { } initial)
             {
                 Dispatcher.UIThread.Post(() => OnSessionActivationRequested(initial), DispatcherPriority.Loaded);
             }
         }
+        SyncChatSession();
+    }
+
+    private void OnSessionManagerPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SessionManager.ActiveSession))
+        {
+            SyncChatSession();
+        }
+    }
+
+    private void SyncChatSession()
+    {
+        _chatSession?.ChatMessages.CollectionChanged -= OnChatMessagesChanged;
+        _chatSession = _vm?.SessionManager.ActiveSession;
+        _chatSession?.ChatMessages.CollectionChanged += OnChatMessagesChanged;
+        FollowChatToEnd();
+    }
+
+    private void OnChatMessagesChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.Action == NotifyCollectionChangedAction.Reset ||
+            e.NewItems?.OfType<AgentChatMessage>().Any(message => message.IsUser) == true)
+        {
+            FollowChatToEnd();
+        }
     }
 
     private void OnChatScrollChanged(object? sender, ScrollChangedEventArgs e)
     {
-        if (e.ExtentDelta.Y > 0)
+        if (!ChatScrollViewer.IsVisible || !ReferenceEquals(e.Source, ChatScrollViewer))
+        {
+            return;
+        }
+
+        var offset = ChatScrollViewer.Offset.Y;
+        var maximum = ChatScrollViewer.ScrollBarMaximum.Y;
+        var oldMaximum = Math.Max(0,
+            ChatScrollViewer.Extent.Height - e.ExtentDelta.Y -
+            (ChatScrollViewer.Viewport.Height - e.ViewportDelta.Y));
+        if (maximum == oldMaximum || (maximum > oldMaximum && e.OffsetDelta.Y < 0))
+        {
+            _followChat = oldMaximum - offset <= ChatBottomThreshold;
+        }
+        else if (maximum - offset <= ChatBottomThreshold)
+        {
+            _followChat = true;
+        }
+
+        if (_followChat && maximum != oldMaximum && offset < maximum)
         {
             ChatScrollViewer.ScrollToEnd();
         }
+        ChatJumpToBottom.IsVisible = !_followChat;
     }
+
+    private void FollowChatToEnd()
+    {
+        _followChat = true;
+        ChatScrollViewer.ScrollToEnd();
+        ChatJumpToBottom.IsVisible = false;
+    }
+
+    private void OnChatJumpToBottom(object? sender, RoutedEventArgs e) => FollowChatToEnd();
 
     private void OnLogsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
@@ -145,14 +211,38 @@ public partial class MainView : UserControl
 
     private void OnAgentPromptKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter && !e.KeyModifiers.HasFlag(KeyModifiers.Shift) && _vm is not null)
+        if (e.Key != Key.Enter || e.KeyModifiers != KeyModifiers.None ||
+            AgentPromptInput.GetVisualDescendants().OfType<TextPresenter>()
+                .FirstOrDefault() is { PreeditText.Length: > 0 })
         {
-            if (_vm.SendAgentPromptCommand.CanExecute(null))
-            {
-                _vm.SendAgentPromptCommand.Execute(null);
-                e.Handled = true;
-            }
+            return;
         }
+
+        e.Handled = true;
+        if (_vm?.SendAgentPromptCommand.CanExecute(null) == true)
+        {
+            _vm.SendAgentPromptCommand.Execute(null);
+        }
+    }
+
+    private void OnToggleToolCalls(object? sender, RoutedEventArgs e)
+    {
+        var message = (AgentChatMessage)((Control)sender!).DataContext!;
+        message.IsToolCallsExpanded = !message.IsToolCallsExpanded;
+    }
+
+    private async void OnCopyAgentResponse(object? sender, RoutedEventArgs e)
+    {
+        var button = (TKCode.Arc.Button)sender!;
+        if (button.Classes.Contains("copied") || TopLevel.GetTopLevel(button)?.Clipboard is not { } clipboard)
+        {
+            return;
+        }
+
+        var message = (AgentChatMessage)button.DataContext!;
+        await clipboard.SetTextAsync(message.GetResponseMarkdown());
+        button.Classes.Add("copied");
+        DispatcherTimer.RunOnce(() => button.Classes.Remove("copied"), TimeSpan.FromSeconds(1.5));
     }
 
     private async void OnOpenHostEditor(object? sender, RoutedEventArgs e)
@@ -201,18 +291,115 @@ public partial class MainView : UserControl
     private void OnPaneActivityClick(object? sender, RoutedEventArgs e)
     {
         var pane = (DockPane)((TKCode.Arc.Button)sender!).CommandParameter!;
+        var horizontalWidths = CaptureHorizontalSidebarWidths();
+
         if (pane.State != DockPaneState.AutoHidden && IsPaneShown(pane) && !Dock.IsLocked && pane.CanClose)
         {
+            RememberPanePreferredSize(pane);
             Dock.Close(pane);
+            if (IsHorizontalSidebar(pane))
+            {
+                horizontalWidths.Remove(pane);
+                RestoreHorizontalSidebarWidths(horizontalWidths);
+            }
             return;
         }
 
         if (Dock.Workspace.FindPane(pane.Id) is null)
         {
             Dock.Open(pane);
+            if (pane.Group is { } openedGroup)
+            {
+                openedGroup.MinSize = GetDefaultMinSize(pane);
+            }
+            if (IsHorizontalSidebar(pane))
+            {
+                horizontalWidths[pane] = Math.Max(GetDefaultMinSize(pane), pane.PreferredSize);
+                RestoreHorizontalSidebarWidths(horizontalWidths);
+            }
         }
 
         Dock.Activate(pane);
+    }
+
+    private bool IsHorizontalSidebar(DockPane pane) =>
+        ReferenceEquals(pane, HostsPane) || ReferenceEquals(pane, AgentPane);
+
+    private double GetDefaultMinSize(DockPane pane)
+    {
+        if (ReferenceEquals(pane, HostsPane))
+        {
+            return 190;
+        }
+        if (ReferenceEquals(pane, AgentPane))
+        {
+            return 280;
+        }
+        return 96;
+    }
+
+    private void RememberPanePreferredSize(DockPane pane)
+    {
+        var extent = IsHorizontalSidebar(pane) ? pane.Bounds.Width : pane.Bounds.Height;
+        if (extent > 0)
+        {
+            pane.PreferredSize = Math.Max(GetDefaultMinSize(pane), extent);
+        }
+    }
+
+    private Dictionary<DockPane, double> CaptureHorizontalSidebarWidths()
+    {
+        var widths = new Dictionary<DockPane, double>();
+        foreach (var sidebar in new[] { HostsPane, AgentPane })
+        {
+            if (IsPaneShown(sidebar) && sidebar.Bounds.Width > 0)
+            {
+                widths[sidebar] = Math.Max(GetDefaultMinSize(sidebar), sidebar.Bounds.Width);
+            }
+        }
+        return widths;
+    }
+
+    private void RestoreHorizontalSidebarWidths(Dictionary<DockPane, double> targetWidths)
+    {
+        var totalWidth = Dock.Bounds.Width;
+        if (totalWidth <= 0 || Dock.Workspace.Root is not DockSplit rootSplit ||
+            rootSplit.Orientation != Orientation.Horizontal)
+        {
+            return;
+        }
+
+        // 将打开的左右侧栏按记录的像素宽重算权重，剩余空间全部归中间工作区，避免互挤变形。
+        var centerNode = rootSplit.Children.FirstOrDefault(child =>
+            !ReferenceEquals(child, HostsPane.Group) && !ReferenceEquals(child, AgentPane.Group));
+        if (centerNode is null)
+        {
+            return;
+        }
+
+        const double MinCenterWidth = 320;
+        var sidebarSum = 0d;
+        var pending = new List<(DockNode Node, double Width)>();
+        foreach (var (pane, width) in targetWidths)
+        {
+            if (pane.Group is { } group && ReferenceEquals(group.Parent, rootSplit))
+            {
+                pending.Add((group, width));
+                sidebarSum += width;
+            }
+        }
+
+        var maxSidebarBudget = Math.Max(0, totalWidth - MinCenterWidth);
+        var scale = sidebarSum > maxSidebarBudget && sidebarSum > 0 ? maxSidebarBudget / sidebarSum : 1d;
+        var assigned = 0d;
+        foreach (var (node, width) in pending)
+        {
+            var share = width * scale / totalWidth * 100d;
+            node.Size = share;
+            assigned += share;
+        }
+
+        centerNode.Size = Math.Max(10d, 100d - assigned);
     }
 
     private async void OnOpenSettings(object? sender, RoutedEventArgs e)

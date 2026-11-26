@@ -13,18 +13,6 @@
                 <target>AI Ops Agent</target>
             </segment>
         </unit>
-        <unit id="AgentAuthor">
-            <segment>
-                <source>Vesper Ops Agent</source>
-                <target>Vesper Ops Agent</target>
-            </segment>
-        </unit>
-        <unit id="AgentHostAuthor">
-            <segment>
-                <source>Vesper Ops Agent · {0}</source>
-                <target>Vesper Ops Agent · {0}</target>
-            </segment>
-        </unit>
         <unit id="NewTerminal">
             <segment>
                 <source>+ 新建终端</source>
@@ -139,12 +127,6 @@
                 <target>Host health check</target>
             </segment>
         </unit>
-        <unit id="Reset">
-            <segment>
-                <source>重置</source>
-                <target>Reset</target>
-            </segment>
-        </unit>
         <unit id="ResetChatHint">
             <segment>
                 <source>重置当前会话的 AI 排障对话</source>
@@ -165,14 +147,80 @@
         </unit>
         <unit id="PressEnterToSend">
             <segment>
-                <source>回车发送</source>
-                <target>Press Enter to send</target>
+                <source>回车发送，Shift+Enter 换行</source>
+                <target>Enter to send, Shift+Enter for a new line</target>
             </segment>
         </unit>
         <unit id="Send">
             <segment>
                 <source>发送</source>
                 <target>Send</target>
+            </segment>
+        </unit>
+        <unit id="AgentApprovalSafety">
+            <segment>
+                <source>自定义命令执行前需人工批准</source>
+                <target>Custom commands require your approval before they run</target>
+            </segment>
+        </unit>
+        <unit id="DiagnoseTerminalErrors">
+            <segment>
+                <source>诊断终端报错</source>
+                <target>Diagnose terminal</target>
+            </segment>
+        </unit>
+        <unit id="CurrentHostHealthCheck">
+            <segment>
+                <source>当前主机体检</source>
+                <target>Check host health</target>
+            </segment>
+        </unit>
+        <unit id="StopGenerating">
+            <segment>
+                <source>停止生成</source>
+                <target>Stop generating</target>
+            </segment>
+        </unit>
+        <unit id="AgentGenerating">
+            <segment>
+                <source>正在生成回复…</source>
+                <target>Generating reply…</target>
+            </segment>
+        </unit>
+        <unit id="CopyResponse">
+            <segment>
+                <source>复制回复</source>
+                <target>Copy reply</target>
+            </segment>
+        </unit>
+        <unit id="ResponseCopied">
+            <segment>
+                <source>已复制</source>
+                <target>Copied</target>
+            </segment>
+        </unit>
+        <unit id="ToolCallsRunning">
+            <segment>
+                <source>正在处理工具调用…</source>
+                <target>Running tools…</target>
+            </segment>
+        </unit>
+        <unit id="ToolCallSummary">
+            <segment>
+                <source>工具调用（{0} 项）</source>
+                <target>Tool calls ({0})</target>
+            </segment>
+        </unit>
+        <unit id="ApprovalReasonHeading">
+            <segment>
+                <source>目的、影响范围与回滚</source>
+                <target>Purpose, impact and rollback</target>
+            </segment>
+        </unit>
+        <unit id="BackToChatBottom">
+            <segment>
+                <source>回到底部</source>
+                <target>Jump to latest</target>
             </segment>
         </unit>
         <unit id="Reconnect">
@@ -535,12 +583,6 @@
                 <target>Disconnected from {0}.</target>
             </segment>
         </unit>
-        <unit id="ChatWelcome">
-            <segment>
-                <source>当前主机：**{0}**（{1}）。自定义命令需要你批准后才会执行。</source>
-                <target>Current host: **{0}** ({1}). Custom commands require your approval before they run.</target>
-            </segment>
-        </unit>
         <unit id="TerminalResizeFailed">
             <segment>
                 <source>同步窗口尺寸失败：{0}</source>
@@ -685,12 +727,6 @@
                 <target>The AI troubleshooting chat for this session was reset.</target>
             </segment>
         </unit>
-        <unit id="ChatUser">
-            <segment>
-                <source>你</source>
-                <target>You</target>
-            </segment>
-        </unit>
         <unit id="TurnCanceled">
             <segment>
                 <source>本轮操作已取消。</source>
@@ -709,22 +745,16 @@
                 <target>Agent request failed: {0}</target>
             </segment>
         </unit>
-        <unit id="CommandApproval">
-            <segment>
-                <source>命令审批</source>
-                <target>Command approval</target>
-            </segment>
-        </unit>
         <unit id="CommandApproved">
             <segment>
-                <source>已批准执行</source>
-                <target>Approved</target>
+                <source>已批准执行：{0}</source>
+                <target>Approved: {0}</target>
             </segment>
         </unit>
         <unit id="CommandRejected">
             <segment>
-                <source>已拒绝执行</source>
-                <target>Rejected</target>
+                <source>已拒绝执行：{0}</source>
+                <target>Rejected: {0}</target>
             </segment>
         </unit>
         <unit id="ApprovalResumeError">

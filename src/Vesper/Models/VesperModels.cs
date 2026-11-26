@@ -68,7 +68,6 @@ public sealed record LogEntry(string Timestamp, string Source, string Message, L
 
 public enum AgentMessageRole
 {
-    System,
     User,
     Assistant,
     Notice
@@ -94,57 +93,54 @@ public sealed partial class AgentToolCallItem : ObservableObject
     }
 
     public string DisplayText => string.IsNullOrWhiteSpace(Detail)
-        ? $"⚡ {ToolName} · {Status}"
-        : $"⚡ {ToolName} ({Detail}) · {Status}";
+        ? $"{ToolName} · {Status}"
+        : $"{ToolName} ({Detail}) · {Status}";
 }
 
 public sealed partial class AgentChatMessage : ObservableObject
 {
-    public string Id { get; } = Guid.NewGuid().ToString("N")[..8];
     public AgentMessageRole Role { get; }
-    public string Author { get; }
+    public string Text { get; }
     public string Timestamp { get; } = DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
-    public MarkdownStream Stream { get; }
+    public MarkdownStream? Stream { get; }
 
     public ObservableCollection<AgentToolCallItem> ToolCalls { get; } = [];
 
     public bool IsUser => Role == AgentMessageRole.User;
     public bool IsAssistant => Role == AgentMessageRole.Assistant;
-    public bool IsNotice => Role is AgentMessageRole.Notice or AgentMessageRole.System;
+    public bool IsNotice => Role == AgentMessageRole.Notice;
+
+    public bool HasToolCalls => ToolCalls.Count > 0;
+
+    public string ToolCallSummary => IsStreaming
+        ? AppLangResources.Get(AppLangResourceKind.ToolCallsRunning)
+        : AppLangResources.Format(AppLangResourceKind.ToolCallSummary, ToolCalls.Count);
 
     [ObservableProperty]
-    private bool _hasToolCalls;
-
-    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ToolCallSummary))]
     private bool _isStreaming;
 
-    private AgentChatMessage(AgentMessageRole role, string author, bool isStreaming)
+    [ObservableProperty]
+    private bool _isToolCallsExpanded;
+
+    [ObservableProperty]
+    private bool _canCopyResponse;
+
+    private AgentChatMessage(AgentMessageRole role, string text, MarkdownStream? stream = null)
     {
         Role = role;
-        Author = author;
-        _isStreaming = isStreaming;
-        Stream = TKCode.Arc.Markdown.DefaultServices.CreateStream();
-        Stream.ShowCaret = isStreaming;
+        Text = text;
+        Stream = stream;
+        _isStreaming = stream is not null;
+        stream?.Completed += () => CanCopyResponse = stream.Document.Length > 0;
     }
 
-    public static AgentChatMessage CreateStatic(AgentMessageRole role, string author, string markdown)
-    {
-        var msg = new AgentChatMessage(role, author, isStreaming: false);
-        if (!string.IsNullOrEmpty(markdown))
-        {
-            msg.Stream.Push(markdown);
-        }
-        msg.Stream.Complete();
-        return msg;
-    }
+    public static AgentChatMessage CreateStatic(AgentMessageRole role, string text) => new(role, text);
 
-    public static AgentChatMessage CreateStreamingAssistant(string? author = null)
-    {
-        return new AgentChatMessage(
-            AgentMessageRole.Assistant,
-            author ?? AppLangResources.Get(AppLangResourceKind.AgentAuthor),
-            isStreaming: true);
-    }
+    public static AgentChatMessage CreateStreamingAssistant() =>
+        new(AgentMessageRole.Assistant, string.Empty, TKCode.Arc.Markdown.DefaultServices.CreateStream());
+
+    public string GetResponseMarkdown() => Stream!.Document.GetText(0, Stream.Document.Length);
 
     /// <summary>
     /// 线程安全地向底层 MarkdownStream 推入流式分片（无需拼接完整字符串，无需重复解析历史块）。
@@ -153,7 +149,7 @@ public sealed partial class AgentChatMessage : ObservableObject
     {
         if (!string.IsNullOrEmpty(delta))
         {
-            Stream.Push(delta);
+            Stream!.Push(delta);
         }
     }
 
@@ -162,30 +158,44 @@ public sealed partial class AgentChatMessage : ObservableObject
         var item = new AgentToolCallItem(toolName, detail, status);
         if (Dispatcher.UIThread.CheckAccess())
         {
-            ToolCalls.Add(item);
-            HasToolCalls = true;
+            AddToolCall(item);
         }
         else
         {
-            Dispatcher.UIThread.Post(() =>
-            {
-                ToolCalls.Add(item);
-                HasToolCalls = true;
-            });
+            Dispatcher.UIThread.Post(() => AddToolCall(item));
         }
         return item;
     }
 
+    private void AddToolCall(AgentToolCallItem item)
+    {
+        ToolCalls.Add(item);
+        if (ToolCalls.Count == 1)
+        {
+            IsToolCallsExpanded = IsStreaming;
+            OnPropertyChanged(nameof(HasToolCalls));
+        }
+        RefreshToolCallSummary();
+    }
+
+    internal void RefreshToolCallSummary() => OnPropertyChanged(nameof(ToolCallSummary));
+
     public void Complete()
     {
-        Stream.Complete();
+        Stream!.Complete();
         if (Dispatcher.UIThread.CheckAccess())
         {
-            IsStreaming = false;
+            CompleteOnUiThread();
         }
         else
         {
-            Dispatcher.UIThread.Post(() => IsStreaming = false);
+            Dispatcher.UIThread.Post(CompleteOnUiThread);
         }
+    }
+
+    private void CompleteOnUiThread()
+    {
+        IsStreaming = false;
+        IsToolCallsExpanded = false;
     }
 }

@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Vesper.Localization;
@@ -12,6 +13,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly OpsAgentService _agent;
     private List<HostProfile> _hosts;
     private HostProfile? _selectedHost;
+    private SshSessionService? _observedAgentSession;
 
     public SessionManager SessionManager { get; }
 
@@ -32,6 +34,7 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SendAgentPromptCommand))]
     private string _agentPrompt = string.Empty;
 
     public MainViewModel(SessionManager sessionManager, OpsAgentService agent)
@@ -41,7 +44,40 @@ public sealed partial class MainViewModel : ObservableObject
 
         _hosts = [.. AppSettings.Current.Hosts];
         _selectedHost = _hosts.FirstOrDefault();
+        SessionManager.PropertyChanged += OnSessionManagerPropertyChanged;
         SessionManager.CreateSession(_selectedHost ?? new HostProfile(), activate: true);
+    }
+
+    private void OnSessionManagerPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(SessionManager.ActiveSession))
+        {
+            return;
+        }
+
+        _observedAgentSession?.PropertyChanged -= OnAgentSessionPropertyChanged;
+        _observedAgentSession = SessionManager.ActiveSession;
+        _observedAgentSession?.PropertyChanged += OnAgentSessionPropertyChanged;
+        RefreshAgentCommands();
+    }
+
+    private void OnAgentSessionPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(SshSessionService.IsAgentBusy) or nameof(SshSessionService.PendingApproval))
+        {
+            RefreshAgentCommands();
+        }
+    }
+
+    private void RefreshAgentCommands()
+    {
+        SendAgentPromptCommand.NotifyCanExecuteChanged();
+        DiagnoseTerminalCommand.NotifyCanExecuteChanged();
+        QuickHealthCheckCommand.NotifyCanExecuteChanged();
+        ClearAgentChatCommand.NotifyCanExecuteChanged();
+        CancelAgentTurnCommand.NotifyCanExecuteChanged();
+        ApprovePendingCommand.NotifyCanExecuteChanged();
+        RejectPendingCommand.NotifyCanExecuteChanged();
     }
 
     internal HostEditorViewModel CreateHostEditor(HostProfile? host) =>
@@ -125,26 +161,26 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void ClearLogs() => SessionManager.ClearLogs();
 
-    [RelayCommand]
+    private bool CanStartAgentTurn() =>
+        SessionManager.ActiveSession is null or { IsAgentBusy: false, HasPendingApproval: false };
+
+    private bool CanSendAgentPrompt() => CanStartAgentTurn() && !string.IsNullOrWhiteSpace(AgentPrompt);
+
+    [RelayCommand(CanExecute = nameof(CanSendAgentPrompt), AllowConcurrentExecutions = true)]
     private async Task SendAgentPromptAsync()
     {
-        var prompt = AgentPrompt.Trim();
-        if (string.IsNullOrEmpty(prompt))
+        if (!CanSendAgentPrompt())
         {
             return;
         }
 
         var session = EnsureTargetSession();
-        if (session.IsAgentBusy || session.HasPendingApproval)
-        {
-            return;
-        }
-
+        var prompt = AgentPrompt.Trim();
         AgentPrompt = string.Empty;
         await ExecuteAgentTurnAsync(session, prompt);
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanStartAgentTurn), AllowConcurrentExecutions = true)]
     private Task DiagnoseTerminalAsync()
     {
         var session = EnsureTargetSession();
@@ -153,7 +189,7 @@ public sealed partial class MainViewModel : ObservableObject
             AppLangResources.Get(AppLangResourceKind.DiagnoseTerminalPrompt));
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanStartAgentTurn), AllowConcurrentExecutions = true)]
     private Task QuickHealthCheckAsync()
     {
         var session = EnsureTargetSession();
@@ -162,7 +198,9 @@ public sealed partial class MainViewModel : ObservableObject
             AppLangResources.Get(AppLangResourceKind.HealthCheckPrompt));
     }
 
-    [RelayCommand]
+    private bool CanResolveApproval() => SessionManager.ActiveSession is { IsAgentBusy: false, HasPendingApproval: true };
+
+    [RelayCommand(CanExecute = nameof(CanResolveApproval), AllowConcurrentExecutions = true)]
     private async Task ApprovePendingAsync()
     {
         var session = SessionManager.ActiveSession;
@@ -174,7 +212,7 @@ public sealed partial class MainViewModel : ObservableObject
         await ResolveApprovalTurnAsync(session, item, approved: true);
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanResolveApproval), AllowConcurrentExecutions = true)]
     private async Task RejectPendingAsync()
     {
         var session = SessionManager.ActiveSession;
@@ -185,6 +223,11 @@ public sealed partial class MainViewModel : ObservableObject
 
         await ResolveApprovalTurnAsync(session, item, approved: false);
     }
+
+    private bool CanCancelAgentTurn() => SessionManager.ActiveSession is { IsAgentBusy: true };
+
+    [RelayCommand(CanExecute = nameof(CanCancelAgentTurn))]
+    private void CancelAgentTurn() => SessionManager.ActiveSession?.CancelAgentTurn();
 
     [RelayCommand]
     private void InjectPendingToTerminal()
@@ -209,7 +252,9 @@ public sealed partial class MainViewModel : ObservableObject
             LogLevel.Info);
     }
 
-    [RelayCommand]
+    private bool CanClearAgentChat() => SessionManager.ActiveSession is { IsAgentBusy: false };
+
+    [RelayCommand(CanExecute = nameof(CanClearAgentChat))]
     private void ClearAgentChat()
     {
         var session = SessionManager.ActiveSession;
@@ -218,7 +263,7 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        session.ResetChat(includeWelcome: true);
+        session.ResetChat();
         SessionManager.AppendLog(session.HostName, AppLangResources.Get(AppLangResourceKind.ChatReset), LogLevel.Info);
     }
 
@@ -242,13 +287,9 @@ public sealed partial class MainViewModel : ObservableObject
 
         session.IsAgentBusy = true;
 
-        session.ChatMessages.Add(AgentChatMessage.CreateStatic(
-            AgentMessageRole.User,
-            AppLangResources.Get(AppLangResourceKind.ChatUser),
-            prompt));
+        session.ChatMessages.Add(AgentChatMessage.CreateStatic(AgentMessageRole.User, prompt));
 
-        var assistantMessage = AgentChatMessage.CreateStreamingAssistant(
-            AppLangResources.Format(AppLangResourceKind.AgentHostAuthor, session.HostName));
+        var assistantMessage = AgentChatMessage.CreateStreamingAssistant();
         session.ChatMessages.Add(assistantMessage);
 
         try
@@ -286,11 +327,9 @@ public sealed partial class MainViewModel : ObservableObject
         var decision = approved ? AppLangResourceKind.CommandApproved : AppLangResourceKind.CommandRejected;
         session.ChatMessages.Add(AgentChatMessage.CreateStatic(
             AgentMessageRole.Notice,
-            AppLangResources.Get(AppLangResourceKind.CommandApproval),
-            $"> **{AppLangResources.Get(decision)}**: `{item.CommandPreview}`"));
+            AppLangResources.Format(decision, item.CommandPreview)));
 
-        var assistantMessage = AgentChatMessage.CreateStreamingAssistant(
-            AppLangResources.Format(AppLangResourceKind.AgentHostAuthor, session.HostName));
+        var assistantMessage = AgentChatMessage.CreateStreamingAssistant();
         session.ChatMessages.Add(assistantMessage);
 
         try
