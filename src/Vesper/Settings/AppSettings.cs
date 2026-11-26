@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Avalonia.Controls;
+using Avalonia.Media;
 using TKCode.Arc;
 using TKCode.Arc.Localization;
 using Vesper.Models;
@@ -50,12 +51,30 @@ public sealed class AppSettings
             if (size != field)
             {
                 field = size;
-                TerminalFontSizeChanged?.Invoke(size);
+                TerminalAppearanceChanged?.Invoke();
             }
         }
     } = 13;
 
-    public event Action<double>? TerminalFontSizeChanged;
+    public string TerminalFontFamily
+    {
+        get;
+        set
+        {
+            var family = value.Trim();
+            if (!string.Equals(family, field, StringComparison.Ordinal))
+            {
+                field = family;
+                TerminalAppearanceChanged?.Invoke();
+            }
+        }
+    } = string.Empty;
+
+    public event Action? TerminalAppearanceChanged;
+
+    public FontFamily ResolveTerminalFontFamily() => TerminalFontFamily.Length == 0
+        ? TerminalFonts.DefaultFamily
+        : TerminalFonts.Resolve(TerminalFontFamily, FontManager.Current.SystemFonts);
 
     public List<HostProfile> Hosts { get; set; } =
     [

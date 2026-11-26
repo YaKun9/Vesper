@@ -29,16 +29,15 @@ public partial class TerminalSessionView : UserControl
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
-        var settings = AppSettings.Current;
-        Terminal.FontSize = settings.TerminalFontSize;
-        settings.TerminalFontSizeChanged += OnTerminalFontSizeChanged;
+        ApplyTerminalAppearance();
+        AppSettings.Current.TerminalAppearanceChanged += ApplyTerminalAppearance;
         _sessionManager ??= App.Services?.GetService<SessionManager>();
         BindSession(DataContext as SshSessionService);
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        AppSettings.Current.TerminalFontSizeChanged -= OnTerminalFontSizeChanged;
+        AppSettings.Current.TerminalAppearanceChanged -= ApplyTerminalAppearance;
         UnbindSession();
         base.OnDetachedFromVisualTree(e);
     }
@@ -84,9 +83,11 @@ public partial class TerminalSessionView : UserControl
         Dispatcher.UIThread.Post(() => Terminal.Snapshot = snapshot, DispatcherPriority.Render);
     }
 
-    private void OnTerminalFontSizeChanged(double size)
+    private void ApplyTerminalAppearance()
     {
-        Terminal.FontSize = size;
+        var settings = AppSettings.Current;
+        Terminal.FontFamily = settings.ResolveTerminalFontFamily();
+        Terminal.FontSize = settings.TerminalFontSize;
         SyncSizeToSession(Terminal.Bounds.Size);
     }
 

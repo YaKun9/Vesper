@@ -41,8 +41,6 @@ public static class AppSetup
                        .Token(ButtonTokens.Identity, nameof(ButtonTokenKind.FocusRingRadius), "10")
                        .Token(BadgeTokens.Identity, nameof(BadgeTokenKind.PillHeightSM), "18")
                        .Token(BadgeTokens.Identity, nameof(BadgeTokenKind.InlinePaddingSM), "4,0")
-                       .Token(ThemeSwitcherTokens.Identity, nameof(ThemeSwitcherTokenKind.IconOnlyExtent), "28")
-                       .Token(ThemeSwitcherTokens.Identity, nameof(ThemeSwitcherTokenKind.IconOnlyRadius), "6")
                        // 保持 3px 轨道内边距，并让两种滑块宽度都准确抵达轨道右端。
                        .Token(SwitchTokens.Identity, nameof(SwitchTokenKind.TrackWidth), "34")
                        .Token(SwitchTokens.Identity, nameof(SwitchTokenKind.TrackHeight), "18")

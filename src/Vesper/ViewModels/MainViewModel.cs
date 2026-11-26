@@ -116,10 +116,7 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void ClearLogs()
-    {
-        SessionManager.ClearLogs();
-    }
+    private void ClearLogs() => SessionManager.ClearLogs();
 
     [RelayCommand]
     private async Task SendAgentPromptAsync()
