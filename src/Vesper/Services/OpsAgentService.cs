@@ -116,7 +116,7 @@ public sealed partial class OpsAgentService
                                 risk);
 
                             assistantMessage.RecordToolCall(
-                                toolName, cmdPreview,
+                                toolName, SummarizeCommand(cmdPreview),
                                 AppLangResources.Format(
                                     AppLangResourceKind.AwaitingApproval, AppLangResources.Get(risk)));
                             _sessionManager.AppendLog(
@@ -284,7 +284,8 @@ public sealed partial class OpsAgentService
         await Dispatcher.UIThread.Resume();
         var ctx = RequireTurnContext();
         var trace = ctx.AssistantMessage.RecordToolCall(
-            "exec_shell_command", command, AppLangResources.Get(AppLangResourceKind.ApprovedCommandRunning));
+            "exec_shell_command", SummarizeCommand(command),
+            AppLangResources.Get(AppLangResourceKind.ApprovedCommandRunning));
         _sessionManager.AppendLog(
             ctx.Session.HostName, AppLangResources.Format(AppLangResourceKind.ApprovedCommandLog, command, reason),
             LogLevel.Warning);
@@ -382,6 +383,22 @@ public sealed partial class OpsAgentService
         return HighRiskRegex().IsMatch(command)
             ? AppLangResourceKind.HighRisk
             : AppLangResourceKind.CommandRequiresApproval;
+    }
+
+    private static string SummarizeCommand(string command)
+    {
+        var lines = command.Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (lines.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        const int MaxFirstLineLength = 60;
+        var first = lines[0].Length > MaxFirstLineLength ? $"{lines[0][..MaxFirstLineLength]}…" : lines[0];
+        return lines.Length == 1
+            ? first
+            : AppLangResources.Format(AppLangResourceKind.CommandSummaryMoreLines, first, lines.Length - 1);
     }
 
     [GeneratedRegex(@"^[a-zA-Z0-9_.@-]{1,64}$", RegexOptions.Compiled)]

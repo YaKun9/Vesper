@@ -8,30 +8,119 @@
                x:Class="Vesper.Views.MainWindow"
                x:DataType="vm:MainViewModel"
                Title="{loc:AppLangResource AppTitle}"
+               Icon="avares://Vesper/Assets/vesper-app-icon.png"
                Width="1280"
                Height="800"
                MinWidth="800"
                MinHeight="520"
                WindowStartupLocation="CenterScreen">
+    <arc:ArcWindow.Styles>
+        <Style Selector="arc|Button.titlebar-icon-button">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Variant" Value="Ghost" />
+            <Setter Property="Size" Value="Small" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource TextSecondary}" />
+        </Style>
+        <Style Selector="arc|Button.titlebar-icon-button.pane-visible">
+            <Setter Property="Background" Value="{arc:ArcDesignTokenResource SurfaceMuted}" />
+            <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource Foreground}" />
+        </Style>
+        <Style Selector="arc|Button.titlebar-icon-button.pane-active">
+            <Setter Property="Background" Value="{arc:ArcDesignTokenResource AccentSubtle}" />
+            <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource Foreground}" />
+        </Style>
+        <Style Selector="arc|Button.titlebar-icon-button.broadcast-active">
+            <Setter Property="Background" Value="{arc:ArcDesignTokenResource WarningSubtle}" />
+            <Setter Property="BorderBrush" Value="{arc:ArcDesignTokenResource Warning}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource Warning}" />
+        </Style>
+    </arc:ArcWindow.Styles>
+
     <arc:ArcWindow.TitleBar>
-        <arc:TitleBar>
-            <arc:TitleBar.Icon>
-                <lucide:LucideIcon Kind="Sparkles" Size="14" VerticalAlignment="Center" />
-            </arc:TitleBar.Icon>
+        <arc:TitleBar Title="" Height="38">
+            <arc:TitleBar.LeftContent>
+                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <arc:Button x:Name="HostsActivity"
+                                Classes="titlebar-icon-button"
+                                AutomationProperties.Name="{loc:AppLangResource SshHosts}"
+                                ToolTip.Tip="{loc:AppLangResource SshHosts}"
+                                Click="OnToggleHostsPane">
+                        <lucide:LucideIcon Kind="PanelLeft" Size="15" />
+                    </arc:Button>
+                    <arc:Button Classes="titlebar-icon-button"
+                                AutomationProperties.Name="{loc:AppLangResource NewTerminal}"
+                                ToolTip.Tip="{loc:AppLangResource NewTerminal}"
+                                Command="{Binding NewSessionTabCommand}">
+                        <lucide:LucideIcon Kind="Plus" Size="15" />
+                    </arc:Button>
+                    <StackPanel Orientation="Horizontal"
+                                Spacing="6"
+                                Margin="8,0,0,0"
+                                VerticalAlignment="Center">
+                        <TextBlock Text="{loc:AppLangResource AppTitle}"
+                                   FontSize="{arc:ArcDesignTokenResource TypeSM}"
+                                   Foreground="{arc:ArcDesignTokenResource TextSecondary}"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Text="/"
+                                   FontSize="{arc:ArcDesignTokenResource TypeSM}"
+                                   Foreground="{arc:ArcDesignTokenResource TextMuted}"
+                                   VerticalAlignment="Center"
+                                   IsVisible="{Binding SessionManager.ActiveSession, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        <TextBlock Text="{Binding SessionManager.ActiveSession.HostName, FallbackValue=''}"
+                                   FontSize="{arc:ArcDesignTokenResource TypeSM}"
+                                   FontWeight="Medium"
+                                   Foreground="{arc:ArcDesignTokenResource Foreground}"
+                                   MaxWidth="220"
+                                   TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center"
+                                   IsVisible="{Binding SessionManager.ActiveSession, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    </StackPanel>
+                </StackPanel>
+            </arc:TitleBar.LeftContent>
             <arc:TitleBar.RightContent>
-                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <arc:Button Content="{loc:AppLangResource NewTerminal}"
-                                Variant="Ghost"
-                                Size="Small"
-                                VerticalAlignment="Center"
-                                Command="{Binding NewSessionTabCommand}" />
-                    <arc:Switch Content="{loc:AppLangResource BroadcastInput}"
-                                MinHeight="{arc:ArcDesignTokenResource ControlSizeSM}"
-                                VerticalAlignment="Center"
-                                IsChecked="{Binding SessionManager.IsBroadcastEnabled}" />
+                <StackPanel Orientation="Horizontal"
+                            Spacing="4"
+                            Margin="0,0,6,0"
+                            VerticalAlignment="Center">
+                    <arc:Button Classes="titlebar-icon-button"
+                                Classes.broadcast-active="{Binding SessionManager.IsBroadcastEnabled}"
+                                AutomationProperties.Name="{loc:AppLangResource BroadcastInput}"
+                                ToolTip.Tip="{loc:AppLangResource BroadcastInput}"
+                                Command="{Binding ToggleBroadcastCommand}">
+                        <lucide:LucideIcon Kind="Radio" Size="15" />
+                    </arc:Button>
+                    <Border Width="1"
+                            Height="14"
+                            Margin="2,0"
+                            VerticalAlignment="Center"
+                            Background="{arc:ArcDesignTokenResource BorderSubtle}" />
+                    <arc:Button x:Name="LogsActivity"
+                                Classes="titlebar-icon-button"
+                                AutomationProperties.Name="{loc:AppLangResource OpsLogs}"
+                                ToolTip.Tip="{loc:AppLangResource OpsLogs}"
+                                Click="OnToggleLogsPane">
+                        <lucide:LucideIcon Kind="PanelBottom" Size="15" />
+                    </arc:Button>
+                    <arc:Button x:Name="AgentActivity"
+                                Classes="titlebar-icon-button"
+                                AutomationProperties.Name="{loc:AppLangResource OpsAgent}"
+                                ToolTip.Tip="{loc:AppLangResource OpsAgent}"
+                                Click="OnToggleAgentPane">
+                        <lucide:LucideIcon Kind="PanelRight" Size="15" />
+                    </arc:Button>
+                    <arc:Button Classes="titlebar-icon-button"
+                                AutomationProperties.Name="{loc:AppLangResource Settings}"
+                                ToolTip.Tip="{loc:AppLangResource Settings}"
+                                Click="OnOpenSettings">
+                        <lucide:LucideIcon Kind="Settings" Size="15" />
+                    </arc:Button>
                 </StackPanel>
             </arc:TitleBar.RightContent>
         </arc:TitleBar>
     </arc:ArcWindow.TitleBar>
-    <views:MainView />
+    <views:MainView x:Name="WorkspaceView" />
 </arc:ArcWindow>

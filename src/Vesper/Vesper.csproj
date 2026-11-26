@@ -2,7 +2,13 @@
     <PropertyGroup>
         <OutputType>WinExe</OutputType>
         <PublishAot>true</PublishAot>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <ApplicationIcon>Assets\vesper.ico</ApplicationIcon>
     </PropertyGroup>
+
+    <ItemGroup>
+        <AvaloniaResource Include="Assets\vesper-app-icon.png" />
+    </ItemGroup>
 
     <ItemGroup>
         <PackageReference Include="Avalonia.Desktop" />

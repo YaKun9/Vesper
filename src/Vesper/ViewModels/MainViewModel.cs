@@ -14,6 +14,7 @@ public sealed partial class MainViewModel : ObservableObject
     private List<HostProfile> _hosts;
     private HostProfile? _selectedHost;
     private SshSessionService? _observedAgentSession;
+    private ParsedAgentSlashCommand? _agentSlashError;
 
     public SessionManager SessionManager { get; }
 
@@ -35,7 +36,56 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SendAgentPromptCommand))]
-    private string _agentPrompt = string.Empty;
+    private string? _agentPrompt = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAgentSlashMenuOpen))]
+    private IReadOnlyList<AgentSlashSuggestion> _agentSlashSuggestions = [];
+
+    [ObservableProperty]
+    private int _selectedAgentSlashIndex = -1;
+
+    public bool IsAgentSlashMenuOpen => AgentSlashSuggestions.Count > 0;
+
+    public string AgentSlashError => _agentSlashError?.GetErrorText() ?? string.Empty;
+
+    partial void OnAgentPromptChanged(string? value)
+    {
+        SetAgentSlashError(null);
+        RefreshAgentSlashSuggestions();
+    }
+
+    internal void RefreshAgentSlashSuggestions(AgentSlashCommand? selected = null)
+    {
+        var suggestions = AgentSlashCommands.GetSuggestions(AgentPrompt);
+        AgentSlashSuggestions = suggestions;
+        var index = Array.FindIndex(suggestions, suggestion => suggestion.Command == selected);
+        SelectedAgentSlashIndex = suggestions.Length == 0 ? -1 : Math.Max(index, 0);
+    }
+
+    internal void DismissAgentSlashMenu()
+    {
+        AgentSlashSuggestions = [];
+        SelectedAgentSlashIndex = -1;
+    }
+
+    internal void RefreshAgentSlashLanguage()
+    {
+        OnPropertyChanged(nameof(AgentSlashError));
+        if (IsAgentSlashMenuOpen)
+        {
+            var selected = SelectedAgentSlashIndex >= 0
+                ? AgentSlashSuggestions[SelectedAgentSlashIndex].Command
+                : null;
+            RefreshAgentSlashSuggestions(selected);
+        }
+    }
+
+    private void SetAgentSlashError(ParsedAgentSlashCommand? error)
+    {
+        _agentSlashError = error;
+        OnPropertyChanged(nameof(AgentSlashError));
+    }
 
     public MainViewModel(SessionManager sessionManager, OpsAgentService agent)
     {
@@ -72,9 +122,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void RefreshAgentCommands()
     {
         SendAgentPromptCommand.NotifyCanExecuteChanged();
-        DiagnoseTerminalCommand.NotifyCanExecuteChanged();
-        QuickHealthCheckCommand.NotifyCanExecuteChanged();
-        ClearAgentChatCommand.NotifyCanExecuteChanged();
+        RunAgentSlashCommand.NotifyCanExecuteChanged();
         CancelAgentTurnCommand.NotifyCanExecuteChanged();
         ApprovePendingCommand.NotifyCanExecuteChanged();
         RejectPendingCommand.NotifyCanExecuteChanged();
@@ -159,43 +207,73 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void ToggleBroadcast() =>
+        SessionManager.IsBroadcastEnabled = !SessionManager.IsBroadcastEnabled;
+
+    [RelayCommand]
     private void ClearLogs() => SessionManager.ClearLogs();
 
     private bool CanStartAgentTurn() =>
         SessionManager.ActiveSession is null or { IsAgentBusy: false, HasPendingApproval: false };
 
-    private bool CanSendAgentPrompt() => CanStartAgentTurn() && !string.IsNullOrWhiteSpace(AgentPrompt);
+    private bool CanSendAgentPrompt() => !string.IsNullOrWhiteSpace(AgentPrompt) &&
+        (CanStartAgentTurn() ||
+            (SessionManager.ActiveSession is { IsAgentBusy: false } &&
+                AgentSlashCommands.Parse(AgentPrompt.Trim()) is
+                { Command.Execution: AgentSlashExecution.ClearChat, Error: null }));
 
     [RelayCommand(CanExecute = nameof(CanSendAgentPrompt), AllowConcurrentExecutions = true)]
-    private async Task SendAgentPromptAsync()
+    private Task SendAgentPromptAsync()
     {
-        if (!CanSendAgentPrompt())
+        var displayText = AgentPrompt?.Trim();
+        return string.IsNullOrEmpty(displayText)
+            ? Task.CompletedTask
+            : ExecuteAgentInputAsync(displayText, fromComposer: true);
+    }
+
+    private bool CanRunAgentSlash(AgentSlashCommand? command) => command?.Execution switch
+    {
+        AgentSlashExecution.ClearChat => SessionManager.ActiveSession is { IsAgentBusy: false },
+        AgentSlashExecution.Model => CanStartAgentTurn(),
+        _ => false
+    };
+
+    [RelayCommand(CanExecute = nameof(CanRunAgentSlash), AllowConcurrentExecutions = true)]
+    private Task RunAgentSlashAsync(AgentSlashCommand? command) => command is null
+        ? Task.CompletedTask
+        : ExecuteAgentInputAsync(command.Text, fromComposer: false);
+
+    private Task ExecuteAgentInputAsync(string displayText, bool fromComposer)
+    {
+        var slash = AgentSlashCommands.Parse(displayText);
+        if (slash is { Error: not null })
         {
-            return;
+            DismissAgentSlashMenu();
+            SetAgentSlashError(slash);
+            return Task.CompletedTask;
         }
 
-        var session = EnsureTargetSession();
-        var prompt = AgentPrompt.Trim();
-        AgentPrompt = string.Empty;
-        await ExecuteAgentTurnAsync(session, prompt);
-    }
+        var command = slash?.Command;
+        if (command is null ? !CanStartAgentTurn() : !CanRunAgentSlash(command))
+        {
+            return Task.CompletedTask;
+        }
 
-    [RelayCommand(CanExecute = nameof(CanStartAgentTurn), AllowConcurrentExecutions = true)]
-    private Task DiagnoseTerminalAsync()
-    {
-        var session = EnsureTargetSession();
-        return ExecuteAgentTurnAsync(
-            session,
-            AppLangResources.Get(AppLangResourceKind.DiagnoseTerminalPrompt));
-    }
+        DismissAgentSlashMenu();
+        SetAgentSlashError(null);
+        if (fromComposer)
+        {
+            AgentPrompt = string.Empty;
+        }
 
-    [RelayCommand(CanExecute = nameof(CanStartAgentTurn), AllowConcurrentExecutions = true)]
-    private Task QuickHealthCheckAsync()
-    {
-        var session = EnsureTargetSession();
-        return ExecuteAgentTurnAsync(
-            session,
-            AppLangResources.Get(AppLangResourceKind.HealthCheckPrompt));
+        if (command?.Execution == AgentSlashExecution.ClearChat)
+        {
+            ClearAgentChat(SessionManager.ActiveSession!);
+            return Task.CompletedTask;
+        }
+
+        var modelPrompt = slash is { Command.Prompt: { } prompt } ? slash.CreateModelPrompt(prompt) : displayText;
+        return ExecuteAgentTurnAsync(EnsureTargetSession(), displayText, modelPrompt);
     }
 
     private bool CanResolveApproval() => SessionManager.ActiveSession is { IsAgentBusy: false, HasPendingApproval: true };
@@ -252,17 +330,8 @@ public sealed partial class MainViewModel : ObservableObject
             LogLevel.Info);
     }
 
-    private bool CanClearAgentChat() => SessionManager.ActiveSession is { IsAgentBusy: false };
-
-    [RelayCommand(CanExecute = nameof(CanClearAgentChat))]
-    private void ClearAgentChat()
+    private void ClearAgentChat(SshSessionService session)
     {
-        var session = SessionManager.ActiveSession;
-        if (session is null || session.IsAgentBusy)
-        {
-            return;
-        }
-
         session.ResetChat();
         SessionManager.AppendLog(session.HostName, AppLangResources.Get(AppLangResourceKind.ChatReset), LogLevel.Info);
     }
@@ -278,7 +347,7 @@ public sealed partial class MainViewModel : ObservableObject
         return SessionManager.CreateSession(profile, activate: true);
     }
 
-    private async Task ExecuteAgentTurnAsync(SshSessionService session, string prompt)
+    private async Task ExecuteAgentTurnAsync(SshSessionService session, string displayText, string modelPrompt)
     {
         if (session.IsAgentBusy || session.HasPendingApproval)
         {
@@ -287,7 +356,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         session.IsAgentBusy = true;
 
-        session.ChatMessages.Add(AgentChatMessage.CreateStatic(AgentMessageRole.User, prompt));
+        session.ChatMessages.Add(AgentChatMessage.CreateStatic(AgentMessageRole.User, displayText));
 
         var assistantMessage = AgentChatMessage.CreateStreamingAssistant();
         session.ChatMessages.Add(assistantMessage);
@@ -297,7 +366,7 @@ public sealed partial class MainViewModel : ObservableObject
             await _agent.AskAsync(
                 session,
                 AppSettings.Current.Ai,
-                prompt,
+                modelPrompt,
                 assistantMessage);
         }
         catch (OperationCanceledException)
@@ -323,11 +392,7 @@ public sealed partial class MainViewModel : ObservableObject
     private async Task ResolveApprovalTurnAsync(SshSessionService session, PendingApprovalItem item, bool approved)
     {
         session.IsAgentBusy = true;
-
-        var decision = approved ? AppLangResourceKind.CommandApproved : AppLangResourceKind.CommandRejected;
-        session.ChatMessages.Add(AgentChatMessage.CreateStatic(
-            AgentMessageRole.Notice,
-            AppLangResources.Format(decision, item.CommandPreview)));
+        session.ChatMessages.Add(CreateApprovalNotice(item.CommandPreview, approved));
 
         var assistantMessage = AgentChatMessage.CreateStreamingAssistant();
         session.ChatMessages.Add(assistantMessage);
@@ -359,6 +424,22 @@ public sealed partial class MainViewModel : ObservableObject
             assistantMessage.Complete();
             session.IsAgentBusy = false;
         }
+    }
+
+    private static AgentChatMessage CreateApprovalNotice(string command, bool approved)
+    {
+        var normalized = command.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
+        var lineCount = normalized.Split('\n').Length;
+        if (lineCount == 1 && normalized.Length <= 64)
+        {
+            var singleDecision = approved ? AppLangResourceKind.CommandApproved : AppLangResourceKind.CommandRejected;
+            return AgentChatMessage.CreateNotice(AppLangResources.Format(singleDecision, normalized));
+        }
+
+        var multiDecision = approved
+            ? AppLangResourceKind.CommandApprovedMultiline
+            : AppLangResourceKind.CommandRejectedMultiline;
+        return AgentChatMessage.CreateNotice(AppLangResources.Format(multiDecision, lineCount), normalized);
     }
 
     private bool PersistHostsAndVault(List<HostProfile> hosts)

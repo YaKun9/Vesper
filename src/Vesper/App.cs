@@ -19,6 +19,7 @@ public class App : Application
         switch (ApplicationLifetime)
         {
             case IClassicDesktopStyleApplicationLifetime desktop:
+                MacPlatform.ApplyDockIcon();
                 desktop.MainWindow = new MainWindow { DataContext = CreateMainViewModel() };
                 break;
             case ISingleViewApplicationLifetime singleView:

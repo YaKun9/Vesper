@@ -110,6 +110,12 @@ public sealed partial class AgentChatMessage : ObservableObject
     public bool IsAssistant => Role == AgentMessageRole.Assistant;
     public bool IsNotice => Role == AgentMessageRole.Notice;
 
+    public string NoticeDetail { get; }
+    public bool HasNoticeDetail => NoticeDetail.Length > 0;
+
+    [ObservableProperty]
+    private bool _isNoticeExpanded;
+
     public bool HasToolCalls => ToolCalls.Count > 0;
 
     public string ToolCallSummary => IsStreaming
@@ -126,16 +132,24 @@ public sealed partial class AgentChatMessage : ObservableObject
     [ObservableProperty]
     private bool _canCopyResponse;
 
-    private AgentChatMessage(AgentMessageRole role, string text, MarkdownStream? stream = null)
+    private AgentChatMessage(
+        AgentMessageRole role,
+        string text,
+        MarkdownStream? stream = null,
+        string noticeDetail = "")
     {
         Role = role;
         Text = text;
+        NoticeDetail = noticeDetail;
         Stream = stream;
         _isStreaming = stream is not null;
         stream?.Completed += () => CanCopyResponse = stream.Document.Length > 0;
     }
 
     public static AgentChatMessage CreateStatic(AgentMessageRole role, string text) => new(role, text);
+
+    public static AgentChatMessage CreateNotice(string summary, string detail = "") =>
+        new(AgentMessageRole.Notice, summary, noticeDetail: detail);
 
     public static AgentChatMessage CreateStreamingAssistant() =>
         new(AgentMessageRole.Assistant, string.Empty, TKCode.Arc.Markdown.DefaultServices.CreateStream());

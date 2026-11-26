@@ -89,6 +89,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     [NotifyPropertyChangedFor(nameof(PendingApprovalCommand))]
     [NotifyPropertyChangedFor(nameof(PendingApprovalReason))]
     [NotifyPropertyChangedFor(nameof(IsPendingApprovalHighRisk))]
+    [NotifyPropertyChangedFor(nameof(CanInjectPendingApproval))]
     private PendingApprovalItem? _pendingApproval;
 
     public bool HasPendingApproval => PendingApproval is not null;
@@ -102,6 +103,8 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     public string PendingApprovalCommand => PendingApproval?.CommandPreview ?? string.Empty;
     public string PendingApprovalReason => PendingApproval?.Reason ?? string.Empty;
     public bool IsPendingApprovalHighRisk => PendingApproval?.RiskLevel == AppLangResourceKind.HighRisk;
+    public bool CanInjectPendingApproval =>
+        PendingApproval is { } item && !item.CommandPreview.Any(char.IsControl);
 
     public event Action<FrameSnapshot>? FrameUpdated;
 

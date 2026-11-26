@@ -96,16 +96,6 @@
                 <source>拒绝</source>
             </segment>
         </unit>
-        <unit id="DiagnoseErrors">
-            <segment>
-                <source>诊断报错</source>
-            </segment>
-        </unit>
-        <unit id="HostHealthCheck">
-            <segment>
-                <source>主机体检</source>
-            </segment>
-        </unit>
         <unit id="ResetChatHint">
             <segment>
                 <source>重置当前会话的 AI 排障对话</source>
@@ -136,14 +126,69 @@
                 <source>自定义命令执行前需人工批准</source>
             </segment>
         </unit>
-        <unit id="DiagnoseTerminalErrors">
+        <unit id="SlashMenuTooltip">
+            <segment>
+                <source>快捷指令</source>
+            </segment>
+        </unit>
+        <unit id="SlashDiagnoseDescription">
             <segment>
                 <source>诊断终端报错</source>
             </segment>
         </unit>
-        <unit id="CurrentHostHealthCheck">
+        <unit id="SlashHealthDescription">
             <segment>
                 <source>当前主机体检</source>
+            </segment>
+        </unit>
+        <unit id="SlashServiceDescription">
+            <segment>
+                <source>排查 systemd 服务</source>
+            </segment>
+        </unit>
+        <unit id="SlashPortsDescription">
+            <segment>
+                <source>检查监听端口与网络接口</source>
+            </segment>
+        </unit>
+        <unit id="SlashDiskDescription">
+            <segment>
+                <source>检查磁盘空间与 inode</source>
+            </segment>
+        </unit>
+        <unit id="SlashDockerDescription">
+            <segment>
+                <source>检查容器状态与异常退出</source>
+            </segment>
+        </unit>
+        <unit id="SlashClearDescription">
+            <segment>
+                <source>清空当前会话的 AI 对话</source>
+            </segment>
+        </unit>
+        <unit id="SlashDiagnoseDetails">
+            <segment>
+                <source>[补充说明]</source>
+            </segment>
+        </unit>
+        <unit id="SlashServiceUnit">
+            <segment>
+                <source>&lt;服务名&gt;</source>
+            </segment>
+        </unit>
+        <unit id="SlashRequiredArgument">
+            <segment>
+                <source>缺少服务名。用法：{0} {1}</source>
+            </segment>
+        </unit>
+        <unit id="SlashUnknownCommand">
+            <segment>
+                <source>未知指令“{0}”。输入 / 查看可用指令。</source>
+            </segment>
+        </unit>
+        <unit id="SlashUnexpectedArgument">
+            <segment>
+                <source>{0} 不接受参数。请单独输入此指令。</source>
             </segment>
         </unit>
         <unit id="StopGenerating">
@@ -591,6 +636,32 @@
                 <source>请依次调用 run_readonly_probe（system_overview、cpu_and_load、memory_usage、disk_usage、failed_services），对当前会话的主机进行简要健康检查，并用表格汇总结果。</source>
             </segment>
         </unit>
+        <unit id="SlashServicePrompt">
+            <segment>
+                <source>调用 run_readonly_probe，分别使用 service_status 和 service_logs，两个探针的 target 都设为此 systemd 服务单元：{0}。结合状态和最近的日志解释故障，并给出具体的处理步骤。</source>
+            </segment>
+        </unit>
+        <unit id="SlashPortsPrompt">
+            <segment>
+                <source>对当前主机调用 run_readonly_probe，分别使用 listening_ports 和 network_interfaces。汇总监听地址、端口、进程、网络接口及路由，并指出探针发现的异常。</source>
+            </segment>
+        </unit>
+        <unit id="SlashDiskPrompt">
+            <segment>
+                <source>对当前主机调用 run_readonly_probe 的 disk_usage，汇总各挂载点的磁盘空间和 inode 使用率，标明接近耗尽的文件系统。</source>
+            </segment>
+        </unit>
+        <unit id="SlashDockerPrompt">
+            <segment>
+                <source>对当前主机调用 run_readonly_probe 的 docker_ps。汇总容器的运行和退出状态，指出异常退出或反复重启的容器，并说明探针能确认的退出信息。</source>
+            </segment>
+        </unit>
+        <unit id="SlashPromptNotes">
+            <segment>
+                <source>用户补充说明：
+{0}</source>
+            </segment>
+        </unit>
         <unit id="CommandInsertRefused">
             <segment>
                 <source>命令未填入终端。请连接主机，并使用不含控制字符的单行命令。</source>
@@ -897,6 +968,31 @@
         <unit id="AiModelExample">
             <segment>
                 <source>gpt-4o-mini</source>
+            </segment>
+        </unit>
+        <unit id="SlashCommandsLabel">
+            <segment>
+                <source>指令</source>
+            </segment>
+        </unit>
+        <unit id="CopyCommand">
+            <segment>
+                <source>复制命令</source>
+            </segment>
+        </unit>
+        <unit id="CommandApprovedMultiline">
+            <segment>
+                <source>已批准执行命令（{0} 行）</source>
+            </segment>
+        </unit>
+        <unit id="CommandRejectedMultiline">
+            <segment>
+                <source>已拒绝执行命令（{0} 行）</source>
+            </segment>
+        </unit>
+        <unit id="CommandSummaryMoreLines">
+            <segment>
+                <source>{0} … (+{1} 行)</source>
             </segment>
         </unit>
     </file>

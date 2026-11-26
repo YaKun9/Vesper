@@ -1,7 +1,6 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
 using Avalonia;
-using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Input;
@@ -60,6 +59,7 @@ public partial class MainView : UserControl
         Dock.ActivePaneChanged += OnDockActivePaneChanged;
         ChatScrollViewer.ScrollChanged += OnChatScrollChanged;
         AgentPromptInput.AddHandler(KeyDownEvent, OnAgentPromptKeyDown, RoutingStrategies.Tunnel);
+        AgentPromptInput.LostFocus += (_, _) => _vm?.DismissAgentSlashMenu();
         DataContextChanged += OnDataContextChanged;
 
         foreach (var pane in new[] { HostsPane, LogsPane, AgentPane })
@@ -83,7 +83,11 @@ public partial class MainView : UserControl
         base.OnDetachedFromVisualTree(e);
     }
 
-    private void OnLanguageChanged(object? sender, LanguageChangedEventArgs e) => SyncActivityBar();
+    private void OnLanguageChanged(object? sender, LanguageChangedEventArgs e)
+    {
+        SyncActivityBar();
+        _vm?.RefreshAgentSlashLanguage();
+    }
 
     private void OnDataContextChanged(object? sender, EventArgs e)
     {
@@ -211,24 +215,114 @@ public partial class MainView : UserControl
 
     private void OnAgentPromptKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter || e.KeyModifiers != KeyModifiers.None ||
+        if (e.Key is not (Key.Enter or Key.Tab or Key.Up or Key.Down or Key.Escape) ||
+            _vm is not { } vm || e.KeyModifiers != KeyModifiers.None ||
             AgentPromptInput.GetVisualDescendants().OfType<TextPresenter>()
                 .FirstOrDefault() is { PreeditText.Length: > 0 })
         {
             return;
         }
 
-        e.Handled = true;
-        if (_vm?.SendAgentPromptCommand.CanExecute(null) == true)
+        if (vm.IsAgentSlashMenuOpen)
         {
-            _vm.SendAgentPromptCommand.Execute(null);
+            switch (e.Key)
+            {
+                case Key.Up:
+                case Key.Down:
+                    var count = vm.AgentSlashSuggestions.Count;
+                    var step = e.Key == Key.Up ? -1 : 1;
+                    vm.SelectedAgentSlashIndex = (vm.SelectedAgentSlashIndex + step + count) % count;
+                    e.Handled = true;
+                    return;
+                case Key.Tab:
+                case Key.Enter:
+                    var suggestion = vm.AgentSlashSuggestions[Math.Max(0, vm.SelectedAgentSlashIndex)];
+                    ActivateAgentSlashSuggestion(vm, suggestion.Command, execute: e.Key == Key.Enter);
+                    e.Handled = true;
+                    return;
+                case Key.Escape:
+                    vm.DismissAgentSlashMenu();
+                    e.Handled = true;
+                    return;
+            }
         }
+
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            if (vm.SendAgentPromptCommand.CanExecute(null))
+            {
+                vm.SendAgentPromptCommand.Execute(null);
+            }
+        }
+    }
+
+    private void OnOpenAgentSlashMenu(object? sender, RoutedEventArgs e)
+    {
+        var vm = (MainViewModel)DataContext!;
+        var alreadyHasPrefix = vm.AgentPrompt == "/";
+        SetAgentPromptAndFocus(vm, "/");
+        if (alreadyHasPrefix)
+        {
+            vm.RefreshAgentSlashSuggestions();
+        }
+    }
+
+    private void OnAgentSlashSuggestionClick(object? sender, RoutedEventArgs e)
+    {
+        var suggestion = (AgentSlashSuggestion)((Control)sender!).DataContext!;
+        ActivateAgentSlashSuggestion((MainViewModel)DataContext!, suggestion.Command, execute: true);
+    }
+
+    private void ActivateAgentSlashSuggestion(MainViewModel vm, AgentSlashCommand command, bool execute)
+    {
+        if (execute && !command.RequiresArgument && !vm.RunAgentSlashCommand.CanExecute(command))
+        {
+            return;
+        }
+
+        SetAgentPromptAndFocus(vm, command.RequiresArgument ? command.Text + " " : command.Text);
+        vm.DismissAgentSlashMenu();
+        if (execute && !command.RequiresArgument)
+        {
+            vm.SendAgentPromptCommand.Execute(null);
+        }
+    }
+
+    private void SetAgentPromptAndFocus(MainViewModel vm, string text)
+    {
+        vm.AgentPrompt = text;
+        AgentPromptInput.Focus();
+        AgentPromptInput.CaretIndex = text.Length;
+        AgentPromptInput.SelectionStart = text.Length;
+        AgentPromptInput.SelectionEnd = text.Length;
+    }
+
+    private void OnToggleNoticeDetail(object? sender, RoutedEventArgs e)
+    {
+        var message = (AgentChatMessage)((Control)sender!).DataContext!;
+        message.IsNoticeExpanded = !message.IsNoticeExpanded;
     }
 
     private void OnToggleToolCalls(object? sender, RoutedEventArgs e)
     {
         var message = (AgentChatMessage)((Control)sender!).DataContext!;
         message.IsToolCallsExpanded = !message.IsToolCallsExpanded;
+    }
+
+    private async void OnCopyPendingApprovalCommand(object? sender, RoutedEventArgs e)
+    {
+        var button = (TKCode.Arc.Button)sender!;
+        var command = _vm?.SessionManager.ActiveSession?.PendingApprovalCommand;
+        if (string.IsNullOrEmpty(command) || button.Classes.Contains("copied") ||
+            TopLevel.GetTopLevel(button)?.Clipboard is not { } clipboard)
+        {
+            return;
+        }
+
+        await clipboard.SetTextAsync(command);
+        button.Classes.Add("copied");
+        DispatcherTimer.RunOnce(() => button.Classes.Remove("copied"), TimeSpan.FromSeconds(1.5));
     }
 
     private async void OnCopyAgentResponse(object? sender, RoutedEventArgs e)
@@ -262,6 +356,20 @@ public partial class MainView : UserControl
         }
     }
 
+    public event Action? PaneStatesChanged;
+
+    public (bool Shown, bool Active) HostsPaneState => GetPaneState(HostsPane);
+
+    public (bool Shown, bool Active) LogsPaneState => GetPaneState(LogsPane);
+
+    public (bool Shown, bool Active) AgentPaneState => GetPaneState(AgentPane);
+
+    private (bool Shown, bool Active) GetPaneState(DockPane pane)
+    {
+        var shown = IsPaneShown(pane);
+        return (shown, shown && ReferenceEquals(Dock.ActivePane, pane));
+    }
+
     private bool IsPaneShown(DockPane pane) =>
         pane.IsAttachedToVisualTree() && pane.IsEffectivelyVisible &&
         (pane.State != DockPaneState.AutoHidden || ReferenceEquals(Dock.ActivePane, pane));
@@ -269,28 +377,16 @@ public partial class MainView : UserControl
     private void OnActivityPaneVisualTreeChanged(object? sender, VisualTreeAttachmentEventArgs e) =>
         Dispatcher.UIThread.Post(SyncActivityBar, DispatcherPriority.Loaded);
 
-    private void SyncActivityBar()
-    {
-        SyncActivityButton(HostsActivity, HostsPane);
-        SyncActivityButton(LogsActivity, LogsPane);
-        SyncActivityButton(AgentActivity, AgentPane);
-    }
+    private void SyncActivityBar() => PaneStatesChanged?.Invoke();
 
-    private void SyncActivityButton(TKCode.Arc.Button button, DockPane pane)
-    {
-        var shown = IsPaneShown(pane);
-        var active = shown && ReferenceEquals(Dock.ActivePane, pane);
-        button.Classes.Set("pane-visible", shown);
-        button.Classes.Set("pane-active", active);
-        var status = active
-            ? AppLangResourceKind.ActivePanel
-            : (shown ? AppLangResourceKind.PanelShown : AppLangResourceKind.PanelHidden);
-        AutomationProperties.SetItemStatus(button, AppLangResources.Get(status));
-    }
+    public void ToggleHostsPane() => TogglePane(HostsPane);
 
-    private void OnPaneActivityClick(object? sender, RoutedEventArgs e)
+    public void ToggleLogsPane() => TogglePane(LogsPane);
+
+    public void ToggleAgentPane() => TogglePane(AgentPane);
+
+    private void TogglePane(DockPane pane)
     {
-        var pane = (DockPane)((TKCode.Arc.Button)sender!).CommandParameter!;
         var horizontalWidths = CaptureHorizontalSidebarWidths();
 
         if (pane.State != DockPaneState.AutoHidden && IsPaneShown(pane) && !Dock.IsLocked && pane.CanClose)
@@ -402,7 +498,7 @@ public partial class MainView : UserControl
         centerNode.Size = Math.Max(10d, 100d - assigned);
     }
 
-    private async void OnOpenSettings(object? sender, RoutedEventArgs e)
+    public async void OpenSettings()
     {
         var vm = (MainViewModel)DataContext!;
         var dialog = new GlobalSettingsWindow { DataContext = vm.CreateGlobalSettings() };

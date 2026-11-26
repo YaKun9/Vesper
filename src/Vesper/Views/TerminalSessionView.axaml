@@ -33,18 +33,21 @@
                             ToolTip.Tip="{loc:AppLangResource ConnectOrReconnect}"
                             Variant="Ghost"
                             Size="Small"
+                            Focusable="False"
                             IsEnabled="{Binding CanConnect}"
                             Command="{Binding ConnectCommand}" />
                 <arc:Button Grid.Column="3"
                             Content="{loc:AppLangResource Disconnect}"
                             Variant="Ghost"
                             Size="Small"
+                            Focusable="False"
                             IsEnabled="{Binding CanDisconnect}"
                             Command="{Binding DisconnectCommand}" />
                 <arc:Button Grid.Column="4"
                             Content="{loc:AppLangResource ClearTerminal}"
                             Variant="Ghost"
                             Size="Small"
+                            Focusable="False"
                             Command="{Binding ClearTerminalCommand}" />
             </Grid>
         </Border>

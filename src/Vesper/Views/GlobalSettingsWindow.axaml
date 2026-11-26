@@ -8,6 +8,7 @@
                x:Class="Vesper.Views.GlobalSettingsWindow"
                x:DataType="vm:GlobalSettingsViewModel"
                Title="{loc:AppLangResource GlobalSettings}"
+               Icon="avares://Vesper/Assets/vesper-app-icon.png"
                Width="760"
                Height="520"
                CanResize="False"

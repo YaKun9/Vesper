@@ -1,4 +1,7 @@
+using Avalonia.Automation;
+using Avalonia.Interactivity;
 using TKCode.Arc;
+using Vesper.Localization;
 using Vesper.Settings;
 
 namespace Vesper.Views;
@@ -9,5 +12,33 @@ public partial class MainWindow : ArcWindow
     {
         InitializeComponent();
         AppSettings.Current.TrackWindow(this);
+        Opened += (_, _) => MacPlatform.ApplyUnifiedTitleBar(this);
+        WorkspaceView.PaneStatesChanged += SyncTitleBarPanes;
+        SyncTitleBarPanes();
     }
+
+    private void SyncTitleBarPanes()
+    {
+        SyncPaneButton(HostsActivity, WorkspaceView.HostsPaneState);
+        SyncPaneButton(LogsActivity, WorkspaceView.LogsPaneState);
+        SyncPaneButton(AgentActivity, WorkspaceView.AgentPaneState);
+    }
+
+    private static void SyncPaneButton(TKCode.Arc.Button button, (bool Shown, bool Active) state)
+    {
+        button.Classes.Set("pane-visible", state.Shown);
+        button.Classes.Set("pane-active", state.Active);
+        var status = state.Active
+            ? AppLangResourceKind.ActivePanel
+            : (state.Shown ? AppLangResourceKind.PanelShown : AppLangResourceKind.PanelHidden);
+        AutomationProperties.SetItemStatus(button, AppLangResources.Get(status));
+    }
+
+    private void OnToggleHostsPane(object? sender, RoutedEventArgs e) => WorkspaceView.ToggleHostsPane();
+
+    private void OnToggleLogsPane(object? sender, RoutedEventArgs e) => WorkspaceView.ToggleLogsPane();
+
+    private void OnToggleAgentPane(object? sender, RoutedEventArgs e) => WorkspaceView.ToggleAgentPane();
+
+    private void OnOpenSettings(object? sender, RoutedEventArgs e) => WorkspaceView.OpenSettings();
 }
