@@ -1,4 +1,5 @@
 {
+    "editor.formatOnSave": true,
     "github.copilot.chat.commitMessageGeneration.instructions": [
         { "file": ".github/copilot-instructions.md" }
     ]

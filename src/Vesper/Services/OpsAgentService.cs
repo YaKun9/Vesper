@@ -22,7 +22,7 @@ public sealed partial class OpsAgentService
         SshSessionService Session,
         AgentChatMessage AssistantMessage);
 
-    private static readonly AsyncLocal<TurnExecutionContext?> s_turnContext = new();
+    private static readonly AsyncLocal<TurnExecutionContext?> _turnContext = new();
 
     private readonly SessionManager _sessionManager;
     private ChatClientAgent? _agent;
@@ -82,8 +82,8 @@ public sealed partial class OpsAgentService
         targetSession.AgentSession = agentSession;
 
         PendingApprovalItem? pendingApproval = null;
-        var previousContext = s_turnContext.Value;
-        s_turnContext.Value = new TurnExecutionContext(targetSession, assistantMessage);
+        var previousContext = _turnContext.Value;
+        _turnContext.Value = new TurnExecutionContext(targetSession, assistantMessage);
 
         try
         {
@@ -125,7 +125,7 @@ public sealed partial class OpsAgentService
         }
         finally
         {
-            s_turnContext.Value = previousContext;
+            _turnContext.Value = previousContext;
         }
     }
 
@@ -175,7 +175,7 @@ public sealed partial class OpsAgentService
     }
 
     private static TurnExecutionContext RequireTurnContext() =>
-        s_turnContext.Value ?? throw new InvalidOperationException("缺少当前会话的 Agent 执行上下文。");
+        _turnContext.Value ?? throw new InvalidOperationException("缺少当前会话的 Agent 执行上下文。");
 
     [Description("读取当前 SSH 会话终端屏幕上最近的输出内容（已自动脱敏）。")]
     private string ReadTerminalTail(
@@ -204,7 +204,7 @@ public sealed partial class OpsAgentService
 
         if (!TryBuildProbeCommand(normalizedKind, trimmedTarget, out var command, out var validationError))
         {
-            var rejectedTrace = ctx.AssistantMessage.RecordToolCall("run_readonly_probe", $"{normalizedKind} ({trimmedTarget})", "参数拒绝");
+            ctx.AssistantMessage.RecordToolCall("run_readonly_probe", $"{normalizedKind} ({trimmedTarget})", "参数拒绝");
             return validationError;
         }
 

@@ -1,23 +1,24 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <OutputType>WinExe</OutputType>
+        <PublishAot>true</PublishAot>
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
-        <PackageReference Include="Avalonia.Fonts.Inter" Version="$(AvaloniaVersion)" />
-        <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-        <PackageReference Include="Microsoft.Agents.AI" Version="1.28.0" />
-        <PackageReference Include="Microsoft.Extensions.AI" Version="11.0.1" />
-        <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="11.0.1" />
-        <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
-        <PackageReference Include="SSH.NET" Version="2026.0.1" />
-        <PackageReference Include="TKCode.Arc" Version="$(ArcVersion)" />
-        <PackageReference Include="TKCode.Arc.Dock" Version="$(ArcVersion)" />
-        <PackageReference Include="TKCode.Arc.Fonts" Version="$(ArcVersion)" />
-        <PackageReference Include="TKCode.Arc.Highlighting" Version="$(ArcVersion)" />
-        <PackageReference Include="TKCode.Arc.Icons.Lucide" Version="$(ArcVersion)" />
-        <PackageReference Include="TKCode.Arc.Markdown" Version="$(ArcVersion)" />
-        <PackageReference Include="TKCode.Arc.Terminal" Version="$(ArcVersion)" />
+        <PackageReference Include="Avalonia.Desktop" />
+        <PackageReference Include="Avalonia.Fonts.Inter" />
+        <PackageReference Include="CommunityToolkit.Mvvm" />
+        <PackageReference Include="Microsoft.Agents.AI" />
+        <PackageReference Include="Microsoft.Extensions.AI" />
+        <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
+        <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+        <PackageReference Include="SSH.NET" />
+        <PackageReference Include="TKCode.Arc" />
+        <PackageReference Include="TKCode.Arc.Dock" />
+        <PackageReference Include="TKCode.Arc.Fonts" />
+        <PackageReference Include="TKCode.Arc.Highlighting" />
+        <PackageReference Include="TKCode.Arc.Icons.Lucide" />
+        <PackageReference Include="TKCode.Arc.Markdown" />
+        <PackageReference Include="TKCode.Arc.Terminal" />
     </ItemGroup>
 </Project>

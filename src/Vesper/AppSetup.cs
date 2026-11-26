@@ -1,8 +1,8 @@
 using Avalonia;
-using Vesper.Settings;
 using TKCode.Arc;
 using TKCode.Arc.Fonts;
 using TKCode.Arc.Localization;
+using Vesper.Settings;
 
 namespace Vesper;
 

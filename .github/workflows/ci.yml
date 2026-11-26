@@ -1,0 +1,28 @@
+name: CI
+
+on:
+    push:
+        branches: [main]
+    pull_request:
+
+jobs:
+    build-and-format:
+        runs-on: ubuntu-latest
+
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v4
+
+            - name: Setup .NET
+              uses: actions/setup-dotnet@v4
+              with:
+                  global-json-file: global.json
+
+            - name: Restore
+              run: dotnet restore
+
+            - name: Verify formatting
+              run: dotnet format --verify-no-changes --no-restore
+
+            - name: Build
+              run: dotnet build --no-restore -c Release

@@ -9,10 +9,9 @@ namespace Vesper.ViewModels;
 
 public sealed partial class MainViewModel : ObservableObject
 {
-    private readonly SessionManager _sessionManager;
     private readonly OpsAgentService _agent;
 
-    public SessionManager SessionManager => _sessionManager;
+    public SessionManager SessionManager { get; }
 
     public ObservableCollection<HostProfile> Hosts { get; } = [];
 
@@ -54,7 +53,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public MainViewModel(SessionManager sessionManager, OpsAgentService agent)
     {
-        _sessionManager = sessionManager;
+        SessionManager = sessionManager;
         _agent = agent;
 
         var settings = AppSettings.Current;
@@ -70,7 +69,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         // 启动时默认打开首个主机的终端会话标签页
         var initialHost = SelectedHost ?? new HostProfile();
-        _sessionManager.CreateSession(initialHost, activate: true);
+        SessionManager.CreateSession(initialHost, activate: true);
     }
 
     partial void OnSelectedHostChanged(HostProfile? value)
@@ -109,7 +108,7 @@ public sealed partial class MainViewModel : ObservableObject
         SelectedHost = host;
         try
         {
-            await _sessionManager.ConnectHostAsync(host, forceNewTab: false);
+            await SessionManager.ConnectHostAsync(host, forceNewTab: false);
         }
         catch (Exception)
         {
@@ -143,7 +142,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (!int.TryParse(EditPort, out var port) || port is < 1 or > 65535 ||
             string.IsNullOrWhiteSpace(EditHost) || string.IsNullOrWhiteSpace(EditUsername))
         {
-            _sessionManager.AppendLog("Hosts", "未保存：请填写主机地址、用户名和 1 到 65535 之间的端口。", LogLevel.Error);
+            SessionManager.AppendLog("Hosts", "未保存：请填写主机地址、用户名和 1 到 65535 之间的端口。", LogLevel.Error);
             return null;
         }
 
@@ -158,15 +157,30 @@ public sealed partial class MainViewModel : ObservableObject
 
         var updated = Hosts.ToList();
         var index = SelectedHost is null ? -1 : Hosts.IndexOf(SelectedHost);
-        if (index < 0) updated.Add(host);
-        else updated[index] = host;
+        if (index < 0)
+        {
+            updated.Add(host);
+        }
+        else
+        {
+            updated[index] = host;
+        }
 
-        if (!PersistHostsAndVault(updated)) return null;
+        if (!PersistHostsAndVault(updated))
+        {
+            return null;
+        }
 
-        if (index < 0) Hosts.Add(host);
-        else Hosts[index] = host;
+        if (index < 0)
+        {
+            Hosts.Add(host);
+        }
+        else
+        {
+            Hosts[index] = host;
+        }
         SelectedHost = host;
-        _sessionManager.AppendLog("Hosts", $"已保存主机与加密凭据：{host.Name} ({host.EndpointSummary})", LogLevel.Success);
+        SessionManager.AppendLog("Hosts", $"已保存主机与加密凭据：{host.Name} ({host.EndpointSummary})", LogLevel.Success);
         return host;
     }
 
@@ -180,7 +194,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         Hosts.Remove(removed);
         SelectedHost = Hosts.FirstOrDefault();
-        _sessionManager.AppendLog("Hosts", $"已删除主机：{removed.Name}", LogLevel.Info);
+        SessionManager.AppendLog("Hosts", $"已删除主机：{removed.Name}", LogLevel.Info);
     }
 
     [RelayCommand]
@@ -193,7 +207,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         try
         {
-            await _sessionManager.ConnectHostAsync(host, forceNewTab: false);
+            await SessionManager.ConnectHostAsync(host, forceNewTab: false);
         }
         catch (Exception)
         {
@@ -211,7 +225,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         try
         {
-            await _sessionManager.ConnectHostAsync(host, forceNewTab: true);
+            await SessionManager.ConnectHostAsync(host, forceNewTab: true);
         }
         catch (Exception)
         {
@@ -223,19 +237,19 @@ public sealed partial class MainViewModel : ObservableObject
     private void NewSessionTab()
     {
         var profile = SelectedHost ?? Hosts.FirstOrDefault() ?? new HostProfile();
-        _sessionManager.CreateSession(profile, activate: true);
+        SessionManager.CreateSession(profile, activate: true);
     }
 
     [RelayCommand]
     private void DisconnectActive()
     {
-        _sessionManager.ActiveSession?.Disconnect();
+        SessionManager.ActiveSession?.Disconnect();
     }
 
     [RelayCommand]
     private void ClearLogs()
     {
-        _sessionManager.ClearLogs();
+        SessionManager.ClearLogs();
     }
 
     [RelayCommand]
@@ -287,7 +301,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task ApprovePendingAsync()
     {
-        var session = _sessionManager.ActiveSession;
+        var session = SessionManager.ActiveSession;
         if (session?.PendingApproval is not { } item || session.IsAgentBusy)
         {
             return;
@@ -299,7 +313,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task RejectPendingAsync()
     {
-        var session = _sessionManager.ActiveSession;
+        var session = SessionManager.ActiveSession;
         if (session?.PendingApproval is not { } item || session.IsAgentBusy)
         {
             return;
@@ -311,7 +325,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void InjectPendingToTerminal()
     {
-        var session = _sessionManager.ActiveSession;
+        var session = SessionManager.ActiveSession;
         if (session?.PendingApproval is not { } item)
         {
             return;
@@ -319,36 +333,36 @@ public sealed partial class MainViewModel : ObservableObject
 
         if (!session.IsConnected || item.CommandPreview.Any(char.IsControl))
         {
-            _sessionManager.AppendLog(session.HostName, "未注入：仅能向已连接终端填入不含控制字符的单行命令。", LogLevel.Warning);
+            SessionManager.AppendLog(session.HostName, "未注入：仅能向已连接终端填入不含控制字符的单行命令。", LogLevel.Warning);
             return;
         }
 
         session.SendText(item.CommandPreview);
-        _sessionManager.AppendLog(session.HostName, $"已将命令注入终端（未自动回车）：{item.CommandPreview}", LogLevel.Info);
+        SessionManager.AppendLog(session.HostName, $"已将命令注入终端（未自动回车）：{item.CommandPreview}", LogLevel.Info);
     }
 
     [RelayCommand]
     private void ClearAgentChat()
     {
-        var session = _sessionManager.ActiveSession;
+        var session = SessionManager.ActiveSession;
         if (session is null || session.IsAgentBusy)
         {
             return;
         }
 
         session.ResetChat(includeWelcome: true);
-        _sessionManager.AppendLog(session.HostName, "已重置当前会话的 AI 排障对话。", LogLevel.Info);
+        SessionManager.AppendLog(session.HostName, "已重置当前会话的 AI 排障对话。", LogLevel.Info);
     }
 
     private SshSessionService EnsureTargetSession()
     {
-        if (_sessionManager.ActiveSession is { } active)
+        if (SessionManager.ActiveSession is { } active)
         {
             return active;
         }
 
         var profile = SelectedHost ?? Hosts.FirstOrDefault() ?? new HostProfile();
-        return _sessionManager.CreateSession(profile, activate: true);
+        return SessionManager.CreateSession(profile, activate: true);
     }
 
     private async Task ExecuteAgentTurnAsync(SshSessionService session, string prompt)
@@ -383,7 +397,7 @@ public sealed partial class MainViewModel : ObservableObject
         catch (Exception ex)
         {
             assistantMessage.AppendDelta($"\n\n> **执行失败**：{ex.Message}\n");
-            _sessionManager.AppendLog(session.HostName, $"Agent 调用失败：{ex.Message}", LogLevel.Error);
+            SessionManager.AppendLog(session.HostName, $"Agent 调用失败：{ex.Message}", LogLevel.Error);
         }
         finally
         {
@@ -422,7 +436,7 @@ public sealed partial class MainViewModel : ObservableObject
         catch (Exception ex)
         {
             assistantMessage.AppendDelta($"\n\n> **审批恢复失败**：{ex.Message}\n");
-            _sessionManager.AppendLog(session.HostName, $"审批恢复失败：{ex.Message}", LogLevel.Error);
+            SessionManager.AppendLog(session.HostName, $"审批恢复失败：{ex.Message}", LogLevel.Error);
         }
         finally
         {
@@ -443,7 +457,7 @@ public sealed partial class MainViewModel : ObservableObject
         catch (Exception ex)
         {
             AppSettings.Current.Hosts = previous;
-            _sessionManager.AppendLog("Settings", $"保存主机配置或加密凭据失败：{ex.Message}", LogLevel.Error);
+            SessionManager.AppendLog("Settings", $"保存主机配置或加密凭据失败：{ex.Message}", LogLevel.Error);
             return false;
         }
     }
@@ -456,13 +470,13 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             AppSettings.Current.Save();
-            _sessionManager.AppendLog("AI", $"已保存 AI 配置与加密密钥：{AiModel} @ {AiEndpoint}", LogLevel.Success);
+            SessionManager.AppendLog("AI", $"已保存 AI 配置与加密密钥：{AiModel} @ {AiEndpoint}", LogLevel.Success);
             return true;
         }
         catch (Exception ex)
         {
             settings.Ai = previous;
-            _sessionManager.AppendLog("Settings", $"保存 AI 配置或加密密钥失败：{ex.Message}", LogLevel.Error);
+            SessionManager.AppendLog("Settings", $"保存 AI 配置或加密密钥失败：{ex.Message}", LogLevel.Error);
             return false;
         }
     }

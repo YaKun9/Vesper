@@ -801,10 +801,16 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         private void PostForCurrentStream(Action effect)
         {
             // 原生终端在 _core.Write 内同步回调。退出锁后执行，并丢弃旧连接排队的效果。
-            if (owner._shellStream is not { } stream) return;
+            if (owner._shellStream is not { } stream)
+            {
+                return;
+            }
             Dispatcher.UIThread.Post(() =>
             {
-                if (ReferenceEquals(owner._shellStream, stream)) effect();
+                if (ReferenceEquals(owner._shellStream, stream))
+                {
+                    effect();
+                }
             });
         }
     }

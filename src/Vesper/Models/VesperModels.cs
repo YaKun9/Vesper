@@ -1,4 +1,5 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Text.Json.Serialization;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -101,7 +102,7 @@ public sealed partial class AgentChatMessage : ObservableObject
     public string Id { get; } = Guid.NewGuid().ToString("N")[..8];
     public AgentMessageRole Role { get; }
     public string Author { get; }
-    public string Timestamp { get; } = DateTime.Now.ToString("HH:mm:ss");
+    public string Timestamp { get; } = DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
     public MarkdownStream Stream { get; }
 
     public ObservableCollection<AgentToolCallItem> ToolCalls { get; } = [];

@@ -13,10 +13,9 @@ namespace Vesper.Settings;
 /// </summary>
 public sealed class AppSettings
 {
-    private static AppSettings? s_current;
     private ISettingsStore _store = null!;
 
-    public static AppSettings Current => s_current ??= Load(Store);
+    public static AppSettings Current => field ??= Load(Store);
 
     public static string DefaultPath { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify),
@@ -54,7 +53,10 @@ public sealed class AppSettings
             : JsonSerializer.Deserialize(json, AppSettingsJsonContext.Default.AppSettings)
                 ?? throw new JsonException("配置文件内容为空。");
         settings._store = store;
-        if (json is null) return settings;
+        if (json is null)
+        {
+            return settings;
+        }
         store.PopulateSecrets(settings);
 
         // 旧原型直接写入 Password / ApiKey。只在加载边界导入一次；
@@ -71,12 +73,12 @@ public sealed class AppSettings
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
         var migrate = false;
-        if (root.TryGetProperty("Ai", out var ai) && ai.TryGetProperty("ApiKey", out var key))
+        if (root.TryGetProperty(nameof(Ai), out var ai) && ai.TryGetProperty("ApiKey", out var key))
         {
             Ai.ApiKey = key.GetString() ?? string.Empty;
             migrate = true;
         }
-        if (root.TryGetProperty("Hosts", out var hosts))
+        if (root.TryGetProperty(nameof(Hosts), out var hosts))
         {
             var index = 0;
             foreach (var host in hosts.EnumerateArray())
@@ -166,7 +168,11 @@ public sealed class WindowPlacement
         {
             return new WindowPlacement
             {
-                X = previous.X, Y = previous.Y, Width = previous.Width, Height = previous.Height, IsMaximized = true
+                X = previous.X,
+                Y = previous.Y,
+                Width = previous.Width,
+                Height = previous.Height,
+                IsMaximized = true
             };
         }
         return new WindowPlacement

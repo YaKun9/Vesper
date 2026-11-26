@@ -1,0 +1,16 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Debug Vesper",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build",
+            "program": "${workspaceFolder}/src/Vesper/bin/Debug/net11.0/Vesper.dll",
+            "args": [],
+            "cwd": "${workspaceFolder}/src/Vesper",
+            "console": "internalConsole",
+            "stopAtEntry": false
+        }
+    ]
+}

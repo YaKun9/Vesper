@@ -11,3 +11,8 @@
 - 实现并验收后，将原记录移入 `implemented/`，留下最终决定、理由和验收依据，不保留两份正文。
 - 新任务与已确认的决定冲突时，指出具体冲突，请维护者决定是否改变方向。不要为让当次改动成立而自行改写原决定。
 
+## Native AOT 红线
+
+- 所有 JSON 序列化必须走 `System.Text.Json` 源生成（`JsonSerializerContext`），禁止无参 `JsonSerializer.Serialize` / `Deserialize`。
+- 所有 `.axaml` 保持编译期绑定（全局已开启 `AvaloniaUseCompiledBindingsByDefault`），禁止在页面或控件中局部写 `x:CompileBindings="False"`。
+

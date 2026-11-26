@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
+using System.Globalization;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using TKCode.Terminal.Core;
@@ -148,7 +149,7 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
 
     public void AppendLog(string source, string message, LogLevel level = LogLevel.Info)
     {
-        var entry = new LogEntry(DateTime.Now.ToString("HH:mm:ss"), source, message, level);
+        var entry = new LogEntry(DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture), source, message, level);
         if (Dispatcher.UIThread.CheckAccess())
         {
             AddLogCore(entry);

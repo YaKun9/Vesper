@@ -71,7 +71,10 @@ public sealed class FileSettingsStore(string path, string? keyPath = null) : ISe
         }
 
         // 保存已提交。回收旧密文失败不能把已成功的保存伪装成失败。
-        if (previous is not { } obsolete) return;
+        if (previous is not { } obsolete)
+        {
+            return;
+        }
         try { File.Delete(VaultPath(obsolete)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
