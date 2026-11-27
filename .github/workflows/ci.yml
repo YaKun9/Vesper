@@ -5,6 +5,10 @@ on:
         branches: [master]
     pull_request:
 
+concurrency:
+    group: ci-${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true
+
 jobs:
     build-and-format:
         runs-on: ubuntu-latest
@@ -21,8 +25,8 @@ jobs:
             - name: Restore
               run: dotnet restore
 
-            - name: Verify formatting
-              run: dotnet format --verify-no-changes --no-restore
+            - name: Verify formatting and diagnostics
+              run: dotnet format Vesper.slnx --severity info --verify-no-changes --no-restore
 
             - name: Build
-              run: dotnet build --no-restore -c Release
+              run: dotnet build Vesper.slnx --no-restore -c Release

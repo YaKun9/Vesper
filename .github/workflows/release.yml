@@ -1,0 +1,95 @@
+name: Release
+
+on:
+    push:
+        tags:
+            - "v*"
+    workflow_dispatch:
+        inputs:
+            version:
+                description: "Override version (optional, e.g. 0.2.0)"
+                required: false
+                default: ""
+
+permissions:
+    contents: write
+
+jobs:
+    publish-aot:
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - os: windows-latest
+                      rid: win-x64
+                      archive: zip
+                    - os: macos-latest
+                      rid: osx-arm64
+                      archive: tar.gz
+                    - os: ubuntu-latest
+                      rid: linux-x64
+                      archive: tar.gz
+
+        runs-on: ${{ matrix.os }}
+
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v7
+
+            - name: Setup .NET
+              uses: actions/setup-dotnet@v6
+              with:
+                  global-json-file: global.json
+
+            - name: Install Linux AOT toolchain
+              if: matrix.os == 'ubuntu-latest'
+              run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+
+            - name: Resolve version
+              id: meta
+              shell: bash
+              run: |
+                  if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+                    VERSION="${GITHUB_REF#refs/tags/v}"
+                  elif [[ -n "${{ inputs.version }}" ]]; then
+                    VERSION="${{ inputs.version }}"
+                  else
+                    VERSION="0.0.0-dev.${GITHUB_RUN_NUMBER}"
+                  fi
+                  echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+            - name: Publish Native AOT (${{ matrix.rid }})
+              run: dotnet publish src/Vesper/Vesper.csproj -c Release -r ${{ matrix.rid }} -p:Version=${{ steps.meta.outputs.version }} -o publish/${{ matrix.rid }}
+
+            - name: Package zip
+              if: matrix.archive == 'zip'
+              shell: pwsh
+              run: Compress-Archive -Path "publish/${{ matrix.rid }}/*" -DestinationPath "Vesper-${{ steps.meta.outputs.version }}-${{ matrix.rid }}.zip"
+
+            - name: Package tar.gz
+              if: matrix.archive == 'tar.gz'
+              shell: bash
+              run: tar -czf "Vesper-${{ steps.meta.outputs.version }}-${{ matrix.rid }}.tar.gz" -C "publish/${{ matrix.rid }}" .
+
+            - name: Upload artifact
+              uses: actions/upload-artifact@v4
+              with:
+                  name: Vesper-${{ matrix.rid }}
+                  path: Vesper-${{ steps.meta.outputs.version }}-${{ matrix.rid }}.${{ matrix.archive }}
+
+    create-release:
+        needs: publish-aot
+        if: startsWith(github.ref, 'refs/tags/v')
+        runs-on: ubuntu-latest
+
+        steps:
+            - name: Download artifacts
+              uses: actions/download-artifact@v4
+              with:
+                  path: dist
+                  merge-multiple: true
+
+            - name: Publish GitHub Release
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              run: gh release create "${GITHUB_REF_NAME}" dist/* --title "${GITHUB_REF_NAME}" --generate-notes
