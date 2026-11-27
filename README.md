@@ -11,6 +11,7 @@
     <img src="https://img.shields.io/badge/Avalonia-12-8B44AC" alt="Avalonia 12" />
     <img src="https://img.shields.io/badge/Native_AOT-Enabled-0EA5E9" alt="Native AOT" />
   </p>
+  <p><strong>简体中文</strong> · <a href="./README.en.md">English</a></p>
 </div>
 
 ---
@@ -20,6 +21,11 @@
 **Vesper** 是为同时维护多台 Linux 主机的开发者与运维人员打造的桌面端 SSH 工作台。它基于 **.NET 11 + Avalonia 12 + TKCode.Arc** 构建，默认开启 **Native AOT**，将多标签 SSH 终端、主机管理、实时运维日志与可控的 AI 排障助手整合在同一个轻量工作区中。
 
 与普通“对话式套壳”不同，Vesper 的 AI Ops Agent 始终绑定到具体会话主机：**切换标签页不会改变已发起排障任务的目标主机**；除预置的只读探针与只读文件查看外，**所有自定义或可能变更状态的 Shell 命令都必须由你核对并显式批准后才能执行**。
+
+## 隐私与安全
+
+- **零遥测，不向项目方自动上报**：Vesper 桌面端不收集使用统计，也不向项目方自动上传崩溃报告、终端输出或运维日志。使用 SSH 无需配置 AI。发起 AI 排障时，你的问题和相关上下文直接发送至你配置的模型服务，不经 Vesper 服务器中转。
+- **凭据在本机加密保存**：SSH 密码和 AI API 密钥使用 AES-256-GCM 加密，保存在本地凭据库中，不以明文写入配置文件。使用私钥认证时，Vesper 只保存私钥文件的路径，不复制私钥内容。
 
 ## 核心特性
 
