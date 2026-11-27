@@ -12,6 +12,7 @@ public partial class MainWindow : ArcWindow
     {
         InitializeComponent();
         AppSettings.Current.TrackWindow(this);
+        // 等窗口打开后再访问原生 NSWindow，构造时平台句柄尚未就绪。
         Opened += (_, _) => MacPlatform.ApplyUnifiedTitleBar(this);
         WorkspaceView.PaneStatesChanged += SyncTitleBarPanes;
         SyncTitleBarPanes();

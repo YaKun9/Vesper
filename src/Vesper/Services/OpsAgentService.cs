@@ -13,6 +13,23 @@ namespace Vesper.Services;
 
 public sealed record PendingApprovalItem(SshSessionService TargetSession, ToolApprovalRequestContent Request, string ToolName, string CommandPreview, string Reason, AppLangResourceKind RiskLevel);
 
+/// <summary>
+/// 运维 AI 代理编排服务：按 <c>(Endpoint, Model, ApiKey, Language)</c> 指纹维护共享的 <see cref="ChatClientAgent"/>，
+/// 而将各标签页的对话上下文（<c>AgentSession</c>）与待审批项隔离保存在对应的 <see cref="SshSessionService"/> 上。
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>异步上下文透传</b>：底层 <see cref="ChatClientAgent"/> 在全部会话间复用，其注册的工具委托不接受会话参数；
+/// 因此在每次 <c>RunTurnAsync</c> 内通过 <c>AsyncLocal&lt;TurnExecutionContext?&gt;</c>（<c>_turnContext</c>）绑定发起回合的
+/// 目标会话与流式消息对象，保证用户中途切换标签页时工具仍作用于原会话，绝不读取界面当前选中项。
+/// </para>
+/// <para>
+/// <b>工具安全边界</b>：<c>read_terminal_tail</c>（脱敏尾部）、<c>read_remote_file</c>（SFTP 128 KiB 上限 + 脱敏）与
+/// <c>run_readonly_probe</c>（严格白名单映射，禁止拼接任意命令）免审执行；所有自定义或写操作命令统一经
+/// <see cref="ApprovalRequiredAIFunction"/> 包装的 <c>exec_shell_command</c> 挂起等待人工确认，<c>ClassifyRisk</c>
+/// 仅作高危视觉警示，绝不决定能否免审。
+/// </para>
+/// </remarks>
 public sealed partial class OpsAgentService
 {
     private static readonly AsyncLocal<TurnExecutionContext?> _turnContext = new();
@@ -41,6 +58,11 @@ public sealed partial class OpsAgentService
         return RunTurnAsync(targetSession, aiSettings, assistantMessage, [message], ct);
     }
 
+    /// <summary>
+    /// 恢复被 <see cref="ToolApprovalRequestContent"/> 挂起的工具调用回合。
+    /// 必须通过引用相等校验 <paramref name="pending"/> 仍属于 <paramref name="targetSession"/> 且是其当前挂起项，
+    /// 防止跨标签页串会话，或连接断开/重连作废上下文后误提交过期待审批项。
+    /// </summary>
     public Task ResolveApprovalAsync(SshSessionService targetSession, AiSettings aiSettings, PendingApprovalItem pending, bool approved, AgentChatMessage assistantMessage, CancellationToken ct = default)
     {
         if (!ReferenceEquals(pending.TargetSession, targetSession) || !ReferenceEquals(pending, targetSession.PendingApproval))
@@ -58,6 +80,7 @@ public sealed partial class OpsAgentService
         return _turnContext.Value ?? throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.MissingAgentContext));
     }
 
+    // 严格按白名单将只读探针映射为固定命令模板；含单元名参数的分支必须通过 SafeServiceUnitRegex，防止命令或选项注入。
     private static bool TryBuildProbeCommand(string probeKind, string target, out string command, out string error)
     {
         command = string.Empty;
@@ -127,6 +150,7 @@ public sealed partial class OpsAgentService
         return (fnCall?.Name ?? AppLangResources.Get(AppLangResourceKind.UnknownOperation), string.Empty);
     }
 
+    // 仅用于审批卡片的高危视觉标识；是否需要审批由 ApprovalRequiredAIFunction 统一强制，不依赖此分类。
     private static AppLangResourceKind ClassifyRisk(string command)
     {
         var isHighRisk = HighRiskRegex().IsMatch(command);
@@ -171,6 +195,7 @@ public sealed partial class OpsAgentService
             var agentSession = targetSession.AgentSession ?? await agent.CreateSessionAsync(ct);
             ct.ThrowIfCancellationRequested();
             targetSession.AgentSession = agentSession;
+            // 工具沿本回合的异步上下文取目标，不读取界面当前选中的会话。
             _turnContext.Value = new TurnExecutionContext(targetSession, assistantMessage);
 
             await foreach (var update in agent.RunStreamingAsync(messages, agentSession, cancellationToken: ct))
@@ -235,6 +260,7 @@ public sealed partial class OpsAgentService
             AITool readonlyProbeTool = AIFunctionFactory.Create(RunReadOnlyProbeAsync, "run_readonly_probe");
             AITool readFileTool = AIFunctionFactory.Create(ReadRemoteFileAsync, "read_remote_file");
 
+            // 自定义命令一律经审批包装器；风险分级只用于展示，不决定能否免审。
             var execShellFunction = AIFunctionFactory.Create(ExecApprovedShellCommandAsync, "exec_shell_command");
             AITool execShellTool = new ApprovalRequiredAIFunction(execShellFunction);
 

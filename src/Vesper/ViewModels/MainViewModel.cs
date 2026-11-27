@@ -8,6 +8,23 @@ using Vesper.Settings;
 
 namespace Vesper.ViewModels;
 
+/// <summary>
+/// 主工作区视图模型：负责主机配置过滤与落盘、多会话广播开关，以及按活动 <see cref="SshSessionService"/>
+/// 编排 AI 对话、斜杠命令与工具审批流程（焦点、键盘隧道拦截与 Dock 布局操作归 <c>MainView</c>）。
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>广播输入边界</b>：广播状态统一归 <see cref="SessionManager.IsBroadcastEnabled"/> 管理，仅作用于终端键盘/文本输入路由；
+/// AI 工具调用与待审批命令回填（<c>InjectPendingToTerminal</c>）始终严格限定在单个目标会话，绝不随广播扩散到其他主机。
+/// </para>
+/// <para>
+/// <b>多标签页并发与审批编排</b>：发送、斜杠执行与审批命令由所有标签页共用，均开启 <c>AllowConcurrentExecutions = true</c>，
+/// 按各自会话的 <see cref="SshSessionService.IsAgentBusy"/> 与 <see cref="SshSessionService.HasPendingApproval"/> 独立门控，
+/// 避免一个标签页运行 AI 回合时阻塞其余标签页。会话存在挂起审批时禁止发起新模型回合（仅放行本地 <c>/clear</c> 重置），
+/// 并在审批入口捕获 <see cref="SshSessionService"/> 与 <see cref="PendingApprovalItem"/> 快照交给
+/// <see cref="OpsAgentService.ResolveApprovalAsync"/> 做引用级防串会话校验。
+/// </para>
+/// </remarks>
 public sealed partial class MainViewModel : ObservableObject
 {
     private readonly OpsAgentService _agent;
@@ -236,10 +253,12 @@ public sealed partial class MainViewModel : ObservableObject
             return true;
         }
 
+        // 存在挂起审批时禁止继续向模型发问，但放行本地 /clear 作为清空对话并作废审批的逃生口。
         return SessionManager.ActiveSession is { IsAgentBusy: false } &&
             AgentSlashCommands.Parse(AgentPrompt.Trim()) is { Command.Execution: AgentSlashExecution.ClearChat, Error: null };
     }
 
+    // 命令实例由所有标签页共用；忙碌状态按会话判定，一个标签页的回合不阻塞别的标签页。
     [RelayCommand(CanExecute = nameof(CanSendAgentPrompt), AllowConcurrentExecutions = true)]
     private Task SendAgentPromptAsync()
     {
@@ -336,6 +355,7 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
+        // 回填直接键入 PTY，不能包含换行等控制字符，否则可能未经确认就执行。
         if (!session.IsConnected || item.CommandPreview.Any(char.IsControl))
         {
             SessionManager.AppendLog(session.HostName, AppLangResources.Get(AppLangResourceKind.CommandInsertRefused), LogLevel.Warning);
@@ -433,6 +453,7 @@ public sealed partial class MainViewModel : ObservableObject
         AppSettings.Current.Hosts = hosts;
         try
         {
+            // 先更新内存列表以触发凭据库与配置两阶段提交；任一步骤失败则回滚内存引用保持一致。
             AppSettings.Current.Save();
             _hosts = hosts;
             return true;

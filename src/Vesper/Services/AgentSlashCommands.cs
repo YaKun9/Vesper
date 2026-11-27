@@ -37,6 +37,10 @@ internal sealed record ParsedAgentSlashCommand(string Name, AgentSlashCommand? C
     }
 }
 
+/// <summary>
+/// 运维 AI 输入框斜杠命令目录，统一提供补全候选筛选（<see cref="GetSuggestions"/>）与提交期语法解析（<see cref="Parse"/>），
+/// 保证菜单展示、快捷触发与参数校验共用同一份命令定义。
+/// </summary>
 public static class AgentSlashCommands
 {
     public static AgentSlashCommand Diagnose { get; } = new("/diagnose", false, AppLangResourceKind.SlashDiagnoseDetails, AppLangResourceKind.SlashDiagnoseDescription, AgentSlashExecution.Model, AppLangResourceKind.DiagnoseTerminalPrompt);
@@ -54,6 +58,14 @@ public static class AgentSlashCommands
         Clear,
     ];
 
+    /// <summary>
+    /// 按当前输入返回斜杠补全候选列表。
+    /// </summary>
+    /// <remarks>
+    /// 仅在输入以 <c>/</c> 开头且不含任何空白字符时触发（键入空格进入参数阶段即收起菜单）。
+    /// 使用去掉前导 <c>/</c> 的关键字对命令名、本地化描述和参数提示做大小写不敏感子串匹配，并按三级优先级稳定排序
+    /// （同级保留 <c>Commands</c> 声明顺序）：<c>0</c> 命令全名精确匹配 → <c>1</c> 命令名前缀匹配 → <c>2</c> 其余子串/描述/参数提示命中。
+    /// </remarks>
     internal static AgentSlashSuggestion[] GetSuggestions(string? input)
     {
         if (input?.StartsWith('/') != true || input.Any(char.IsWhiteSpace))
@@ -90,6 +102,17 @@ public static class AgentSlashCommands
         ];
     }
 
+    /// <summary>
+    /// 解析已提交的斜杠命令文本；非 <c>/</c> 开头返回 <see langword="null"/>，交由普通自然语言提示词路径处理。
+    /// </summary>
+    /// <remarks>
+    /// 以首个空白字符切分命令名与剩余文本，命令名大小写不敏感匹配：
+    /// <list type="bullet">
+    /// <item>未命中已知命令时返回 <see cref="AppLangResourceKind.SlashUnknownCommand"/> 错误，不降级为普通消息发送。</item>
+    /// <item><see cref="AgentSlashCommand.RequiresArgument"/> 为 <see langword="true"/> 时，再切出第一个词作为必填目标，其余作为补充说明；缺目标报错。</item>
+    /// <item><see cref="AgentSlashExecution.ClearChat"/> 拒绝任何多余参数；其余无必填参数的模型命令将剩余文本整体作为补充说明拼入提示词。</item>
+    /// </list>
+    /// </remarks>
     internal static ParsedAgentSlashCommand? Parse(string input)
     {
         if (!input.StartsWith('/'))

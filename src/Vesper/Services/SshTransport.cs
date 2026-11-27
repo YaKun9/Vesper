@@ -16,6 +16,29 @@ internal enum SshTransportChange
     ResizeFailed,
 }
 
+/// <summary>
+/// SSH/SFTP 底层传输实现，独占全部 <c>Renci.SshNet</c> 连接与流资源（<see cref="SshClient"/>、<see cref="SftpClient"/>、
+/// <see cref="ShellStream"/>、<see cref="PrivateKeyFile"/> 及认证方法）。
+/// 本类严禁引用 <c>Avalonia.*</c>、<c>ObservableObject</c> 或任何 UI/本地化类型，状态与数据通过构造回调上抛给
+/// <see cref="SshSessionService"/>。
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>锁序约束</b>：<c>_lifecycleLock</c> 仅保护连接状态切换与资源摘除，所有网络 I/O（握手、窗口缩放、流释放、等待读循环）
+/// 一律在锁外执行。允许在 <c>_lifecycleLock</c> 内同步调用 <c>connectionEnded</c>（其内部会获取
+/// <see cref="SshSessionService"/> 的 <c>_agentLock</c>）；严禁反向在 <c>_agentLock</c> 或 <c>_coreLock</c> 内同步回调本类。
+/// </para>
+/// <para>
+/// <b>连接代际与即时失效</b>：<c>_connectionId</c> 单调递增标识每次握手连接；<c>Write</c> 按传入 <c>id</c> 匹配当前活动流，
+/// 换代即丢弃以防旧连接的 PTY 应答写入新连接；<c>DisconnectCore</c> 在锁内同步触发 <c>connectionEnded</c> 立即作废旧 AI
+/// 上下文与审批，不依赖异步 UI 通知。
+/// </para>
+/// <para>
+/// <b>读缓冲同步消费与非阻塞关闭</b>：<c>ReadLoopAsync</c> 复用 8192 字节缓冲区，必须经 <c>output</c> 回调在读循环线程内
+/// 同步消费，不得将切片排队给 UI 线程；<c>CloseAsync</c> 在锁内摘除连接并立即返回收尾任务（串联 <c>_connectTask</c> 与后台
+/// <c>_drain</c>），避免在 UI 关页路径上同步阻塞等待网络退出。
+/// </para>
+/// </remarks>
 internal sealed class SshTransport(Func<Task> connectionEnded, Action<CancellationToken> resetTerminal, Action<long, ReadOnlySpan<byte>, CancellationToken> output, Action<long, SshTransportChange, Exception?> changed)
 {
     private readonly Lock _lifecycleLock = new();
@@ -85,12 +108,13 @@ internal sealed class SshTransport(Func<Task> connectionEnded, Action<Cancellati
         ShellStream? stream;
         lock (_lifecycleLock)
         {
+            // 输入或 PTY 应答可能在重连前产生，只能写入原连接的流。
             stream = id == _connectionId ? _stream : null;
         }
 
         if (stream is not null)
         {
-            stream.Write(data.ToArray(), 0, data.Length);
+            stream.Write([.. data], 0, data.Length);
             stream.Flush();
         }
     }
@@ -127,11 +151,13 @@ internal sealed class SshTransport(Func<Task> connectionEnded, Action<Cancellati
         {
             client = _sftp is { IsConnected: true } connected ? connected : throw new NotConnectedException();
         }
-        using var stream = await client.OpenAsync(remotePath, FileMode.Open, FileAccess.Read, ct);
+
+        await using var stream = await client.OpenAsync(remotePath, FileMode.Open, FileAccess.Read, ct);
+        // 先限制从远端读取的字节数，再由 StreamReader 识别 BOM 并解码。
         var buffer = new byte[128 * 1024];
         var count = await stream.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, ct);
         using var reader = new StreamReader(new MemoryStream(buffer, 0, count), Encoding.UTF8);
-        return reader.ReadToEnd();
+        return await reader.ReadToEndAsync(ct);
     }
 
     private static async Task FinishCloseAsync(Task connect, Task drain)
@@ -229,6 +255,7 @@ internal sealed class SshTransport(Func<Task> connectionEnded, Action<Cancellati
             {
                 try
                 {
+                    // 先关闭流以解除挂起的读取，再等读循环退出并回收取消源。
                     DisposeTempResources(stream, sftp, client);
                     await Task.WhenAll(cancelHandshake, cancelRead, readTask);
                 }
@@ -243,6 +270,7 @@ internal sealed class SshTransport(Func<Task> connectionEnded, Action<Cancellati
             _drain = Task.WhenAll(_drain, cancelHandshake);
         }
 
+        // 锁内同步作废旧 AI 上下文和审批，取消回调由后台收尾任务等待。
         var invalidation = connectionEnded();
         if (!invalidation.IsCompletedSuccessfully)
         {
@@ -284,6 +312,7 @@ internal sealed class SshTransport(Func<Task> connectionEnded, Action<Cancellati
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
+                // SFTP 不可用时仍保留已建立的 SSH 终端；取消不走这条降级路径。
                 DisposeTempResources(null, sftp, null);
                 sftp = null;
                 changed(id, SshTransportChange.SftpUnavailable, ex);
@@ -303,6 +332,7 @@ internal sealed class SshTransport(Func<Task> connectionEnded, Action<Cancellati
                         _stream = stream;
                         var readStream = stream;
                         var readToken = (_readCts = new CancellationTokenSource()).Token;
+                        // 所有权已移交给活动连接；握手的 finally 不再释放这些资源。
                         (client, sftp, stream) = (null, null, null);
                         _readTask = Task.Run(() => ReadLoopAsync(id, readStream, readToken), CancellationToken.None);
                         changed(id, SshTransportChange.Connected, null);
@@ -360,6 +390,7 @@ internal sealed class SshTransport(Func<Task> connectionEnded, Action<Cancellati
                 {
                     break;
                 }
+                // 下一次读取会覆盖缓冲区；回调必须同步消费，不得把切片交给 UI 队列。
                 output(id, buffer.AsSpan(0, count), ct);
             }
         }

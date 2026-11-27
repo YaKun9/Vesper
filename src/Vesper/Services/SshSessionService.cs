@@ -13,6 +13,32 @@ using Vesper.Settings;
 
 namespace Vesper.Services;
 
+/// <summary>
+/// 单个 SSH 标签页的会话门面，负责 Dock/UI 状态绑定（<see cref="IDockItem"/>、<see cref="ObservableObject"/>）、
+/// 原生终端核心（<see cref="TerminalCore"/>、<see cref="InputEncoder"/>）以及 AI 对话与审批状态。
+/// 本类不直接持有任何 <c>Renci.SshNet</c> 连接对象，全部网络传输与连接代际由内部 <see cref="SshTransport"/> 独占管理。
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>三把锁的无嵌套锁序</b>：
+/// <c>SshTransport._lifecycleLock</c> → <c>_agentLock</c> 为唯一跨锁方向（传输断开时同步回调
+/// <c>EndConnectionAgentContext</c> 取消 AI 回合、清空 <see cref="PendingApproval"/> 与 <c>AgentSession</c>；<c>_agentLock</c>
+/// 内严禁回调传输层）。<c>_coreLock</c> 与 <c>_lifecycleLock</c> 互不嵌套：读循环线程在 <c>_coreLock</c> 内同步消费
+/// 8192 字节复用的读缓冲并捕获不可变 <see cref="FrameSnapshot"/>；<c>_core.Write</c> 触发的 PTY 应答与 OSC 副作用由
+/// <c>TerminalEffectsBridge</c> 复制数据后投递到 UI 线程，离开 <c>_coreLock</c> 再按 <c>_outputConnectionId</c> 定向写入或丢弃。
+/// <c>_disposeLock</c> 仅串行化 <see cref="Dispose"/> 幂等入口。
+/// </para>
+/// <para>
+/// <b>连接换代与实时状态</b>：同一标签页可反复重连，<see cref="IsConnected"/>/<see cref="IsConnecting"/> 仅作 UI 绑定映射；
+/// 跨线程投递到 UI 的状态回调始终在执行当下读取 <c>_transport.State</c>，并按 <c>id == state.Id</c> 丢弃旧连接残留通知。
+/// </para>
+/// <para>
+/// <b>非阻塞关页与释放顺序</b>：同步 <see cref="Dispose"/> 退订事件、调用 <c>_transport.CloseAsync()</c> 并登记
+/// <c>_closeTask</c> 后立即返回，绝不在 UI 线程阻塞等 I/O；<see cref="DisposeAsync"/> 复用同一 <c>_closeTask</c>，
+/// 由 <c>ReleaseCoreAfterIoAsync</c> 等待握手与读循环全部退出后，再在 <c>_coreLock</c> 内释放 <see cref="InputEncoder"/> 与
+/// <see cref="TerminalCore"/>。
+/// </para>
+/// </remarks>
 public sealed partial class SshSessionService : ObservableObject, IDockItem, IDisposable, IAsyncDisposable
 {
     private readonly Lock _agentLock = new();
@@ -131,6 +157,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
             {
                 if (value is not null)
                 {
+                    // 与连接失效共用 _agentLock，防止已取消的回合在审批清空后重新写回。
                     _agentTurnCts?.Token.ThrowIfCancellationRequested();
                 }
                 if (Equals(_pendingApproval, value))
@@ -203,6 +230,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
 
     public async Task ConnectAsync(CancellationToken ct = default)
     {
+        // 握手使用本次连接的配置快照，不读取后续更新的会话凭据。
         var task = _transport.ConnectAsync(Profile.Clone(), ct);
         RefreshConnectionState();
         try
@@ -503,6 +531,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         }
     }
 
+    // 传输层在 _lifecycleLock 内调用此方法：这里可以取 _agentLock，反向不能在 _agentLock 内访问传输层。
     private Task EndConnectionAgentContext()
     {
         lock (_agentLock)
@@ -612,6 +641,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     {
         if (!Dispatcher.UIThread.CheckAccess())
         {
+            // 到 UI 线程再读取真实状态，避免排队中的旧状态覆盖重连结果。
             Dispatcher.UIThread.Post(RefreshConnectionState);
             return;
         }
@@ -707,6 +737,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     {
         try
         {
+            // 即使网络任务已完成，也把原生资源释放移出同步关页调用栈。
             await closed.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         }
         finally
@@ -723,6 +754,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     {
         public void WriteToPty(ReadOnlySpan<byte> reply)
         {
+            // 原生回调在 _coreLock 内同步触发；复制应答后投递，避免持有终端锁时同步获取传输锁。
             var bytes = reply.ToArray();
             var id = owner._outputConnectionId;
             Dispatcher.UIThread.Post(() => owner.WriteToStream(id, bytes));

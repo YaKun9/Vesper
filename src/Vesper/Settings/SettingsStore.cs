@@ -53,6 +53,7 @@ public sealed class FileSettingsStore(string path, string? keyPath = null) : ISe
         var nextPath = VaultPath(next);
         try
         {
+            // 新密文先持久化，配置文件再切换到新版本，避免读到尚未写完的凭据。
             CredentialVault.SaveSecrets(settings, nextPath, _keyPath);
             settings.CredentialRevision = next;
             WriteRevision(settings.ToJson(), previous); // 唯一提交点：此前旧配置和旧凭据始终配对可读。
@@ -101,6 +102,7 @@ public sealed class FileSettingsStore(string path, string? keyPath = null) : ISe
     private void WriteRevision(string json, Guid? expected)
     {
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
+        // 用独立锁文件保护版本检查和替换；拒绝旧偏好把配置指回已回收的密文。
         using var writer = new FileStream(Path + ".lock", FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
         var current = Read();
         if ((current is null ? null : ReadRevision(current)) != expected)

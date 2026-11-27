@@ -56,8 +56,7 @@ public partial class GlobalSettingsWindow : ArcWindow
         base.OnOpened(e);
         var options = new TerminalCoreOptions(new TerminalSize(40, 2, 0, 0));
         _previewCore = TerminalCore.Create(in options, NullTerminalEffects.Instance);
-        _previewCore.Write(
-            "\x1b[?25l\x1b[32mdev@host\x1b[0m:\x1b[34m~/app\x1b[0m $ \x1b[33mtail\x1b[0m \x1b[35m-n 1\x1b[0m \x1b[36mapp.log\x1b[0m\r\n\x1b[32mOK\x1b[0m  Vesper · Aa 0123 中 ──┤"u8);
+        _previewCore.Write("\x1b[?25l\x1b[32mdev@host\x1b[0m:\x1b[34m~/app\x1b[0m $ \x1b[33mtail\x1b[0m \x1b[35m-n 1\x1b[0m \x1b[36mapp.log\x1b[0m\r\n\x1b[32mOK\x1b[0m  Vesper · Aa 0123 中 ──┤"u8);
         _settings.TerminalAppearanceChanged += UpdateTerminalPreview;
         UpdateTerminalPreview();
 
@@ -77,7 +76,7 @@ public partial class GlobalSettingsWindow : ArcWindow
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (e.Key == Key.Escape && !e.Handled)
+        if (e is { Key: Key.Escape, Handled: false })
         {
             e.Handled = true;
             Close();
@@ -86,6 +85,7 @@ public partial class GlobalSettingsWindow : ArcWindow
 
     private static T[] IncludeCurrent<T>(T[] values, T current)
     {
+        // 保留配置里已有的合法自定义值，让下拉框在预设之外仍能显示当前值。
         if (values.Contains(current))
         {
             return values;
@@ -123,6 +123,7 @@ public partial class GlobalSettingsWindow : ArcWindow
     private void OnThemeSwitchChanged(object? sender, RoutedEventArgs e)
     {
         var isDark = ThemeSwitch.IsChecked == true;
+        // 跟随系统时也会回填开关；不能把这次回填当作用户手动切换主题。
         if (isDark != (ActualThemeVariant == ThemeVariant.Dark))
         {
             ArcTheme.Apply(theme => theme.Appearance(isDark ? ArcAppearance.Dark : ArcAppearance.Light));

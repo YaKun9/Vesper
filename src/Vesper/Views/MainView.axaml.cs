@@ -20,6 +20,16 @@ using Vesper.ViewModels;
 
 namespace Vesper.Views;
 
+/// <summary>
+/// 主工作区视图 code-behind，承接依赖 Avalonia 视觉树、控件焦点、路由事件与 <see cref="DockLayout"/> 布局度量的纯视图交互，
+/// 这些能力无法通过 MVVM 绑定表达，因此不放入 <see cref="MainViewModel"/>：
+/// <list type="bullet">
+/// <item><b>键盘隧道拦截与输入法兼容</b>：在 <see cref="RoutingStrategies.Tunnel"/> 阶段截获 <c>Enter</c>/<c>Tab</c>/<c>Up</c>/<c>Down</c>/<c>Escape</c> 驱动斜杠菜单导航与提交，并检查 <see cref="TextPresenter.PreeditText"/> 避免打断 IME 组字。</item>
+/// <item><b>焦点与光标定位</b>：触发斜杠按钮或补全带参命令后直接控制 <c>AgentPromptInput</c> 的焦点、光标与选区起止点。</item>
+/// <item><b>Dock 标签页与侧栏联动</b>：持久化/重置 Dock 布局，同步文档窗格与 <see cref="SessionManager.ActiveSession"/>（激活工具窗格时保留当前终端），并在开关左右侧栏时按像素宽重算 <see cref="DockSplit"/> 权重防止互挤。</item>
+/// <item><b>流式聊天自动贴底与宿主弹窗</b>：在 <c>ScrollChanged</c> 中区分内容撑高与用户上滚；提供模态窗口宿主与剪贴板反馈。</item>
+/// </list>
+/// </summary>
 public partial class MainView : UserControl
 {
     private const double ChatBottomThreshold = 24;
@@ -122,6 +132,7 @@ public partial class MainView : UserControl
             _vm.SessionManager.PropertyChanged += OnSessionManagerPropertyChanged;
             if (_vm.SessionManager.ActiveSession is { } initial)
             {
+                // 等 DocumentsSource 生成文档窗格，否则 FindPane 可能找不到初始会话。
                 Dispatcher.UIThread.Post(() => OnSessionActivationRequested(initial), DispatcherPriority.Loaded);
             }
         }
@@ -161,6 +172,7 @@ public partial class MainView : UserControl
 
         var offset = ChatScrollViewer.Offset.Y;
         var maximum = ChatScrollViewer.ScrollBarMaximum.Y;
+        // 流式输出会推远底部，不能仅凭新上限把它误判为用户主动上滚。
         var oldExtent = ChatScrollViewer.Extent.Height - e.ExtentDelta.Y;
         var oldViewport = ChatScrollViewer.Viewport.Height - e.ViewportDelta.Y;
         var oldMaximum = Math.Max(0, oldExtent - oldViewport);
@@ -205,7 +217,7 @@ public partial class MainView : UserControl
             return;
         }
 
-        // 当用户在 DockDocumentArea 切换或点击某个终端会话标签页时，同步切换当前激活的会话与右侧 AI 上下文
+        // 文档窗格可能只提供 DockId；激活工具窗格时保留原终端及其 AI 上下文。
         if (e.Pane?.DataContext is SshSessionService session)
         {
             _vm.SessionManager.ActiveSession = session;
@@ -230,6 +242,7 @@ public partial class MainView : UserControl
 
     private void OnAgentPromptKeyDown(object? sender, KeyEventArgs e)
     {
+        // 隧道阶段先处理补全和发送，但输入法正在组字时仍由输入法处理按键。
         if (e.Key is not (Key.Enter or Key.Tab or Key.Up or Key.Down or Key.Escape) ||
             _vm is not { } vm || e.KeyModifiers != KeyModifiers.None ||
             AgentPromptInput.GetVisualDescendants().OfType<TextPresenter>().FirstOrDefault() is { PreeditText.Length: > 0 })
@@ -276,6 +289,7 @@ public partial class MainView : UserControl
         var vm = (MainViewModel)DataContext!;
         var alreadyHasPrefix = vm.AgentPrompt == "/";
         SetAgentPromptAndFocus(vm, "/");
+        // 输入框原本已是 "/" 时赋值不会触发 OnAgentPromptChanged，需手动刷新以重新弹出菜单。
         if (alreadyHasPrefix)
         {
             vm.RefreshAgentSlashSuggestions();
@@ -307,6 +321,7 @@ public partial class MainView : UserControl
     {
         vm.AgentPrompt = text;
         AgentPromptInput.Focus();
+        // 同步收拢选区到末尾，避免 TextBox 重新获焦时全选刚写入的命令前缀导致继续输入被覆盖。
         AgentPromptInput.CaretIndex = text.Length;
         AgentPromptInput.SelectionStart = text.Length;
         AgentPromptInput.SelectionEnd = text.Length;
@@ -379,6 +394,7 @@ public partial class MainView : UserControl
 
     private void OnActivityPaneVisualTreeChanged(object? sender, VisualTreeAttachmentEventArgs e)
     {
+        // 停靠移动会触发一次脱离再附着；等布局更新后再读取窗格可见状态。
         Dispatcher.UIThread.Post(SyncActivityBar, DispatcherPriority.Loaded);
     }
 

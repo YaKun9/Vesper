@@ -81,6 +81,7 @@ public partial class TerminalSessionView : UserControl
 
     private void OnTerminalFrameUpdated(FrameSnapshot snapshot)
     {
+        // 会话可在 SSH 读线程持锁发帧，视图只排队渲染，不在回调里同步操作 UI。
         Dispatcher.UIThread.Post(() => Terminal.Snapshot = snapshot, DispatcherPriority.Render);
     }
 
@@ -104,6 +105,7 @@ public partial class TerminalSessionView : UserControl
             return;
         }
 
+        // 历史输出由 TerminalCore 管理；滚轮在本地移动视口，不作为远端鼠标事件发送。
         const int LinesPerNotch = 3;
         var lines = (long)Math.Ceiling(Math.Abs(e.WheelDelta) * LinesPerNotch);
         _session.ScrollViewport(e.WheelDelta > 0 ? -lines : lines);
