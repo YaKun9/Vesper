@@ -385,10 +385,16 @@
                 <target>Global settings</target>
             </segment>
         </unit>
-        <unit id="AppearanceAndTerminal">
+        <unit id="Appearance">
             <segment>
-                <source>外观与终端</source>
-                <target>Appearance &amp; terminal</target>
+                <source>外观</source>
+                <target>Appearance</target>
+            </segment>
+        </unit>
+        <unit id="Terminal">
+            <segment>
+                <source>终端</source>
+                <target>Terminal</target>
             </segment>
         </unit>
         <unit id="AiService">
@@ -405,8 +411,8 @@
         </unit>
         <unit id="AppearanceDescription">
             <segment>
-                <source>调整应用外观、界面语言和终端的阅读体验。</source>
-                <target>Customize the app appearance, interface language, and terminal display.</target>
+                <source>调整应用主题和界面语言。</source>
+                <target>Change the app theme and interface language.</target>
             </segment>
         </unit>
         <unit id="ThemeAppearance">
@@ -433,10 +439,10 @@
                 <target>Interface language</target>
             </segment>
         </unit>
-        <unit id="TerminalFont">
+        <unit id="Font">
             <segment>
-                <source>终端字体</source>
-                <target>Terminal font</target>
+                <source>字体</source>
+                <target>Font</target>
             </segment>
         </unit>
         <unit id="ChooseFont">
@@ -451,22 +457,94 @@
                 <target>No matching fonts</target>
             </segment>
         </unit>
-        <unit id="TerminalFontSize">
+        <unit id="FontSize">
             <segment>
-                <source>终端字体大小</source>
-                <target>Terminal font size</target>
+                <source>字体大小</source>
+                <target>Font size</target>
             </segment>
         </unit>
-        <unit id="TerminalFontPreview">
+        <unit id="TerminalPreview">
             <segment>
-                <source>终端字体预览</source>
-                <target>Terminal font preview</target>
+                <source>终端样式预览</source>
+                <target>Terminal preview</target>
             </segment>
         </unit>
-        <unit id="TerminalFontSample">
+        <unit id="ColorScheme">
             <segment>
-                <source>user@host:~$ ls -la  # 中文与符号 ──┤</source>
-                <target>user@host:~$ ls -la  # Text and symbols ──┤</target>
+                <source>配色方案</source>
+                <target>Color scheme</target>
+            </segment>
+        </unit>
+        <unit id="FollowAppTheme">
+            <segment>
+                <source>跟随应用主题</source>
+                <target>Follow app theme</target>
+            </segment>
+        </unit>
+        <unit id="LineHeight">
+            <segment>
+                <source>行高</source>
+                <target>Line height</target>
+            </segment>
+        </unit>
+        <unit id="MinimumContrast">
+            <segment>
+                <source>最小对比度</source>
+                <target>Minimum contrast</target>
+            </segment>
+        </unit>
+        <unit id="ContrastOff">
+            <segment>
+                <source>关闭 (1.0)</source>
+                <target>Off (1.0)</target>
+            </segment>
+        </unit>
+        <unit id="ContrastStandard">
+            <segment>
+                <source>标准 (4.5)</source>
+                <target>Standard (4.5)</target>
+            </segment>
+        </unit>
+        <unit id="ContrastHigh">
+            <segment>
+                <source>高 (7.0)</source>
+                <target>High (7.0)</target>
+            </segment>
+        </unit>
+        <unit id="CursorBlink">
+            <segment>
+                <source>光标闪烁</source>
+                <target>Cursor blink</target>
+            </segment>
+        </unit>
+        <unit id="CursorBlinkProgram">
+            <segment>
+                <source>跟随程序</source>
+                <target>Follow program</target>
+            </segment>
+        </unit>
+        <unit id="CursorBlinkAlways">
+            <segment>
+                <source>始终闪烁</source>
+                <target>Always blink</target>
+            </segment>
+        </unit>
+        <unit id="CursorBlinkNever">
+            <segment>
+                <source>从不闪烁</source>
+                <target>Never blink</target>
+            </segment>
+        </unit>
+        <unit id="ScrollbackLines">
+            <segment>
+                <source>回滚行数</source>
+                <target>Scrollback lines</target>
+            </segment>
+        </unit>
+        <unit id="ScrollbackNewSessions">
+            <segment>
+                <source>对新建会话生效</source>
+                <target>Applies to new sessions</target>
             </segment>
         </unit>
         <unit id="AiServiceDescription">

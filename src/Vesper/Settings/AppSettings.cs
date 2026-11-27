@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using TKCode.Arc;
 using TKCode.Arc.Localization;
+using TKCode.Terminal.Avalonia;
 using Vesper.Localization;
 using Vesper.Models;
 
@@ -71,7 +72,97 @@ public sealed class AppSettings
         }
     } = string.Empty;
 
+    public string TerminalColorScheme
+    {
+        get;
+        set
+        {
+            var scheme = TerminalColorSchemes.Contains(value) ? value : TerminalColorSchemes.FollowApp;
+            if (scheme != field)
+            {
+                field = scheme;
+                NotifyTerminalColorsChanged();
+            }
+        }
+    } = TerminalColorSchemes.FollowApp;
+
+    public double TerminalLineHeight
+    {
+        get;
+        set
+        {
+            if (double.IsNaN(value))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value));
+            }
+
+            var height = Math.Clamp(value, 1.0, 1.8);
+            if (height != field)
+            {
+                field = height;
+                TerminalAppearanceChanged?.Invoke();
+            }
+        }
+    } = 1.0;
+
+    public TerminalCursorBlink TerminalCursorBlink
+    {
+        get;
+        set
+        {
+            var blink = Enum.IsDefined(value) ? value : TerminalCursorBlink.Program;
+            if (blink != field)
+            {
+                field = blink;
+                TerminalAppearanceChanged?.Invoke();
+            }
+        }
+    } = TerminalCursorBlink.Program;
+
+    public double TerminalMinimumContrastRatio
+    {
+        get;
+        set
+        {
+            if (double.IsNaN(value))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value));
+            }
+
+            var ratio = Math.Clamp(value, 1.0, 21.0);
+            if (ratio != field)
+            {
+                field = ratio;
+                TerminalAppearanceChanged?.Invoke();
+            }
+        }
+    } = 1.0;
+
+    public int TerminalScrollbackLines
+    {
+        get;
+        set
+        {
+            var lines = Math.Clamp(value, 500, 100_000);
+            if (lines != field)
+            {
+                field = lines;
+                TerminalAppearanceChanged?.Invoke();
+            }
+        }
+    } = 5000;
+
     public event Action? TerminalAppearanceChanged;
+    internal event Action? TerminalColorsChanged;
+
+    internal TerminalColors ResolveTerminalColors() =>
+        TerminalColorSchemes.Resolve(TerminalColorScheme, ArcTheme.Manager.IsDark);
+
+    private void NotifyTerminalColorsChanged()
+    {
+        TerminalColorsChanged?.Invoke();
+        TerminalAppearanceChanged?.Invoke();
+    }
 
     public FontFamily ResolveTerminalFontFamily() => TerminalFontFamily.Length == 0
         ? TerminalFonts.DefaultFamily
@@ -178,12 +269,16 @@ public sealed class AppSettings
     {
         ArcTheme.Manager.StateChanged += (_, e) =>
         {
-            if (e.NewState.Appearance == Appearance)
+            if (e.NewState.Appearance != Appearance)
             {
-                return;
+                Appearance = e.NewState.Appearance;
+                TrySavePreferences();
             }
-            Appearance = e.NewState.Appearance;
-            TrySavePreferences();
+
+            if (TerminalColorScheme == TerminalColorSchemes.FollowApp && e.WasDark != e.IsDark)
+            {
+                NotifyTerminalColorsChanged();
+            }
         };
     }
 

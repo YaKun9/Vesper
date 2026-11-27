@@ -1,6 +1,8 @@
+using System.Globalization;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using TKCode.Terminal.Avalonia;
 using Vesper.Localization;
 using Vesper.Models;
 using Vesper.Services;
@@ -11,6 +13,7 @@ namespace Vesper.ViewModels;
 public enum SettingsSection
 {
     Appearance,
+    Terminal,
     Ai,
     Workspace
 }
@@ -26,11 +29,13 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsAppearance))]
+    [NotifyPropertyChangedFor(nameof(ShowsTerminal))]
     [NotifyPropertyChangedFor(nameof(ShowsAi))]
     [NotifyPropertyChangedFor(nameof(ShowsWorkspace))]
     private SettingsSection _selectedSection = SettingsSection.Appearance;
 
     public bool ShowsAppearance => SelectedSection == SettingsSection.Appearance;
+    public bool ShowsTerminal => SelectedSection == SettingsSection.Terminal;
     public bool ShowsAi => SelectedSection == SettingsSection.Ai;
     public bool ShowsWorkspace => SelectedSection == SettingsSection.Workspace;
 
@@ -51,7 +56,51 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
     [ObservableProperty]
     private TerminalFontOption? _selectedTerminalFont;
 
-    public FontFamily TerminalPreviewFont => _settings.ResolveTerminalFontFamily();
+    public IReadOnlyList<string> TerminalColorSchemeOptions => TerminalColorSchemes.Options;
+
+    public Func<object?, string?> TerminalColorSchemeTextSelector
+    {
+        get
+        {
+            var followApp = AppLangResources.Get(AppLangResourceKind.FollowAppTheme);
+            return item => item is string id
+                ? (id == TerminalColorSchemes.FollowApp ? followApp : TerminalColorSchemes.GetPresetLabel(id))
+                : null;
+        }
+    }
+
+    public Func<object?, string?> TerminalContrastTextSelector
+    {
+        get
+        {
+            var off = AppLangResources.Get(AppLangResourceKind.ContrastOff);
+            var standard = AppLangResources.Get(AppLangResourceKind.ContrastStandard);
+            var high = AppLangResources.Get(AppLangResourceKind.ContrastHigh);
+            return item => item switch
+            {
+                1.0 => off,
+                4.5 => standard,
+                7.0 => high,
+                double ratio => ratio.ToString(CultureInfo.CurrentCulture),
+                _ => null
+            };
+        }
+    }
+
+    public string TerminalColorScheme
+    {
+        get => _settings.TerminalColorScheme;
+        set
+        {
+            var previous = _settings.TerminalColorScheme;
+            _settings.TerminalColorScheme = value;
+            if (_settings.TerminalColorScheme != previous)
+            {
+                _settings.TrySavePreferences();
+                OnPropertyChanged();
+            }
+        }
+    }
 
     public double TerminalFontSize
     {
@@ -61,6 +110,66 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
             var previous = _settings.TerminalFontSize;
             _settings.TerminalFontSize = value;
             if (_settings.TerminalFontSize != previous)
+            {
+                _settings.TrySavePreferences();
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    public double TerminalLineHeight
+    {
+        get => _settings.TerminalLineHeight;
+        set
+        {
+            var previous = _settings.TerminalLineHeight;
+            _settings.TerminalLineHeight = value;
+            if (_settings.TerminalLineHeight != previous)
+            {
+                _settings.TrySavePreferences();
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    public TerminalCursorBlink TerminalCursorBlink
+    {
+        get => _settings.TerminalCursorBlink;
+        set
+        {
+            var previous = _settings.TerminalCursorBlink;
+            _settings.TerminalCursorBlink = value;
+            if (_settings.TerminalCursorBlink != previous)
+            {
+                _settings.TrySavePreferences();
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    public double TerminalMinimumContrastRatio
+    {
+        get => _settings.TerminalMinimumContrastRatio;
+        set
+        {
+            var previous = _settings.TerminalMinimumContrastRatio;
+            _settings.TerminalMinimumContrastRatio = value;
+            if (_settings.TerminalMinimumContrastRatio != previous)
+            {
+                _settings.TrySavePreferences();
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    public int TerminalScrollbackLines
+    {
+        get => _settings.TerminalScrollbackLines;
+        set
+        {
+            var previous = _settings.TerminalScrollbackLines;
+            _settings.TerminalScrollbackLines = value;
+            if (_settings.TerminalScrollbackLines != previous)
             {
                 _settings.TrySavePreferences();
                 OnPropertyChanged();
@@ -106,6 +215,8 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
     internal void RefreshLanguage()
     {
         OnPropertyChanged(nameof(TerminalFontTextSelector));
+        OnPropertyChanged(nameof(TerminalColorSchemeTextSelector));
+        OnPropertyChanged(nameof(TerminalContrastTextSelector));
         OnPropertyChanged(nameof(SaveStatus));
     }
 
@@ -120,7 +231,6 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
         if (!string.Equals(_settings.TerminalFontFamily, previous, StringComparison.Ordinal))
         {
             _settings.TrySavePreferences();
-            OnPropertyChanged(nameof(TerminalPreviewFont));
         }
     }
 

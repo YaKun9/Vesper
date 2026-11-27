@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Threading;
 using Microsoft.Extensions.DependencyInjection;
+using TKCode.Terminal.Avalonia;
 using TKCode.Terminal.Core;
 using Vesper.Services;
 using Vesper.Settings;
@@ -21,6 +22,7 @@ public partial class TerminalSessionView : UserControl
 
         DataContextChanged += OnDataContextChanged;
         Terminal.PointerPressed += (_, _) => Terminal.Focus();
+        Terminal.PointerChanged += OnTerminalPointerChanged;
         Terminal.SizeChanged += OnTerminalSizeChanged;
         Terminal.TextEntered += OnTerminalTextEntered;
         Terminal.KeyDown += OnTerminalKeyDown;
@@ -90,12 +92,28 @@ public partial class TerminalSessionView : UserControl
         var settings = AppSettings.Current;
         Terminal.FontFamily = settings.ResolveTerminalFontFamily();
         Terminal.FontSize = settings.TerminalFontSize;
+        Terminal.LineHeight = settings.TerminalLineHeight;
+        Terminal.CursorBlink = settings.TerminalCursorBlink;
+        Terminal.MinimumContrastRatio = settings.TerminalMinimumContrastRatio;
         SyncSizeToSession(Terminal.Bounds.Size);
     }
 
     private void OnTerminalSizeChanged(object? sender, SizeChangedEventArgs e)
     {
         SyncSizeToSession(e.NewSize);
+    }
+
+    private void OnTerminalPointerChanged(object? sender, TerminalPointerEventArgs e)
+    {
+        if (_session is null || e.Kind != TerminalPointerKind.Wheel || e.WheelDelta == 0)
+        {
+            return;
+        }
+
+        const int LinesPerNotch = 3;
+        var lines = (long)Math.Ceiling(Math.Abs(e.WheelDelta) * LinesPerNotch);
+        _session.ScrollViewport(e.WheelDelta > 0 ? -lines : lines);
+        e.Handled = true;
     }
 
     private void SyncSizeToSession(Size availableSize)

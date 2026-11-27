@@ -321,9 +321,14 @@
                 <source>全局设置</source>
             </segment>
         </unit>
-        <unit id="AppearanceAndTerminal">
+        <unit id="Appearance">
             <segment>
-                <source>外观与终端</source>
+                <source>外观</source>
+            </segment>
+        </unit>
+        <unit id="Terminal">
+            <segment>
+                <source>终端</source>
             </segment>
         </unit>
         <unit id="AiService">
@@ -338,7 +343,7 @@
         </unit>
         <unit id="AppearanceDescription">
             <segment>
-                <source>调整应用外观、界面语言和终端的阅读体验。</source>
+                <source>调整应用主题和界面语言。</source>
             </segment>
         </unit>
         <unit id="ThemeAppearance">
@@ -361,9 +366,9 @@
                 <source>界面语言</source>
             </segment>
         </unit>
-        <unit id="TerminalFont">
+        <unit id="Font">
             <segment>
-                <source>终端字体</source>
+                <source>字体</source>
             </segment>
         </unit>
         <unit id="ChooseFont">
@@ -376,19 +381,79 @@
                 <source>没有匹配的字体</source>
             </segment>
         </unit>
-        <unit id="TerminalFontSize">
+        <unit id="FontSize">
             <segment>
-                <source>终端字体大小</source>
+                <source>字体大小</source>
             </segment>
         </unit>
-        <unit id="TerminalFontPreview">
+        <unit id="TerminalPreview">
             <segment>
-                <source>终端字体预览</source>
+                <source>终端样式预览</source>
             </segment>
         </unit>
-        <unit id="TerminalFontSample">
+        <unit id="ColorScheme">
             <segment>
-                <source>user@host:~$ ls -la  # 中文与符号 ──┤</source>
+                <source>配色方案</source>
+            </segment>
+        </unit>
+        <unit id="FollowAppTheme">
+            <segment>
+                <source>跟随应用主题</source>
+            </segment>
+        </unit>
+        <unit id="LineHeight">
+            <segment>
+                <source>行高</source>
+            </segment>
+        </unit>
+        <unit id="MinimumContrast">
+            <segment>
+                <source>最小对比度</source>
+            </segment>
+        </unit>
+        <unit id="ContrastOff">
+            <segment>
+                <source>关闭 (1.0)</source>
+            </segment>
+        </unit>
+        <unit id="ContrastStandard">
+            <segment>
+                <source>标准 (4.5)</source>
+            </segment>
+        </unit>
+        <unit id="ContrastHigh">
+            <segment>
+                <source>高 (7.0)</source>
+            </segment>
+        </unit>
+        <unit id="CursorBlink">
+            <segment>
+                <source>光标闪烁</source>
+            </segment>
+        </unit>
+        <unit id="CursorBlinkProgram">
+            <segment>
+                <source>跟随程序</source>
+            </segment>
+        </unit>
+        <unit id="CursorBlinkAlways">
+            <segment>
+                <source>始终闪烁</source>
+            </segment>
+        </unit>
+        <unit id="CursorBlinkNever">
+            <segment>
+                <source>从不闪烁</source>
+            </segment>
+        </unit>
+        <unit id="ScrollbackLines">
+            <segment>
+                <source>回滚行数</source>
+            </segment>
+        </unit>
+        <unit id="ScrollbackNewSessions">
+            <segment>
+                <source>对新建会话生效</source>
             </segment>
         </unit>
         <unit id="AiServiceDescription">

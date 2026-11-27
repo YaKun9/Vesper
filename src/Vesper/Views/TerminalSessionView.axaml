@@ -52,9 +52,8 @@
             </Grid>
         </Border>
 
-        <Border Background="{arc:ArcDesignTokenResource SurfaceMuted}" Padding="4">
-            <term:TerminalView x:Name="Terminal"
-                               Focusable="True" />
-        </Border>
+        <term:TerminalView x:Name="Terminal"
+                           Padding="4"
+                           Focusable="True" />
     </DockPanel>
 </UserControl>

@@ -4,6 +4,7 @@ using Avalonia.Interactivity;
 using Avalonia.Styling;
 using TKCode.Arc;
 using TKCode.Arc.Localization;
+using TKCode.Terminal.Core;
 using Vesper.Settings;
 using Vesper.ViewModels;
 
@@ -11,6 +12,9 @@ namespace Vesper.Views;
 
 public partial class GlobalSettingsWindow : ArcWindow
 {
+    private readonly AppSettings _settings = AppSettings.Current;
+    private TerminalCore _previewCore = null!;
+
     public GlobalSettingsWindow()
     {
         InitializeComponent();
@@ -30,14 +34,21 @@ public partial class GlobalSettingsWindow : ArcWindow
         TerminalFontSizePicker.TextSelector =
             static item => $"{((double)item!).ToString("0", CultureInfo.CurrentCulture)} px";
 
+        TerminalLineHeightPicker.ItemsSource = IncludeCurrent([1.0, 1.15, 1.25, 1.4], _settings.TerminalLineHeight);
+        TerminalLineHeightPicker.TextSelector =
+            static item => ((double)item!).ToString("0.0#", CultureInfo.CurrentCulture);
+        TerminalContrastPicker.ItemsSource = IncludeCurrent([1.0, 4.5, 7.0], _settings.TerminalMinimumContrastRatio);
+        TerminalScrollbackPicker.ItemsSource = IncludeCurrent([2000, 5000, 10000, 50000], _settings.TerminalScrollbackLines);
+        TerminalScrollbackPicker.TextSelector = static item => ((int)item!).ToString("N0", CultureInfo.CurrentCulture);
+
         LanguagePicker.SelectedValue = ArcLanguage.Current;
         LanguagePicker.SelectionChanged += (_, _) =>
         {
             if (LanguagePicker.SelectedValue is LanguageTag language && language != ArcLanguage.Current)
             {
                 ArcLanguage.Set(language);
-                AppSettings.Current.Language = language.Value;
-                AppSettings.Current.TrySavePreferences();
+                _settings.Language = language.Value;
+                _settings.TrySavePreferences();
             }
         };
     }
@@ -45,6 +56,13 @@ public partial class GlobalSettingsWindow : ArcWindow
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
+        var options = new TerminalCoreOptions(new TerminalSize(40, 2, 0, 0));
+        _previewCore = TerminalCore.Create(in options, NullTerminalEffects.Instance);
+        _previewCore.Write(
+            "\x1b[?25l\x1b[32mdev@host\x1b[0m:\x1b[34m~/app\x1b[0m $ \x1b[33mtail\x1b[0m \x1b[35m-n 1\x1b[0m \x1b[36mapp.log\x1b[0m\r\n\x1b[32mOK\x1b[0m  Vesper · Aa 0123 中 ──┤"u8);
+        _settings.TerminalAppearanceChanged += UpdateTerminalPreview;
+        UpdateTerminalPreview();
+
         ArcLanguage.Changed += OnLanguageChanged;
         LanguagePicker.SelectedValue = ArcLanguage.Current;
         ((GlobalSettingsViewModel)DataContext!).RefreshLanguage();
@@ -52,8 +70,25 @@ public partial class GlobalSettingsWindow : ArcWindow
 
     protected override void OnClosed(EventArgs e)
     {
+        _settings.TerminalAppearanceChanged -= UpdateTerminalPreview;
+        _previewCore.Dispose();
         ArcLanguage.Changed -= OnLanguageChanged;
         base.OnClosed(e);
+    }
+
+    private static T[] IncludeCurrent<T>(T[] values, T current) =>
+        values.Contains(current) ? values : values.Append(current).Order().ToArray();
+
+    private void UpdateTerminalPreview()
+    {
+        TerminalPreview.FontFamily = _settings.ResolveTerminalFontFamily();
+        TerminalPreview.FontSize = _settings.TerminalFontSize;
+        TerminalPreview.LineHeight = _settings.TerminalLineHeight;
+        TerminalPreview.MinimumContrastRatio = _settings.TerminalMinimumContrastRatio;
+
+        var colors = _settings.ResolveTerminalColors();
+        _previewCore.SetDefaultColors(colors.Palette, colors.Scheme);
+        TerminalPreview.Snapshot = _previewCore.CaptureFrame(force: true);
     }
 
     private void OnLanguageChanged(object? sender, LanguageChangedEventArgs e)

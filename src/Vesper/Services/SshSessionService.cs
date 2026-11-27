@@ -10,6 +10,7 @@ using TKCode.Arc.Localization;
 using TKCode.Terminal.Core;
 using Vesper.Localization;
 using Vesper.Models;
+using Vesper.Settings;
 
 namespace Vesper.Services;
 
@@ -20,6 +21,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     private readonly InputEncoder _inputEncoder = new();
     private readonly TerminalEffectsBridge _effects;
     private readonly Action<string, string, LogLevel>? _logger;
+    private readonly AppSettings _settings = AppSettings.Current;
 
     private SshClient? _sshClient;
     private SftpClient? _sftpClient;
@@ -117,12 +119,14 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         _effects = new TerminalEffectsBridge(this);
         var options = new TerminalCoreOptions(new TerminalSize(_columns, _rows, _cellWidth, _cellHeight))
         {
-            ScrollbackMaxLines = 5000
+            ScrollbackMaxLines = _settings.TerminalScrollbackLines
         };
         _core = TerminalCore.Create(in options, _effects);
+        SetCurrentTerminalColors();
         WriteWelcomeBanner();
         ChatMessages.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasChatMessages));
         ArcLanguage.Changed += OnLanguageChanged;
+        _settings.TerminalColorsChanged += ApplyColorScheme;
     }
 
     private void OnLanguageChanged(object? sender, LanguageChangedEventArgs e)
@@ -276,6 +280,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
                     throw new OperationCanceledException(token);
                 }
                 _core.Reset();
+                SetCurrentTerminalColors();
             }
 
             _sshClient = client;
@@ -375,6 +380,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
             lock (_coreLock)
             {
                 _core.Reset();
+                SetCurrentTerminalColors();
             }
             WriteWelcomeBanner();
         }
@@ -384,6 +390,47 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     {
         InvalidateAgentContext();
         ChatMessages.Clear();
+    }
+
+    internal void ApplyColorScheme()
+    {
+        lock (_coreLock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+            SetCurrentTerminalColors();
+            PublishFrame(force: true);
+        }
+    }
+
+    private void SetCurrentTerminalColors()
+    {
+        var colors = _settings.ResolveTerminalColors();
+        _core.SetDefaultColors(colors.Palette, colors.Scheme);
+    }
+
+    internal void ScrollViewport(long lines)
+    {
+        lock (_coreLock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+            _core.ScrollViewport(ViewportScroll.Lines(lines));
+            PublishFrame(force: true);
+        }
+    }
+
+    // 在 _coreLock 内按捕获顺序投递；视图订阅只排队渲染，避免 SSH 输出的旧帧覆写新配色。
+    private void PublishFrame(bool force)
+    {
+        if (_core.CaptureFrame(force) is { } snapshot)
+        {
+            FrameUpdated?.Invoke(snapshot);
+        }
     }
 
     public void Resize(int columns, int rows, int cellWidth, int cellHeight)
@@ -405,7 +452,6 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         _cellWidth = Math.Max(1, cellWidth);
         _cellHeight = Math.Max(1, cellHeight);
 
-        FrameSnapshot? snapshot;
         lock (_coreLock)
         {
             if (_disposed)
@@ -413,12 +459,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
                 return;
             }
             _core.Resize(new TerminalSize(_columns, _rows, _cellWidth, _cellHeight));
-            snapshot = _core.CaptureFrame(force: true);
-        }
-
-        if (snapshot is not null)
-        {
-            FrameUpdated?.Invoke(snapshot);
+            PublishFrame(force: true);
         }
 
         if (_shellStream is not null && IsConnected)
@@ -495,7 +536,6 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         }
 
         var bytes = Encoding.UTF8.GetBytes(ansiText);
-        FrameSnapshot? snapshot;
         lock (_coreLock)
         {
             if (_disposed)
@@ -503,11 +543,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
                 return;
             }
             _core.Write(bytes);
-            snapshot = _core.CaptureFrame(force: false);
-        }
-        if (snapshot is not null)
-        {
-            FrameUpdated?.Invoke(snapshot);
+            PublishFrame(force: false);
         }
     }
 
@@ -584,7 +620,6 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
                     break;
                 }
 
-                FrameSnapshot? snapshot;
                 lock (_coreLock)
                 {
                     if (_disposed || ct.IsCancellationRequested)
@@ -592,12 +627,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
                         break;
                     }
                     _core.Write(buffer.AsSpan(0, read));
-                    snapshot = _core.CaptureFrame(force: false);
-                }
-
-                if (snapshot is not null && !_disposed)
-                {
-                    FrameUpdated?.Invoke(snapshot);
+                    PublishFrame(force: false);
                 }
             }
         }
@@ -790,6 +820,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         }
 
         _disposed = true;
+        _settings.TerminalColorsChanged -= ApplyColorScheme;
         ArcLanguage.Changed -= OnLanguageChanged;
         Disconnect();
 
