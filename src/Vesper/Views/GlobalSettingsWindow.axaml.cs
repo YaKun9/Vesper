@@ -1,10 +1,13 @@
 using System.Globalization;
+using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Styling;
 using TKCode.Arc;
 using TKCode.Arc.Localization;
 using TKCode.Terminal.Core;
+using Vesper.Services;
 using Vesper.Settings;
 using Vesper.ViewModels;
 
@@ -127,6 +130,22 @@ public partial class GlobalSettingsWindow : ArcWindow
         if (isDark != (ActualThemeVariant == ThemeVariant.Dark))
         {
             ArcTheme.Apply(theme => theme.Appearance(isDark ? ArcAppearance.Dark : ArcAppearance.Light));
+        }
+    }
+
+    private async void OnCopyFingerprint(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: KnownHostEntry entry } && Clipboard is { } clipboard)
+        {
+            await clipboard.SetTextAsync(entry.FingerprintSha256!);
+        }
+    }
+
+    private async void OnRevokeHost(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: KnownHostEntry entry })
+        {
+            await ((GlobalSettingsViewModel)DataContext!).RevokeHostAsync(entry);
         }
     }
 

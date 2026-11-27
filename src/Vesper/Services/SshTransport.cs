@@ -1,5 +1,8 @@
+using System.Runtime.ExceptionServices;
 using System.Text;
 using Renci.SshNet;
+using Renci.SshNet.Common;
+using Renci.SshNet.Messages.Transport;
 using Vesper.Models;
 
 namespace Vesper.Services;
@@ -12,6 +15,7 @@ internal enum SshTransportChange
     Canceled,
     Failed,
     SftpUnavailable,
+    SftpHostKeyRejected,
     ReadInterrupted,
     ResizeFailed,
 }
@@ -39,7 +43,7 @@ internal enum SshTransportChange
 /// <c>_drain</c>），避免在 UI 关页路径上同步阻塞等待网络退出。
 /// </para>
 /// </remarks>
-internal sealed class SshTransport(Func<Task> connectionEnded, Action<CancellationToken> resetTerminal, Action<long, ReadOnlySpan<byte>, CancellationToken> output, Action<long, SshTransportChange, Exception?> changed)
+internal sealed class SshTransport(KnownHostsStore hosts, Func<HostKeyPrompt, CancellationToken, Task<HostKeyDecision>> decide, Func<Task> connectionEnded, Action<CancellationToken> resetTerminal, Action<long, ReadOnlySpan<byte>, CancellationToken> output, Action<long, SshTransportChange, Exception?> changed)
 {
     private readonly Lock _lifecycleLock = new();
     private long _connectionId;
@@ -65,7 +69,7 @@ internal sealed class SshTransport(Func<Task> connectionEnded, Action<Cancellati
         }
     }
 
-    internal Task ConnectAsync(HostProfile profile, CancellationToken ct)
+    internal Task ConnectAsync(HostProfile profile, int keepAliveSeconds, CancellationToken ct)
     {
         lock (_lifecycleLock)
         {
@@ -78,7 +82,7 @@ internal sealed class SshTransport(Func<Task> connectionEnded, Action<Cancellati
             var id = ++_connectionId;
             var handshake = _connectCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             var previous = _drain;
-            _connectTask = Task.Run(() => ConnectCoreAsync(id, profile, handshake, previous), CancellationToken.None);
+            _connectTask = Task.Run(() => ConnectCoreAsync(id, profile, keepAliveSeconds, handshake, previous), CancellationToken.None);
             changed(id, SshTransportChange.Connecting, null);
             return _connectTask;
         }
@@ -214,26 +218,6 @@ internal sealed class SshTransport(Func<Task> connectionEnded, Action<Cancellati
         }
     }
 
-    private static void BuildAuthMethods(HostProfile profile, List<AuthenticationMethod> methods, out PrivateKeyFile? keyFile)
-    {
-        keyFile = null;
-        if (profile.PrivateKeyPath.HasValue() && File.Exists(profile.PrivateKeyPath))
-        {
-            keyFile = profile.Password.IsEmpty() ? new PrivateKeyFile(profile.PrivateKeyPath) : new PrivateKeyFile(profile.PrivateKeyPath, profile.Password);
-            methods.Add(new PrivateKeyAuthenticationMethod(profile.Username, keyFile));
-        }
-
-        if (profile.Password.IsNotEmpty())
-        {
-            methods.Add(new PasswordAuthenticationMethod(profile.Username, profile.Password));
-        }
-
-        if (methods.Count == 0)
-        {
-            throw new MissingCredentialsException();
-        }
-    }
-
     // 锁内只摘下资源并登记收尾任务；不在调用线程等待网络关闭或读循环退出。
     private void DisconnectCore()
     {
@@ -247,6 +231,7 @@ internal sealed class SshTransport(Func<Task> connectionEnded, Action<Cancellati
             var sftp = _sftp;
             var client = _client;
             var readTask = _readTask;
+            var previous = _drain;
             _readCts = null;
             _stream = null;
             _sftp = null;
@@ -257,7 +242,7 @@ internal sealed class SshTransport(Func<Task> connectionEnded, Action<Cancellati
                 {
                     // 先关闭流以解除挂起的读取，再等读循环退出并回收取消源。
                     DisposeTempResources(stream, sftp, client);
-                    await Task.WhenAll(cancelHandshake, cancelRead, readTask);
+                    await Task.WhenAll(previous, cancelHandshake, cancelRead, readTask);
                 }
                 finally
                 {
@@ -282,22 +267,19 @@ internal sealed class SshTransport(Func<Task> connectionEnded, Action<Cancellati
         }
     }
 
-    private async Task ConnectCoreAsync(long id, HostProfile profile, CancellationTokenSource handshake, Task previous)
+    private async Task ConnectCoreAsync(long id, HostProfile profile, int keepAliveSeconds, CancellationTokenSource handshake, Task previous)
     {
         var ct = handshake.Token;
         SshClient? client = null;
         SftpClient? sftp = null;
         ShellStream? stream = null;
-        var methods = new List<AuthenticationMethod>();
-        PrivateKeyFile? keyFile = null;
         try
         {
             await previous;
             ct.ThrowIfCancellationRequested();
-            BuildAuthMethods(profile, methods, out keyFile);
-            var info = new ConnectionInfo(profile.Host, profile.Port, profile.Username, [.. methods]) { Timeout = TimeSpan.FromSeconds(15) };
-            client = new SshClient(info);
-            await client.ConnectAsync(ct);
+            var verification = new HostKeyVerification(hosts, decide, id, hosts.Lookup(profile.Host, profile.Port));
+            using var attempt = new HandshakeAttempt(this, id, verification, keepAliveSeconds);
+            client = await attempt.OpenPrimaryAsync(profile, ct);
             ct.ThrowIfCancellationRequested();
             (uint Columns, uint Rows, uint Width, uint Height) size;
             lock (_lifecycleLock)
@@ -307,7 +289,7 @@ internal sealed class SshTransport(Func<Task> connectionEnded, Action<Cancellati
             stream = client.CreateShellStream("xterm-256color", size.Columns, size.Rows, size.Width, size.Height, 4096);
             try
             {
-                sftp = new SftpClient(info);
+                sftp = attempt.CreateSftp(client.ConnectionInfo);
                 await sftp.ConnectAsync(ct);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
@@ -315,7 +297,10 @@ internal sealed class SshTransport(Func<Task> connectionEnded, Action<Cancellati
                 // SFTP 不可用时仍保留已建立的 SSH 终端；取消不走这条降级路径。
                 DisposeTempResources(null, sftp, null);
                 sftp = null;
-                changed(id, SshTransportChange.SftpUnavailable, ex);
+                if (!attempt.SftpKeyRejected)
+                {
+                    changed(id, SshTransportChange.SftpUnavailable, ex);
+                }
             }
 
             ct.ThrowIfCancellationRequested();
@@ -325,6 +310,12 @@ internal sealed class SshTransport(Func<Task> connectionEnded, Action<Cancellati
                 lock (_lifecycleLock)
                 {
                     ct.ThrowIfCancellationRequested();
+                    attempt.ThrowIfPrimaryFailed();
+                    if (attempt.SftpKeyRejected && sftp is not null)
+                    {
+                        RetireUntrustedSftp(sftp);
+                        sftp = null;
+                    }
                     if (size == _window)
                     {
                         _client = client;
@@ -354,7 +345,7 @@ internal sealed class SshTransport(Func<Task> connectionEnded, Action<Cancellati
         }
         catch (Exception ex) when (ct.IsCancellationRequested || ex is OperationCanceledException)
         {
-            changed(id, SshTransportChange.Canceled, null);
+            changed(id, SshTransportChange.Canceled, ex);
         }
         catch (Exception ex)
         {
@@ -364,17 +355,28 @@ internal sealed class SshTransport(Func<Task> connectionEnded, Action<Cancellati
         finally
         {
             DisposeTempResources(stream, sftp, client);
-            foreach (var method in methods)
-            {
-                method.Dispose();
-            }
-            keyFile?.Dispose();
             lock (_lifecycleLock)
             {
                 _connectCts = null;
                 handshake.Dispose();
             }
         }
+    }
+
+    private void InterruptActiveHost(long id, Exception error)
+    {
+        changed(id, SshTransportChange.ReadInterrupted, error);
+        DisconnectCore();
+    }
+
+    // 指纹回调只登记一次后台日志任务。关页和重连的收尾都等待它，文件 I/O 不占用握手线程。
+    private void ReportSftpHostKeyRejected(long id) =>
+        _drain = Task.WhenAll(_drain, Task.Run(() => changed(id, SshTransportChange.SftpHostKeyRejected, null)));
+
+    // 调用方持有生命周期锁；异步释放可解除 SFTP 中正在等待的读操作。
+    private void RetireUntrustedSftp(SftpClient client)
+    {
+        _drain = Task.WhenAll(_drain, Task.Run(() => DisposeTempResources(null, client, null)));
     }
 
     private async Task ReadLoopAsync(long id, ShellStream stream, CancellationToken ct)
@@ -416,4 +418,163 @@ internal sealed class SshTransport(Func<Task> connectionEnded, Action<Cancellati
 
     internal sealed class NotConnectedException : InvalidOperationException;
     internal sealed class MissingCredentialsException : InvalidOperationException;
+
+    // 认证材料只属于当前握手。客户端移交给活动连接后，本对象仅通过事件维持同钥校验。
+    private sealed class HandshakeAttempt(SshTransport transport, long id, HostKeyVerification verification, int keepAliveSeconds) : IDisposable
+    {
+        private readonly TimeSpan _interval = keepAliveSeconds == 0 ? Timeout.InfiniteTimeSpan : TimeSpan.FromSeconds(keepAliveSeconds);
+        private readonly List<AuthenticationMethod> _methods = [];
+        private PrivateKeyFile? _keyFile;
+        private volatile Exception? _primaryFailure;
+        private SshClient? _verifiedPrimary;
+        private volatile bool _sftpKeyRejected;
+
+        internal bool SftpKeyRejected => _sftpKeyRejected;
+
+        public void Dispose() => ReleaseAuthentication();
+
+        internal async Task<SshClient> OpenPrimaryAsync(HostProfile profile, CancellationToken ct)
+        {
+            while (true)
+            {
+                ct.ThrowIfCancellationRequested();
+                BuildAuthMethods(profile, _methods, out _keyFile);
+                var info = new ConnectionInfo(profile.Host, profile.Port, profile.Username, [.. _methods]) { Timeout = TimeSpan.FromSeconds(15) };
+                var client = new SshClient(info) { KeepAliveInterval = _interval };
+                client.HostKeyReceived += OnPrimaryKey;
+                try
+                {
+                    await client.ConnectAsync(ct);
+                    verification.Connected(ct);
+                    return client;
+                }
+                catch
+                {
+                    DisposeTempResources(null, null, client);
+                    ct.ThrowIfCancellationRequested();
+                    ThrowIfPrimaryFailed();
+                    if (verification.Prompt is null)
+                    {
+                        throw;
+                    }
+                }
+                ReleaseAuthentication();
+                await verification.ConfirmAsync(ct);
+            }
+        }
+
+        internal void ThrowIfPrimaryFailed()
+        {
+            if (_primaryFailure is { } failure)
+            {
+                ExceptionDispatchInfo.Throw(failure);
+            }
+        }
+
+        internal SftpClient CreateSftp(ConnectionInfo info)
+        {
+            var client = new SftpClient(info) { KeepAliveInterval = _interval };
+            client.HostKeyReceived += OnSftpKey;
+            return client;
+        }
+
+        private static void BuildAuthMethods(HostProfile profile, List<AuthenticationMethod> methods, out PrivateKeyFile? keyFile)
+        {
+            keyFile = null;
+            if (profile.PrivateKeyPath.HasValue() && File.Exists(profile.PrivateKeyPath))
+            {
+                keyFile = profile.Password.IsEmpty() ? new PrivateKeyFile(profile.PrivateKeyPath) : new PrivateKeyFile(profile.PrivateKeyPath, profile.Password);
+                methods.Add(new PrivateKeyAuthenticationMethod(profile.Username, keyFile));
+            }
+
+            if (profile.Password.IsNotEmpty())
+            {
+                methods.Add(new PasswordAuthenticationMethod(profile.Username, profile.Password));
+            }
+
+            if (methods.Count == 0)
+            {
+                throw new MissingCredentialsException();
+            }
+        }
+
+        private void ReleaseAuthentication()
+        {
+            foreach (var method in _methods)
+            {
+                method.Dispose();
+            }
+            _methods.Clear();
+            _keyFile?.Dispose();
+            _keyFile = null;
+        }
+
+        private void OnPrimaryKey(object? sender, HostKeyEventArgs e)
+        {
+            e.CanTrust = verification.Accept(e.HostKey, e.HostKeyName);
+            if (e.CanTrust)
+            {
+                if (_verifiedPrimary is null)
+                {
+                    // 只有通过第一次主机验证的客户端才可能发生 Rekey。首次 TOFU 拒绝仍交给确认流程。
+                    _verifiedPrimary = (SshClient)sender!;
+                    _verifiedPrimary.ErrorOccurred += OnPrimaryError;
+                }
+            }
+            else if (verification.Prompt is null)
+            {
+                FailPrimary(sender, new HostKeyChangedException());
+            }
+        }
+
+        private void OnPrimaryError(object? sender, ExceptionEventArgs e)
+        {
+            if (ReferenceEquals(sender, _verifiedPrimary) &&
+                e.Exception is SshConnectionException { DisconnectReason: DisconnectReason.KeyExchangeFailed })
+            {
+                FailPrimary(sender, e.Exception);
+            }
+        }
+
+        private void FailPrimary(object? sender, Exception error)
+        {
+            // 公钥拒绝与 SSH.NET 的错误事件可能属于同一次交换；首个错误决定本代连接的结局。
+            lock (transport._lifecycleLock)
+            {
+                if (_primaryFailure is not null || id != transport._connectionId)
+                {
+                    return;
+                }
+                _primaryFailure = error;
+                if (transport._client is not null && ReferenceEquals(transport._client, sender))
+                {
+                    transport.InterruptActiveHost(id, error);
+                }
+            }
+        }
+
+        private void OnSftpKey(object? sender, HostKeyEventArgs e)
+        {
+            e.CanTrust = verification.Matches(e.HostKey);
+            if (e.CanTrust)
+            {
+                return;
+            }
+            lock (transport._lifecycleLock)
+            {
+                if (_sftpKeyRejected)
+                {
+                    return;
+                }
+                _sftpKeyRejected = true;
+                transport.ReportSftpHostKeyRejected(id);
+                if (id == transport._connectionId && transport._sftp is { } active && ReferenceEquals(sender, active))
+                {
+                    transport._sftp = null;
+                    transport.RetireUntrustedSftp(active);
+                }
+            }
+        }
+    }
+
 }

@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+             xmlns:loc="using:Vesper.Localization"
+             xmlns:vm="using:Vesper.ViewModels"
+             x:Class="Vesper.Views.HostKeyVerificationView"
+             x:DataType="vm:HostKeyRequest">
+    <Border Padding="14" Background="{arc:ArcDesignTokenResource SurfaceMuted}">
+        <StackPanel Spacing="6">
+            <TextBlock IsVisible="{Binding !IsReplacement}" Text="{loc:AppLangResource VerifyHostKey}" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock IsVisible="{Binding IsReplacement}" Text="{loc:AppLangResource WarnHostKey}" FontWeight="Bold" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Endpoint}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Algorithm}" />
+            <StackPanel IsVisible="{Binding IsReplacement}">
+                <TextBlock Text="{loc:AppLangResource PreviousFingerprint}" />
+                <SelectableTextBlock Text="{Binding PreviousFingerprint}" TextWrapping="Wrap" />
+                <TextBlock Text="{loc:AppLangResource ReceivedFingerprint}" />
+            </StackPanel>
+            <SelectableTextBlock Text="{Binding Fingerprint}" TextWrapping="Wrap" />
+            <WrapPanel>
+                <arc:Button Content="{loc:AppLangResource Cancel}" Command="{Binding CancelCommand}" Margin="0,0,8,0" Variant="Primary" />
+                <arc:Button IsVisible="{Binding !IsReplacement}" Content="{loc:AppLangResource TrustHostKey}" Command="{Binding TrustCommand}" Variant="Secondary" />
+                <arc:Button IsVisible="{Binding IsReplacement}" Content="{loc:AppLangResource ReplaceHostKey}" Command="{Binding TrustCommand}" Variant="Danger" />
+            </WrapPanel>
+        </StackPanel>
+    </Border>
+</UserControl>

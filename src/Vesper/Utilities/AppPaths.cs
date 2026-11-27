@@ -10,6 +10,8 @@ internal static class AppPaths
 
     internal static string SettingsFile { get; } = Path.Combine(AppDataDirectory, "settings.json");
 
+    internal static string KnownHostsFile { get; } = Path.Combine(AppDataDirectory, "known_hosts.json");
+
     internal static string VaultKeyFile { get; } = Path.Combine(LocalDataDirectory, ".vault.key");
 
     internal static string LogsDirectory { get; } = Path.Combine(AppDataDirectory, "logs");

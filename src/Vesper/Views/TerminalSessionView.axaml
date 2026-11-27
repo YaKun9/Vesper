@@ -3,6 +3,7 @@
              xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
              xmlns:loc="using:Vesper.Localization"
              xmlns:term="clr-namespace:TKCode.Terminal.Avalonia;assembly=TKCode.Arc.Terminal"
+             xmlns:views="using:Vesper.Views"
              xmlns:services="using:Vesper.Services"
              x:DataType="services:SshSessionService"
              x:Class="Vesper.Views.TerminalSessionView">
@@ -51,6 +52,12 @@
                             Command="{Binding ClearTerminalCommand}" />
             </Grid>
         </Border>
+
+        <ContentControl DockPanel.Dock="Top" Content="{Binding HostKeyConfirmation.Request}" IsVisible="{Binding !!HostKeyConfirmation.Request}">
+            <ContentControl.ContentTemplate>
+                <DataTemplate><views:HostKeyVerificationView /></DataTemplate>
+            </ContentControl.ContentTemplate>
+        </ContentControl>
 
         <term:TerminalView x:Name="Terminal"
                            Padding="4"
