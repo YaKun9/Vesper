@@ -146,8 +146,7 @@ public partial class MainView : UserControl
 
     private void OnChatMessagesChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        if (e.Action == NotifyCollectionChangedAction.Reset ||
-            e.NewItems?.OfType<AgentChatMessage>().Any(message => message.IsUser) == true)
+        if (e.Action == NotifyCollectionChangedAction.Reset || e.NewItems?.OfType<AgentChatMessage>().Any(message => message.IsUser) == true)
         {
             FollowChatToEnd();
         }
@@ -162,9 +161,9 @@ public partial class MainView : UserControl
 
         var offset = ChatScrollViewer.Offset.Y;
         var maximum = ChatScrollViewer.ScrollBarMaximum.Y;
-        var oldMaximum = Math.Max(0,
-            ChatScrollViewer.Extent.Height - e.ExtentDelta.Y -
-            (ChatScrollViewer.Viewport.Height - e.ViewportDelta.Y));
+        var oldExtent = ChatScrollViewer.Extent.Height - e.ExtentDelta.Y;
+        var oldViewport = ChatScrollViewer.Viewport.Height - e.ViewportDelta.Y;
+        var oldMaximum = Math.Max(0, oldExtent - oldViewport);
         if (maximum == oldMaximum || (maximum > oldMaximum && e.OffsetDelta.Y < 0))
         {
             _followChat = oldMaximum - offset <= ChatBottomThreshold;
@@ -233,8 +232,7 @@ public partial class MainView : UserControl
     {
         if (e.Key is not (Key.Enter or Key.Tab or Key.Up or Key.Down or Key.Escape) ||
             _vm is not { } vm || e.KeyModifiers != KeyModifiers.None ||
-            AgentPromptInput.GetVisualDescendants().OfType<TextPresenter>()
-                .FirstOrDefault() is { PreeditText.Length: > 0 })
+            AgentPromptInput.GetVisualDescendants().OfType<TextPresenter>().FirstOrDefault() is { PreeditText.Length: > 0 })
         {
             return;
         }
@@ -330,8 +328,7 @@ public partial class MainView : UserControl
     {
         var button = (TKCode.Arc.Button)sender!;
         var command = _vm?.SessionManager.ActiveSession?.PendingApprovalCommand;
-        if (string.IsNullOrEmpty(command) || button.Classes.Contains("copied") ||
-            TopLevel.GetTopLevel(button)?.Clipboard is not { } clipboard)
+        if (string.IsNullOrEmpty(command) || button.Classes.Contains("copied") || TopLevel.GetTopLevel(button)?.Clipboard is not { } clipboard)
         {
             return;
         }
@@ -375,13 +372,15 @@ public partial class MainView : UserControl
         return (shown, shown && ReferenceEquals(Dock.ActivePane, pane));
     }
 
-    private bool IsPaneShown(DockPane pane) =>
-        pane.IsAttachedToVisualTree()
-        && pane.IsEffectivelyVisible
-        && (pane.State != DockPaneState.AutoHidden || ReferenceEquals(Dock.ActivePane, pane));
+    private bool IsPaneShown(DockPane pane)
+    {
+        return pane.IsAttachedToVisualTree() && pane.IsEffectivelyVisible && (pane.State != DockPaneState.AutoHidden || ReferenceEquals(Dock.ActivePane, pane));
+    }
 
-    private void OnActivityPaneVisualTreeChanged(object? sender, VisualTreeAttachmentEventArgs e) =>
+    private void OnActivityPaneVisualTreeChanged(object? sender, VisualTreeAttachmentEventArgs e)
+    {
         Dispatcher.UIThread.Post(SyncActivityBar, DispatcherPriority.Loaded);
+    }
 
     private void SyncActivityBar() => PaneStatesChanged?.Invoke();
 
@@ -418,8 +417,7 @@ public partial class MainView : UserControl
         Dock.Activate(pane);
     }
 
-    private bool IsHorizontalSidebar(DockPane pane) =>
-        ReferenceEquals(pane, HostsPane) || ReferenceEquals(pane, AgentPane);
+    private bool IsHorizontalSidebar(DockPane pane) => ReferenceEquals(pane, HostsPane) || ReferenceEquals(pane, AgentPane);
 
     private double GetDefaultMinSize(DockPane pane)
     {
@@ -459,15 +457,13 @@ public partial class MainView : UserControl
     private void RestoreHorizontalSidebarWidths(Dictionary<DockPane, double> targetWidths)
     {
         var totalWidth = Dock.Bounds.Width;
-        if (totalWidth <= 0 || Dock.Workspace.Root is not DockSplit rootSplit ||
-            rootSplit.Orientation != Orientation.Horizontal)
+        if (totalWidth <= 0 || Dock.Workspace.Root is not DockSplit rootSplit || rootSplit.Orientation != Orientation.Horizontal)
         {
             return;
         }
 
         // 将打开的左右侧栏按记录的像素宽重算权重，剩余空间全部归中间工作区，避免互挤变形。
-        var centerNode = rootSplit.Children.FirstOrDefault(child =>
-            !ReferenceEquals(child, HostsPane.Group) && !ReferenceEquals(child, AgentPane.Group));
+        var centerNode = rootSplit.Children.FirstOrDefault(child => !ReferenceEquals(child, HostsPane.Group) && !ReferenceEquals(child, AgentPane.Group));
         if (centerNode is null)
         {
             return;

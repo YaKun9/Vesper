@@ -50,6 +50,12 @@ dotnet_sort_system_directives_first = true
 dotnet_separate_import_directive_groups = false
 
 # 排版与换行（Allman 风格 + 保留单行块/语句）
+# 换行准则（按语义结构决定，不按固定列宽硬拆）：
+# - 语义单一的语句与方法/构造函数/记录参数列表默认保持单行，不因行宽强行拆行（带长特性如 [Description] 的参数除外）
+# - 表达式体（=>）仅用于真正的单行表达式，跨行一律改用块体 { ... } / { get { ... } }
+# - 三元表达式仅写单行，禁止跨行或嵌套三元；多分支改用 if/return、局部变量或 switch 表达式
+# - 仅对并列集合项、switch 分支、多属性对象初始化器与流式配置链换行，且反括号不单独占行
+resharper_wrap_lines = false
 csharp_new_line_before_open_brace = all
 csharp_new_line_before_else = true
 csharp_new_line_before_catch = true
@@ -110,7 +116,7 @@ dotnet_diagnostic.IDE0049.severity = warning
 csharp_style_expression_bodied_properties = true:suggestion
 csharp_style_expression_bodied_indexers = true:suggestion
 csharp_style_expression_bodied_accessors = true:suggestion
-csharp_style_expression_bodied_methods = when_on_single_line:suggestion
+csharp_style_expression_bodied_methods = when_on_single_line:none
 
 # var 与 this. 限定
 csharp_style_var_for_built_in_types = true:suggestion
@@ -286,8 +292,12 @@ dotnet_diagnostic.SA1203.severity = warning
 dotnet_diagnostic.SA1204.severity = warning
 dotnet_diagnostic.SA1214.severity = warning
 
-#---------------------------------------------------------------------------------- XML 文档注释
-# GenerateDocumentationFile 仅用于让 IDE0005 生效，不强制补全文档注释
+#---------------------------------------------------------------------------------- 注释规范与 XML 文档注释
+# 注释准则（不强制为自解释的 public 成员补 XML 注释，但以下三处必须写简明中文注释）：
+# - 非显而易见的设计意图与边界（为什么这样做、为什么不能改成看似更简单的写法）
+# - 并发锁序、资源释放顺序、跨线程状态同步与加密/安全前提
+# - 原生平台互操作（P/Invoke / ObjC）与 UI code-behind 的特殊交互绕法
+# GenerateDocumentationFile 仅用于让 IDE0005 生效，因此关闭强制缺失注释告警
 dotnet_diagnostic.CS1591.severity = none
 dotnet_diagnostic.CS1572.severity = none
 dotnet_diagnostic.CS1573.severity = none

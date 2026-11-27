@@ -6,6 +6,8 @@
 
 生成 Git 提交信息时，遵循[提交信息规范](.github/copilot-instructions.md)。
 
+编写或修改 C# 代码时，遵循 [.editorconfig](.editorconfig) 中的编码与排版约定。
+
 ## 提案不是授权
 
 - 涉及产品边界、操作权限、持久化数据含义或跨模块职责的长期取舍，放在 [proposed/](.agents/notes/proposed/)。说明要解决的问题、主要备选及其代价，以及怎样判断做成了。普通修错和局部调整不单独写提案。

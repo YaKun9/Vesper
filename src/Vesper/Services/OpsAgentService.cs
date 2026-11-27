@@ -11,13 +11,7 @@ using Vesper.Models;
 
 namespace Vesper.Services;
 
-public sealed record PendingApprovalItem(
-    SshSessionService TargetSession,
-    ToolApprovalRequestContent Request,
-    string ToolName,
-    string CommandPreview,
-    string Reason,
-    AppLangResourceKind RiskLevel);
+public sealed record PendingApprovalItem(SshSessionService TargetSession, ToolApprovalRequestContent Request, string ToolName, string CommandPreview, string Reason, AppLangResourceKind RiskLevel);
 
 public sealed partial class OpsAgentService
 {
@@ -41,20 +35,13 @@ public sealed partial class OpsAgentService
         }
     }
 
-    public Task AskAsync(
-        SshSessionService targetSession,
-        AiSettings aiSettings,
-        string userPrompt,
-        AgentChatMessage assistantMessage,
-        CancellationToken ct = default) => RunTurnAsync(targetSession, aiSettings, assistantMessage, [new ChatMessage(ChatRole.User, userPrompt)], ct);
+    public Task AskAsync(SshSessionService targetSession, AiSettings aiSettings, string userPrompt, AgentChatMessage assistantMessage, CancellationToken ct = default)
+    {
+        var message = new ChatMessage(ChatRole.User, userPrompt);
+        return RunTurnAsync(targetSession, aiSettings, assistantMessage, [message], ct);
+    }
 
-    public Task ResolveApprovalAsync(
-        SshSessionService targetSession,
-        AiSettings aiSettings,
-        PendingApprovalItem pending,
-        bool approved,
-        AgentChatMessage assistantMessage,
-        CancellationToken ct = default)
+    public Task ResolveApprovalAsync(SshSessionService targetSession, AiSettings aiSettings, PendingApprovalItem pending, bool approved, AgentChatMessage assistantMessage, CancellationToken ct = default)
     {
         if (!ReferenceEquals(pending.TargetSession, targetSession) || !ReferenceEquals(pending, targetSession.PendingApproval))
         {
@@ -66,9 +53,10 @@ public sealed partial class OpsAgentService
         return RunTurnAsync(targetSession, aiSettings, assistantMessage, [new ChatMessage(ChatRole.User, [response])], ct);
     }
 
-    private static TurnExecutionContext RequireTurnContext() =>
-        _turnContext.Value
-        ?? throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.MissingAgentContext));
+    private static TurnExecutionContext RequireTurnContext()
+    {
+        return _turnContext.Value ?? throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.MissingAgentContext));
+    }
 
     private static bool TryBuildProbeCommand(string probeKind, string target, out string command, out string error)
     {
@@ -114,10 +102,7 @@ public sealed partial class OpsAgentService
                     error = AppLangResources.Get(AppLangResourceKind.InvalidProbeServiceUnit);
                     return false;
                 }
-                command =
-                    probeKind == "service_status"
-                        ? $"systemctl status --no-pager --lines=40 -- {target}"
-                        : $"journalctl -u {target} -n 80 --no-pager";
+                command = probeKind == "service_status" ? $"systemctl status --no-pager --lines=40 -- {target}" : $"journalctl -u {target} -n 80 --no-pager";
                 return true;
             default:
                 error = AppLangResources.Format(AppLangResourceKind.UnknownProbeKind, probeKind);
@@ -129,10 +114,8 @@ public sealed partial class OpsAgentService
     {
         if (fnCall?.Arguments is { Count: > 0 } args)
         {
-            var cmd =
-                args.TryGetValue("command", out var c) && c is not null ? c.ToString() ?? string.Empty : string.Empty;
-            var reason =
-                args.TryGetValue("reason", out var r) && r is not null ? r.ToString() ?? string.Empty : string.Empty;
+            var cmd = args.TryGetValue("command", out var c) && c is not null ? c.ToString() ?? string.Empty : string.Empty;
+            var reason = args.TryGetValue("reason", out var r) && r is not null ? r.ToString() ?? string.Empty : string.Empty;
             if (!string.IsNullOrEmpty(cmd))
             {
                 return (cmd, reason);
@@ -146,16 +129,13 @@ public sealed partial class OpsAgentService
 
     private static AppLangResourceKind ClassifyRisk(string command)
     {
-        return HighRiskRegex().IsMatch(command)
-            ? AppLangResourceKind.HighRisk
-            : AppLangResourceKind.CommandRequiresApproval;
+        var isHighRisk = HighRiskRegex().IsMatch(command);
+        return isHighRisk ? AppLangResourceKind.HighRisk : AppLangResourceKind.CommandRequiresApproval;
     }
 
     private static string SummarizeCommand(string command)
     {
-        var lines = command
-            .Replace("\r\n", "\n", StringComparison.Ordinal)
-            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var lines = command.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (lines.Length == 0)
         {
             return string.Empty;
@@ -163,9 +143,12 @@ public sealed partial class OpsAgentService
 
         const int MaxFirstLineLength = 60;
         var first = lines[0].Length > MaxFirstLineLength ? $"{lines[0][..MaxFirstLineLength]}…" : lines[0];
-        return lines.Length == 1
-            ? first
-            : AppLangResources.Format(AppLangResourceKind.CommandSummaryMoreLines, first, lines.Length - 1);
+        if (lines.Length == 1)
+        {
+            return first;
+        }
+
+        return AppLangResources.Format(AppLangResourceKind.CommandSummaryMoreLines, first, lines.Length - 1);
     }
 
     [GeneratedRegex(@"^[a-zA-Z0-9_.@-]{1,64}$", RegexOptions.Compiled)]
@@ -174,12 +157,7 @@ public sealed partial class OpsAgentService
     [GeneratedRegex(@"(?i)\b(rm\s+-rf|mkfs|dd\s+if=|reboot|shutdown|poweroff|iptables\s+-F|chmod\s+777|DROP\s+DATABASE)\b", RegexOptions.Compiled)]
     private static partial Regex HighRiskRegex();
 
-    private async Task RunTurnAsync(
-        SshSessionService targetSession,
-        AiSettings settings,
-        AgentChatMessage assistantMessage,
-        IEnumerable<ChatMessage> messages,
-        CancellationToken externalCt)
+    private async Task RunTurnAsync(SshSessionService targetSession, AiSettings settings, AgentChatMessage assistantMessage, IEnumerable<ChatMessage> messages, CancellationToken externalCt)
     {
         await Dispatcher.UIThread.Resume();
         var agent = GetAgent(settings);
@@ -211,22 +189,13 @@ public sealed partial class OpsAgentService
                             var (cmdPreview, reason) = ExtractShellCommandArgs(fnCall);
                             var risk = ClassifyRisk(cmdPreview);
 
-                            pendingApproval = new PendingApprovalItem(
-                                targetSession,
-                                approval,
-                                toolName,
-                                cmdPreview,
-                                reason,
-                                risk);
+                            pendingApproval = new PendingApprovalItem(targetSession, approval, toolName, cmdPreview, reason, risk);
 
                             assistantMessage.RecordToolCall(
-                                toolName, SummarizeCommand(cmdPreview),
-                                AppLangResources.Format(
-                                    AppLangResourceKind.AwaitingApproval, AppLangResources.Get(risk)));
-                            _sessionManager.AppendLog(
-                                targetSession.HostName,
-                                AppLangResources.Format(AppLangResourceKind.AwaitingApprovalLog, toolName, cmdPreview),
-                                LogLevel.Warning);
+                                toolName,
+                                SummarizeCommand(cmdPreview),
+                                AppLangResources.Format(AppLangResourceKind.AwaitingApproval, AppLangResources.Get(risk)));
+                            _sessionManager.AppendLog(targetSession.HostName, AppLangResources.Format(AppLangResourceKind.AwaitingApprovalLog, toolName, cmdPreview), LogLevel.Warning);
                             break;
                     }
                 }
@@ -253,9 +222,7 @@ public sealed partial class OpsAgentService
             throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.AiEndpointAndModelRequired));
         }
 
-        var fingerprint = (
-            Endpoint: settings.Endpoint.Trim(), Model: settings.Model.Trim(),
-            ApiKey: settings.ApiKey.Trim(), Language: ArcLanguage.Current);
+        var fingerprint = (Endpoint: settings.Endpoint.Trim(), Model: settings.Model.Trim(), ApiKey: settings.ApiKey.Trim(), Language: ArcLanguage.Current);
         if (_agent is null || _configuredFingerprint != fingerprint)
         {
             var openAi = new OpenAIClient(
@@ -268,8 +235,8 @@ public sealed partial class OpsAgentService
             AITool readonlyProbeTool = AIFunctionFactory.Create(RunReadOnlyProbeAsync, "run_readonly_probe");
             AITool readFileTool = AIFunctionFactory.Create(ReadRemoteFileAsync, "read_remote_file");
 
-            AITool execShellTool = new ApprovalRequiredAIFunction(
-                AIFunctionFactory.Create(ExecApprovedShellCommandAsync, "exec_shell_command"));
+            var execShellFunction = AIFunctionFactory.Create(ExecApprovedShellCommandAsync, "exec_shell_command");
+            AITool execShellTool = new ApprovalRequiredAIFunction(execShellFunction);
 
             _agent = new ChatClientAgent(
                 chatClient,
@@ -278,9 +245,7 @@ public sealed partial class OpsAgentService
                 tools: [readTerminalTool, readonlyProbeTool, readFileTool, execShellTool]);
 
             // 仅替换回复语言时，保留对话上下文和待核准的工具调用。
-            if (_configuredFingerprint is { } previous &&
-                (previous.Endpoint, previous.Model, previous.ApiKey) !=
-                (fingerprint.Endpoint, fingerprint.Model, fingerprint.ApiKey))
+            if (_configuredFingerprint is { } previous && (previous.Endpoint, previous.Model, previous.ApiKey) != (fingerprint.Endpoint, fingerprint.Model, fingerprint.ApiKey))
             {
                 ResetAllSessions();
             }
@@ -296,12 +261,8 @@ public sealed partial class OpsAgentService
     {
         await Dispatcher.UIThread.Resume();
         var ctx = RequireTurnContext();
-        var trace = ctx.AssistantMessage.RecordToolCall(
-            "read_terminal_tail", AppLangResources.Format(AppLangResourceKind.RecentTerminalLines, maxLines));
-        _sessionManager.AppendLog(
-            ctx.Session.HostName,
-            AppLangResources.Format(AppLangResourceKind.ReadTerminalToolLog, "read_terminal_tail", maxLines),
-            LogLevel.Agent);
+        var trace = ctx.AssistantMessage.RecordToolCall("read_terminal_tail", AppLangResources.Format(AppLangResourceKind.RecentTerminalLines, maxLines));
+        _sessionManager.AppendLog(ctx.Session.HostName, AppLangResources.Format(AppLangResourceKind.ReadTerminalToolLog, "read_terminal_tail", maxLines), LogLevel.Agent);
 
         var output = ctx.Session.ReadTerminalTail(maxLines);
         trace.Status = AppLangResources.Get(AppLangResourceKind.ToolCompleted);
@@ -326,17 +287,13 @@ public sealed partial class OpsAgentService
 
         if (!TryBuildProbeCommand(normalizedKind, trimmedTarget, out var command, out var validationError))
         {
-            ctx.AssistantMessage.RecordToolCall(
-                "run_readonly_probe", $"{normalizedKind} ({trimmedTarget})",
-                AppLangResources.Get(AppLangResourceKind.ToolRejectedArguments));
+            ctx.AssistantMessage.RecordToolCall("run_readonly_probe", $"{normalizedKind} ({trimmedTarget})", AppLangResources.Get(AppLangResourceKind.ToolRejectedArguments));
             return validationError;
         }
 
         var displayDetail = string.IsNullOrEmpty(trimmedTarget) ? normalizedKind : $"{normalizedKind}: {trimmedTarget}";
         var trace = ctx.AssistantMessage.RecordToolCall("run_readonly_probe", displayDetail);
-        _sessionManager.AppendLog(
-            ctx.Session.HostName, AppLangResources.Format(AppLangResourceKind.ReadOnlyProbeLog, displayDetail, command),
-            LogLevel.Agent);
+        _sessionManager.AppendLog(ctx.Session.HostName, AppLangResources.Format(AppLangResourceKind.ReadOnlyProbeLog, displayDetail, command), LogLevel.Agent);
 
         try
         {
@@ -360,8 +317,7 @@ public sealed partial class OpsAgentService
         await Dispatcher.UIThread.Resume();
         var ctx = RequireTurnContext();
         var trace = ctx.AssistantMessage.RecordToolCall("read_remote_file", remotePath);
-        _sessionManager.AppendLog(
-            ctx.Session.HostName, AppLangResources.Format(AppLangResourceKind.ReadFileLog, remotePath), LogLevel.Agent);
+        _sessionManager.AppendLog(ctx.Session.HostName, AppLangResources.Format(AppLangResourceKind.ReadFileLog, remotePath), LogLevel.Agent);
 
         try
         {
@@ -384,12 +340,8 @@ public sealed partial class OpsAgentService
     {
         await Dispatcher.UIThread.Resume();
         var ctx = RequireTurnContext();
-        var trace = ctx.AssistantMessage.RecordToolCall(
-            "exec_shell_command", SummarizeCommand(command),
-            AppLangResources.Get(AppLangResourceKind.ApprovedCommandRunning));
-        _sessionManager.AppendLog(
-            ctx.Session.HostName, AppLangResources.Format(AppLangResourceKind.ApprovedCommandLog, command, reason),
-            LogLevel.Warning);
+        var trace = ctx.AssistantMessage.RecordToolCall("exec_shell_command", SummarizeCommand(command), AppLangResources.Get(AppLangResourceKind.ApprovedCommandRunning));
+        _sessionManager.AppendLog(ctx.Session.HostName, AppLangResources.Format(AppLangResourceKind.ApprovedCommandLog, command, reason), LogLevel.Warning);
 
         try
         {

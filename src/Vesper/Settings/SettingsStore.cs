@@ -17,8 +17,7 @@ public interface ISettingsStore
 /// <summary>Keeps the settings in a file (the desktop default).</summary>
 public sealed class FileSettingsStore(string path, string? keyPath = null) : ISettingsStore
 {
-    private readonly string _keyPath = keyPath ?? System.IO.Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vesper", ".vault.key");
+    private readonly string _keyPath = keyPath ?? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vesper", ".vault.key");
 
     /// <summary>The file.</summary>
     public string Path { get; } = path;
@@ -76,8 +75,7 @@ public sealed class FileSettingsStore(string path, string? keyPath = null) : ISe
         try { File.Delete(VaultPath(obsolete)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            System.Diagnostics.Trace.TraceWarning(
-                AppLangResources.Format(AppLangResourceKind.PreviousCredentialRevisionCleanupFailed, e.Message));
+            System.Diagnostics.Trace.TraceWarning(AppLangResources.Format(AppLangResourceKind.PreviousCredentialRevisionCleanupFailed, e.Message));
         }
     }
 
@@ -86,15 +84,19 @@ public sealed class FileSettingsStore(string path, string? keyPath = null) : ISe
     private static Guid? ReadRevision(string json)
     {
         using var doc = System.Text.Json.JsonDocument.Parse(json);
-        return
-            doc.RootElement.TryGetProperty(nameof(AppSettings.CredentialRevision), out var id)
-            && id.ValueKind != System.Text.Json.JsonValueKind.Null
-            ? id.GetGuid()
-            : null;
+        if (doc.RootElement.TryGetProperty(nameof(AppSettings.CredentialRevision), out var id) && id.ValueKind != System.Text.Json.JsonValueKind.Null)
+        {
+            return id.GetGuid();
+        }
+
+        return null;
     }
 
-    private string VaultPath(Guid revision) =>
-        System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Path)!, $"credentials-{revision:N}.bin");
+    private string VaultPath(Guid revision)
+    {
+        var directory = System.IO.Path.GetDirectoryName(Path)!;
+        return System.IO.Path.Combine(directory, $"credentials-{revision:N}.bin");
+    }
 
     private void WriteRevision(string json, Guid? expected)
     {

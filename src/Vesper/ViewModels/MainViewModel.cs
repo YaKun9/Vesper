@@ -39,9 +39,11 @@ public sealed partial class MainViewModel : ObservableObject
         {
             var search = HostSearch.Trim();
             return _hosts.Where(host =>
-                host.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                host.Tag.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                host.Host.Contains(search, StringComparison.OrdinalIgnoreCase));
+            {
+                return host.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                    host.Tag.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                    host.Host.Contains(search, StringComparison.OrdinalIgnoreCase);
+            });
         }
     }
 
@@ -84,15 +86,11 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    internal HostEditorViewModel CreateHostEditor(HostProfile? host) =>
-        new(
-            this,
-            host,
-            host
-                ?? new HostProfile
-                {
-                    Name = AppLangResources.Format(AppLangResourceKind.NumberedHostName, _hosts.Count + 1),
-                });
+    internal HostEditorViewModel CreateHostEditor(HostProfile? host)
+    {
+        var draft = host ?? new HostProfile { Name = AppLangResources.Format(AppLangResourceKind.NumberedHostName, _hosts.Count + 1) };
+        return new(this, host, draft);
+    }
 
     internal GlobalSettingsViewModel CreateGlobalSettings() => new(SessionManager, _agent);
 
@@ -115,10 +113,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         _selectedHost = host;
         OnPropertyChanged(nameof(FilteredHosts));
-        SessionManager.AppendLog(
-            AppLangResources.Get(AppLangResourceKind.LogSourceHosts),
-            AppLangResources.Format(AppLangResourceKind.HostSaved, host.Name, host.EndpointSummary),
-            LogLevel.Success);
+        SessionManager.AppendLog(AppLangResources.Get(AppLangResourceKind.LogSourceHosts), AppLangResources.Format(AppLangResourceKind.HostSaved, host.Name, host.EndpointSummary), LogLevel.Success);
         return true;
     }
 
@@ -135,10 +130,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(FilteredHosts));
-        SessionManager.AppendLog(
-            AppLangResources.Get(AppLangResourceKind.LogSourceHosts),
-            AppLangResources.Format(AppLangResourceKind.HostDeleted, host.Name),
-            LogLevel.Info);
+        SessionManager.AppendLog(AppLangResources.Get(AppLangResourceKind.LogSourceHosts), AppLangResources.Format(AppLangResourceKind.HostDeleted, host.Name), LogLevel.Info);
         return true;
     }
 
@@ -165,9 +157,7 @@ public sealed partial class MainViewModel : ObservableObject
             return AgentChatMessage.CreateNotice(AppLangResources.Format(singleDecision, normalized));
         }
 
-        var multiDecision = approved
-            ? AppLangResourceKind.CommandApprovedMultiline
-            : AppLangResourceKind.CommandRejectedMultiline;
+        var multiDecision = approved ? AppLangResourceKind.CommandApprovedMultiline : AppLangResourceKind.CommandRejectedMultiline;
         return AgentChatMessage.CreateNotice(AppLangResources.Format(multiDecision, lineCount), normalized);
     }
 
@@ -214,8 +204,10 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private Task QuickConnectHostAsync(HostProfile? host) =>
-        host is null ? Task.CompletedTask : ConnectHostAsync(host, forceNewTab: false);
+    private Task QuickConnectHostAsync(HostProfile? host)
+    {
+        return host is null ? Task.CompletedTask : ConnectHostAsync(host, forceNewTab: false);
+    }
 
     [RelayCommand]
     private void NewSessionTab()
@@ -230,35 +222,46 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void ClearLogs() => SessionManager.ClearLogs();
 
-    private bool CanStartAgentTurn() =>
-        SessionManager.ActiveSession is null or { IsAgentBusy: false, HasPendingApproval: false };
+    private bool CanStartAgentTurn() => SessionManager.ActiveSession is null or { IsAgentBusy: false, HasPendingApproval: false };
 
-    private bool CanSendAgentPrompt() => !string.IsNullOrWhiteSpace(AgentPrompt) &&
-        (CanStartAgentTurn() ||
-            (SessionManager.ActiveSession is { IsAgentBusy: false } &&
-                AgentSlashCommands.Parse(AgentPrompt.Trim()) is
-                { Command.Execution: AgentSlashExecution.ClearChat, Error: null }));
+    private bool CanSendAgentPrompt()
+    {
+        if (string.IsNullOrWhiteSpace(AgentPrompt))
+        {
+            return false;
+        }
+
+        if (CanStartAgentTurn())
+        {
+            return true;
+        }
+
+        return SessionManager.ActiveSession is { IsAgentBusy: false } &&
+            AgentSlashCommands.Parse(AgentPrompt.Trim()) is { Command.Execution: AgentSlashExecution.ClearChat, Error: null };
+    }
 
     [RelayCommand(CanExecute = nameof(CanSendAgentPrompt), AllowConcurrentExecutions = true)]
     private Task SendAgentPromptAsync()
     {
         var displayText = AgentPrompt?.Trim();
-        return string.IsNullOrEmpty(displayText)
-            ? Task.CompletedTask
-            : ExecuteAgentInputAsync(displayText, fromComposer: true);
+        return string.IsNullOrEmpty(displayText) ? Task.CompletedTask : ExecuteAgentInputAsync(displayText, fromComposer: true);
     }
 
-    private bool CanRunAgentSlash(AgentSlashCommand? command) =>
-        command?.Execution switch
+    private bool CanRunAgentSlash(AgentSlashCommand? command)
+    {
+        return command?.Execution switch
         {
             AgentSlashExecution.ClearChat => SessionManager.ActiveSession is { IsAgentBusy: false },
             AgentSlashExecution.Model => CanStartAgentTurn(),
             _ => false,
         };
+    }
 
     [RelayCommand(CanExecute = nameof(CanRunAgentSlash), AllowConcurrentExecutions = true)]
-    private Task RunAgentSlashAsync(AgentSlashCommand? command) =>
-        command is null ? Task.CompletedTask : ExecuteAgentInputAsync(command.Text, fromComposer: false);
+    private Task RunAgentSlashAsync(AgentSlashCommand? command)
+    {
+        return command is null ? Task.CompletedTask : ExecuteAgentInputAsync(command.Text, fromComposer: false);
+    }
 
     private Task ExecuteAgentInputAsync(string displayText, bool fromComposer)
     {
@@ -293,8 +296,7 @@ public sealed partial class MainViewModel : ObservableObject
         return ExecuteAgentTurnAsync(EnsureTargetSession(), displayText, modelPrompt);
     }
 
-    private bool CanResolveApproval() =>
-        SessionManager.ActiveSession is { IsAgentBusy: false, HasPendingApproval: true };
+    private bool CanResolveApproval() => SessionManager.ActiveSession is { IsAgentBusy: false, HasPendingApproval: true };
 
     [RelayCommand(CanExecute = nameof(CanResolveApproval), AllowConcurrentExecutions = true)]
     private async Task ApprovePendingAsync()
@@ -336,16 +338,12 @@ public sealed partial class MainViewModel : ObservableObject
 
         if (!session.IsConnected || item.CommandPreview.Any(char.IsControl))
         {
-            SessionManager.AppendLog(
-                session.HostName, AppLangResources.Get(AppLangResourceKind.CommandInsertRefused), LogLevel.Warning);
+            SessionManager.AppendLog(session.HostName, AppLangResources.Get(AppLangResourceKind.CommandInsertRefused), LogLevel.Warning);
             return;
         }
 
         session.SendText(item.CommandPreview);
-        SessionManager.AppendLog(
-            session.HostName,
-            AppLangResources.Format(AppLangResourceKind.CommandInserted, item.CommandPreview),
-            LogLevel.Info);
+        SessionManager.AppendLog(session.HostName, AppLangResources.Format(AppLangResourceKind.CommandInserted, item.CommandPreview), LogLevel.Info);
     }
 
     private void ClearAgentChat(SshSessionService session)
@@ -391,10 +389,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             var error = AppLangResources.Get(AppLangResourceKind.TurnFailed);
             assistantMessage.AppendDelta($"\n\n> **{error}**: {ex.Message}\n");
-            SessionManager.AppendLog(
-                session.HostName,
-                AppLangResources.Format(AppLangResourceKind.AgentRequestFailed, ex.Message),
-                LogLevel.Error);
+            SessionManager.AppendLog(session.HostName, AppLangResources.Format(AppLangResourceKind.AgentRequestFailed, ex.Message), LogLevel.Error);
         }
         finally
         {
@@ -423,10 +418,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             var error = AppLangResources.Get(AppLangResourceKind.ApprovalResumeError);
             assistantMessage.AppendDelta($"\n\n> **{error}**: {ex.Message}\n");
-            SessionManager.AppendLog(
-                session.HostName,
-                AppLangResources.Format(AppLangResourceKind.ApprovalResumeFailed, ex.Message),
-                LogLevel.Error);
+            SessionManager.AppendLog(session.HostName, AppLangResources.Format(AppLangResourceKind.ApprovalResumeFailed, ex.Message), LogLevel.Error);
         }
         finally
         {
@@ -448,10 +440,7 @@ public sealed partial class MainViewModel : ObservableObject
         catch (Exception ex)
         {
             AppSettings.Current.Hosts = previous;
-            SessionManager.AppendLog(
-                AppLangResources.Get(AppLangResourceKind.LogSourceSettings),
-                AppLangResources.Format(AppLangResourceKind.SaveHostsFailedLog, ex.Message),
-                LogLevel.Error);
+            SessionManager.AppendLog(AppLangResources.Get(AppLangResourceKind.LogSourceSettings), AppLangResources.Format(AppLangResourceKind.SaveHostsFailedLog, ex.Message), LogLevel.Error);
             return false;
         }
     }

@@ -16,9 +16,7 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
     public SessionManager()
     {
         Sessions.CollectionChanged += OnSessionsCollectionChanged;
-        AppendLog(
-            AppLangResources.Get(AppLangResourceKind.LogSourceSystem),
-            AppLangResources.Get(AppLangResourceKind.WorkspaceReady));
+        AppendLog(AppLangResources.Get(AppLangResourceKind.LogSourceSystem), AppLangResources.Get(AppLangResourceKind.WorkspaceReady));
     }
 
     /// <summary>请求视图层将指定的会话 DockPane 激活并置前。</summary>
@@ -49,15 +47,10 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
         return session;
     }
 
-    public async Task<SshSessionService> ConnectHostAsync(
-        HostProfile profile,
-        bool forceNewTab = false,
-        CancellationToken ct = default)
+    public async Task<SshSessionService> ConnectHostAsync(HostProfile profile, bool forceNewTab = false, CancellationToken ct = default)
     {
         SshSessionService session;
-        if (!forceNewTab &&
-            ActiveSession is { IsConnected: false, IsConnecting: false, IsAgentBusy: false } idle &&
-            idle.HasSameTarget(profile))
+        if (!forceNewTab && ActiveSession is { IsConnected: false, IsConnecting: false, IsAgentBusy: false } idle && idle.HasSameTarget(profile))
         {
             idle.RefreshSameTargetCredentials(profile);
             session = idle;
@@ -129,8 +122,8 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
 
     public void AppendLog(string source, string message, LogLevel level = LogLevel.Info)
     {
-        var entry = new LogEntry(
-            DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture), source, message, level);
+        var timestamp = DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+        var entry = new LogEntry(timestamp, source, message, level);
         if (Dispatcher.UIThread.CheckAccess())
         {
             AddLogCore(entry);

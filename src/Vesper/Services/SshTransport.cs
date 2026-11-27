@@ -16,11 +16,7 @@ internal enum SshTransportChange
     ResizeFailed,
 }
 
-internal sealed class SshTransport(
-    Func<Task> connectionEnded,
-    Action<CancellationToken> resetTerminal,
-    Action<long, ReadOnlySpan<byte>, CancellationToken> output,
-    Action<long, SshTransportChange, Exception?> changed)
+internal sealed class SshTransport(Func<Task> connectionEnded, Action<CancellationToken> resetTerminal, Action<long, ReadOnlySpan<byte>, CancellationToken> output, Action<long, SshTransportChange, Exception?> changed)
 {
     private readonly Lock _lifecycleLock = new();
     private long _connectionId;
@@ -197,9 +193,7 @@ internal sealed class SshTransport(
         keyFile = null;
         if (!string.IsNullOrWhiteSpace(profile.PrivateKeyPath) && File.Exists(profile.PrivateKeyPath))
         {
-            keyFile = string.IsNullOrEmpty(profile.Password)
-                ? new PrivateKeyFile(profile.PrivateKeyPath)
-                : new PrivateKeyFile(profile.PrivateKeyPath, profile.Password);
+            keyFile = string.IsNullOrEmpty(profile.Password) ? new PrivateKeyFile(profile.PrivateKeyPath) : new PrivateKeyFile(profile.PrivateKeyPath, profile.Password);
             methods.Add(new PrivateKeyAuthenticationMethod(profile.Username, keyFile));
         }
 
@@ -273,10 +267,7 @@ internal sealed class SshTransport(
             await previous;
             ct.ThrowIfCancellationRequested();
             BuildAuthMethods(profile, methods, out keyFile);
-            var info = new ConnectionInfo(profile.Host, profile.Port, profile.Username, [.. methods])
-            {
-                Timeout = TimeSpan.FromSeconds(15),
-            };
+            var info = new ConnectionInfo(profile.Host, profile.Port, profile.Username, [.. methods]) { Timeout = TimeSpan.FromSeconds(15) };
             client = new SshClient(info);
             await client.ConnectAsync(ct);
             ct.ThrowIfCancellationRequested();

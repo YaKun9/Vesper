@@ -22,10 +22,8 @@ public static partial class CredentialVault
 
         var plainBytes = new byte[encrypted.Length - NonceSize - TagSize];
         using var aes = new AesGcm(ReadMasterKey(keyPath), TagSize);
-        aes.Decrypt(encrypted.AsSpan(0, NonceSize), encrypted.AsSpan(NonceSize + TagSize),
-            encrypted.AsSpan(NonceSize, TagSize), plainBytes);
-        var payload = JsonSerializer.Deserialize(plainBytes, VaultJsonContext.Default.VaultPayload)
-            ?? throw new InvalidDataException(AppLangResources.Get(AppLangResourceKind.EmptyCredentialVault));
+        aes.Decrypt(encrypted.AsSpan(0, NonceSize), encrypted.AsSpan(NonceSize + TagSize), encrypted.AsSpan(NonceSize, TagSize), plainBytes);
+        var payload = JsonSerializer.Deserialize(plainBytes, VaultJsonContext.Default.VaultPayload) ?? throw new InvalidDataException(AppLangResources.Get(AppLangResourceKind.EmptyCredentialVault));
         settings.Ai.ApiKey = payload.AiApiKey ?? string.Empty;
         foreach (var host in settings.Hosts)
         {
@@ -41,9 +39,7 @@ public static partial class CredentialVault
         var payload = new VaultPayload
         {
             AiApiKey = settings.Ai.ApiKey,
-            HostPasswords = settings
-                .Hosts.Where(h => !string.IsNullOrEmpty(h.Password))
-                .ToDictionary(h => h.Id, h => h.Password),
+            HostPasswords = settings.Hosts.Where(h => !string.IsNullOrEmpty(h.Password)).ToDictionary(h => h.Id, h => h.Password),
         };
 
         var json = JsonSerializer.Serialize(payload, VaultJsonContext.Default.VaultPayload);
@@ -70,9 +66,12 @@ public static partial class CredentialVault
     private static byte[] ReadMasterKey(string path)
     {
         var key = File.ReadAllBytes(path);
-        return key.Length == KeySize
-            ? key
-            : throw new InvalidDataException(AppLangResources.Get(AppLangResourceKind.InvalidCredentialKeyLength));
+        if (key.Length != KeySize)
+        {
+            throw new InvalidDataException(AppLangResources.Get(AppLangResourceKind.InvalidCredentialKeyLength));
+        }
+
+        return key;
     }
 
     private static byte[] GetOrCreateMasterKey(string path)
@@ -84,12 +83,7 @@ public static partial class CredentialVault
 
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var key = RandomNumberGenerator.GetBytes(KeySize);
-        var options = new FileStreamOptions
-        {
-            Mode = FileMode.CreateNew,
-            Access = FileAccess.Write,
-            Share = FileShare.None,
-        };
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
         if (!OperatingSystem.IsWindows())
         {
             options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;

@@ -23,21 +23,18 @@ public partial class GlobalSettingsWindow : ArcWindow
         SyncThemeSwitch();
 
         TerminalFontPicker.FilterPredicate = (item, query) =>
-            item is TerminalFontOption option
-            && TerminalFontPicker.TextSelector?.Invoke(option) is { } label
-            && label.Contains(query, StringComparison.OrdinalIgnoreCase);
+        {
+            return item is TerminalFontOption option &&
+                TerminalFontPicker.TextSelector?.Invoke(option) is { } label &&
+                label.Contains(query, StringComparison.OrdinalIgnoreCase);
+        };
 
-        TerminalFontSizePicker.ItemsSource = Enumerable.Range(
-                AppSettings.MinimumTerminalFontSize,
-                AppSettings.MaximumTerminalFontSize - AppSettings.MinimumTerminalFontSize + 1)
-            .Select(static size => (double)size)
-            .ToArray();
-        TerminalFontSizePicker.TextSelector = static item =>
-            $"{((double)item!).ToString("0", CultureInfo.CurrentCulture)} px";
+        var fontSizeCount = AppSettings.MaximumTerminalFontSize - AppSettings.MinimumTerminalFontSize + 1;
+        TerminalFontSizePicker.ItemsSource = Enumerable.Range(AppSettings.MinimumTerminalFontSize, fontSizeCount).Select(static size => (double)size).ToArray();
+        TerminalFontSizePicker.TextSelector = static item => $"{((double)item!).ToString("0", CultureInfo.CurrentCulture)} px";
 
         TerminalLineHeightPicker.ItemsSource = IncludeCurrent([1.0, 1.15, 1.25, 1.4], _settings.TerminalLineHeight);
-        TerminalLineHeightPicker.TextSelector =
-            static item => ((double)item!).ToString("0.0#", CultureInfo.CurrentCulture);
+        TerminalLineHeightPicker.TextSelector = static item => ((double)item!).ToString("0.0#", CultureInfo.CurrentCulture);
         TerminalContrastPicker.ItemsSource = IncludeCurrent([1.0, 4.5, 7.0], _settings.TerminalMinimumContrastRatio);
         TerminalScrollbackPicker.ItemsSource = IncludeCurrent([2000, 5000, 10000, 50000], _settings.TerminalScrollbackLines);
         TerminalScrollbackPicker.TextSelector = static item => ((int)item!).ToString("N0", CultureInfo.CurrentCulture);
@@ -87,8 +84,15 @@ public partial class GlobalSettingsWindow : ArcWindow
         }
     }
 
-    private static T[] IncludeCurrent<T>(T[] values, T current) =>
-        values.Contains(current) ? values : [.. values.Append(current).Order()];
+    private static T[] IncludeCurrent<T>(T[] values, T current)
+    {
+        if (values.Contains(current))
+        {
+            return values;
+        }
+
+        return [.. values.Append(current).Order()];
+    }
 
     private void UpdateTerminalPreview()
     {

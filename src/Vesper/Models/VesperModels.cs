@@ -40,14 +40,17 @@ public sealed class HostProfile
 
     public string EndpointSummary => $"{Username}@{Host}:{Port}";
 
-    public bool HasSameTarget(HostProfile other) =>
-        string.Equals(Id, other.Id, StringComparison.Ordinal)
-        && string.Equals(Host.Trim(), other.Host.Trim(), StringComparison.OrdinalIgnoreCase)
-        && Port == other.Port
-        && string.Equals(Username.Trim(), other.Username.Trim(), StringComparison.Ordinal);
+    public bool HasSameTarget(HostProfile other)
+    {
+        return string.Equals(Id, other.Id, StringComparison.Ordinal) &&
+            string.Equals(Host.Trim(), other.Host.Trim(), StringComparison.OrdinalIgnoreCase) &&
+            Port == other.Port &&
+            string.Equals(Username.Trim(), other.Username.Trim(), StringComparison.Ordinal);
+    }
 
-    public HostProfile Clone() =>
-        new()
+    public HostProfile Clone()
+    {
+        return new HostProfile
         {
             Id = Id,
             Name = Name,
@@ -58,6 +61,7 @@ public sealed class HostProfile
             PrivateKeyPath = PrivateKeyPath,
             Tag = Tag,
         };
+    }
 }
 
 public sealed class AiSettings
@@ -93,17 +97,12 @@ public sealed partial class AgentToolCallItem : ObservableObject
     [NotifyPropertyChangedFor(nameof(DisplayText))]
     public partial string Status { get; set; }
 
-    public string DisplayText =>
-        string.IsNullOrWhiteSpace(Detail) ? $"{ToolName} · {Status}" : $"{ToolName} ({Detail}) · {Status}";
+    public string DisplayText => string.IsNullOrWhiteSpace(Detail) ? $"{ToolName} · {Status}" : $"{ToolName} ({Detail}) · {Status}";
 }
 
 public sealed partial class AgentChatMessage : ObservableObject
 {
-    private AgentChatMessage(
-        AgentMessageRole role,
-        string text,
-        MarkdownStream? stream = null,
-        string noticeDetail = "")
+    private AgentChatMessage(AgentMessageRole role, string text, MarkdownStream? stream = null, string noticeDetail = "")
     {
         Role = role;
         Text = text;
@@ -132,10 +131,18 @@ public sealed partial class AgentChatMessage : ObservableObject
 
     public bool HasToolCalls => ToolCalls.Count > 0;
 
-    public string ToolCallSummary =>
-        IsStreaming
-            ? AppLangResources.Get(AppLangResourceKind.ToolCallsRunning)
-            : AppLangResources.Format(AppLangResourceKind.ToolCallSummary, ToolCalls.Count);
+    public string ToolCallSummary
+    {
+        get
+        {
+            if (IsStreaming)
+            {
+                return AppLangResources.Get(AppLangResourceKind.ToolCallsRunning);
+            }
+
+            return AppLangResources.Format(AppLangResourceKind.ToolCallSummary, ToolCalls.Count);
+        }
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ToolCallSummary))]
@@ -149,11 +156,13 @@ public sealed partial class AgentChatMessage : ObservableObject
 
     public static AgentChatMessage CreateStatic(AgentMessageRole role, string text) => new(role, text);
 
-    public static AgentChatMessage CreateNotice(string summary, string detail = "") =>
-        new(AgentMessageRole.Notice, summary, noticeDetail: detail);
+    public static AgentChatMessage CreateNotice(string summary, string detail = "") => new(AgentMessageRole.Notice, summary, noticeDetail: detail);
 
-    public static AgentChatMessage CreateStreamingAssistant() =>
-        new(AgentMessageRole.Assistant, string.Empty, TKCode.Arc.Markdown.DefaultServices.CreateStream());
+    public static AgentChatMessage CreateStreamingAssistant()
+    {
+        var stream = TKCode.Arc.Markdown.DefaultServices.CreateStream();
+        return new(AgentMessageRole.Assistant, string.Empty, stream);
+    }
 
     public string GetResponseMarkdown() => Stream!.Document.GetText(0, Stream.Document.Length);
 

@@ -36,52 +36,49 @@ internal static class TerminalFonts
         "couriernew",
     ];
 
-    internal static FontFamily DefaultFamily { get; } =
-        TerminalView.FontFamilyProperty.GetDefaultValue(typeof(TerminalView));
+    internal static FontFamily DefaultFamily { get; } = TerminalView.FontFamilyProperty.GetDefaultValue(typeof(TerminalView));
 
-    private static string DefaultChain { get; } =
-        string.Join(", ", DefaultFamily.FamilyNames.Skip(1).Prepend(EmbeddedGeistMono));
+    private static string DefaultChain { get; } = string.Join(", ", DefaultFamily.FamilyNames.Skip(1).Prepend(EmbeddedGeistMono));
 
     internal static FontFamily Resolve(string preference, IFontCollection installed)
     {
         var families = preference.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
             // Avalonia 会把 # 解释为字体资源定位符，$Default 则会提前结束等宽回退。
-            .Where(name => !name.Contains('#') && !string.Equals(
-                name, FontFamily.DefaultFontFamilyName, StringComparison.OrdinalIgnoreCase))
-            .Select(name => ResolveSystemName(installed, name))
-            .OfType<string>()
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
+            .Where(name => !name.Contains('#') && !string.Equals(name, FontFamily.DefaultFontFamilyName, StringComparison.OrdinalIgnoreCase))
+            .Select(name => ResolveSystemName(installed, name)).OfType<string>()
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
         return families.Length == 0 ? DefaultFamily : new FontFamily(string.Join(", ", families.Append(DefaultChain)));
     }
 
-    internal static IEnumerable<string> GetInstalledFontNames(IFontCollection installed) => installed
-        .Select(family => family.Name)
-        .Where(name => !string.IsNullOrWhiteSpace(name) &&
-            !name.Any(char.IsControl) &&
-            !name.Contains('#') &&
-            !string.Equals(name, FontFamily.DefaultFontFamilyName, StringComparison.OrdinalIgnoreCase))
+    internal static IEnumerable<string> GetInstalledFontNames(IFontCollection installed)
+    {
+        return installed.Select(family => family.Name)
+            .Where(name =>
+            {
+                return !string.IsNullOrWhiteSpace(name) &&
+                    !name.Any(char.IsControl) &&
+                    !name.Contains('#') &&
+                    !string.Equals(name, FontFamily.DefaultFontFamilyName, StringComparison.OrdinalIgnoreCase);
+            })
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Select(name => (Name: name, Rank: GetRecommendationRank(name)))
             .OrderBy(font => font.Rank < 0 ? int.MaxValue : font.Rank)
             .ThenBy(font => font.Name, StringComparer.OrdinalIgnoreCase)
             .Select(font => font.Name);
+    }
 
     private static string? ResolveSystemName(IFontCollection installed, string name)
     {
-        var listed = installed.FirstOrDefault(family =>
-            string.Equals(family.Name, name, StringComparison.OrdinalIgnoreCase));
-        if (!installed.TryGetGlyphTypeface(listed?.Name ?? name, FontStyle.Normal, FontWeight.Normal,
-                FontStretch.Normal, out var face))
+        var listed = installed.FirstOrDefault(family => string.Equals(family.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (!installed.TryGetGlyphTypeface(listed?.Name ?? name, FontStyle.Normal, FontWeight.Normal, FontStretch.Normal, out var face))
         {
             return null;
         }
 
         // 系统可能列出 Nerd Font 的全名，但组合字体要使用字形实际报告的短族名。
-        return listed is not null || string.Equals(face.FamilyName, name, StringComparison.OrdinalIgnoreCase)
-            ? face.FamilyName
-            : null;
+        var matchesFamily = listed is not null || string.Equals(face.FamilyName, name, StringComparison.OrdinalIgnoreCase);
+        return matchesFamily ? face.FamilyName : null;
     }
 
     private static int GetRecommendationRank(string name)
@@ -93,8 +90,10 @@ internal static class TerminalFonts
         }
 
         return Array.FindIndex(_recommendations, family =>
-            key == family ||
-            key.StartsWith(family + "nerdfont", StringComparison.Ordinal) ||
-            key.StartsWith(family + "nf", StringComparison.Ordinal));
+        {
+            return key == family ||
+                key.StartsWith(family + "nerdfont", StringComparison.Ordinal) ||
+                key.StartsWith(family + "nf", StringComparison.Ordinal);
+        });
     }
 }

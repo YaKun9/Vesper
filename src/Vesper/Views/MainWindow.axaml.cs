@@ -21,9 +21,12 @@ public partial class MainWindow : ArcWindow
     {
         button.Classes.Set("pane-visible", state.Shown);
         button.Classes.Set("pane-active", state.Active);
-        var status = state.Active
-            ? AppLangResourceKind.ActivePanel
-            : (state.Shown ? AppLangResourceKind.PanelShown : AppLangResourceKind.PanelHidden);
+        var status = state switch
+        {
+            { Active: true } => AppLangResourceKind.ActivePanel,
+            { Shown: true } => AppLangResourceKind.PanelShown,
+            _ => AppLangResourceKind.PanelHidden,
+        };
         AutomationProperties.SetItemStatus(button, AppLangResources.Get(status));
     }
 

@@ -43,11 +43,7 @@ internal static partial class MacPlatform
         var pinned = GCHandle.Alloc(iconBytes, GCHandleType.Pinned);
         try
         {
-            nsData = ObjCMsgSend(
-                nsDataClass,
-                SelRegisterName("dataWithBytes:length:"),
-                pinned.AddrOfPinnedObject(),
-                (nuint)iconBytes.Length);
+            nsData = ObjCMsgSend(nsDataClass, SelRegisterName("dataWithBytes:length:"), pinned.AddrOfPinnedObject(), (nuint)iconBytes.Length);
         }
         finally
         {

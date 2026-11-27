@@ -26,9 +26,7 @@ public sealed class AppSettings
 
     public static AppSettings Current => field ??= Load(Store);
 
-    public static string DefaultPath { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify),
-        "Vesper", "settings.json");
+    public static string DefaultPath { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify), "Vesper", "settings.json");
 
     public static ISettingsStore Store { get; set; } = new FileSettingsStore(DefaultPath);
 
@@ -155,14 +153,7 @@ public sealed class AppSettings
 
     public List<HostProfile> Hosts { get; set; } =
     [
-        new HostProfile
-        {
-            Name = "localhost",
-            Host = "127.0.0.1",
-            Port = 22,
-            Username = "root",
-            Tag = "Local",
-        },
+        new HostProfile { Name = "localhost", Host = "127.0.0.1", Port = 22, Username = "root", Tag = "Local" },
     ];
 
     public AiSettings Ai { get; set; } = new();
@@ -170,9 +161,16 @@ public sealed class AppSettings
     public static AppSettings Load(ISettingsStore store)
     {
         var json = store.Read();
-        var settings = json is null
-            ? new AppSettings()
-            : JsonSerializer.Deserialize(json, AppSettingsJsonContext.Default.AppSettings) ?? throw new JsonException(AppLangResources.Get(AppLangResourceKind.EmptySettingsFile));
+        AppSettings settings;
+        if (json is null)
+        {
+            settings = new AppSettings();
+        }
+        else
+        {
+            settings = JsonSerializer.Deserialize(json, AppSettingsJsonContext.Default.AppSettings) ?? throw new JsonException(AppLangResources.Get(AppLangResourceKind.EmptySettingsFile));
+        }
+
         settings._store = store;
         if (json is not null)
         {
@@ -181,7 +179,15 @@ public sealed class AppSettings
         return settings;
     }
 
-    public FontFamily ResolveTerminalFontFamily() => TerminalFontFamily.Length == 0 ? TerminalFonts.DefaultFamily : TerminalFonts.Resolve(TerminalFontFamily, FontManager.Current.SystemFonts);
+    public FontFamily ResolveTerminalFontFamily()
+    {
+        if (TerminalFontFamily.Length == 0)
+        {
+            return TerminalFonts.DefaultFamily;
+        }
+
+        return TerminalFonts.Resolve(TerminalFontFamily, FontManager.Current.SystemFonts);
+    }
 
     /// <summary>
     /// 显式保存配置与加密凭据（用于「保存主机」「保存 AI 配置」）。若磁盘写入失败则直接抛出异常由调用方提示用户。

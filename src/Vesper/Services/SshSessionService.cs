@@ -23,7 +23,6 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     private readonly InputEncoder _inputEncoder = new();
     private readonly Action<string, string, LogLevel>? _logger;
     private readonly AppSettings _settings = AppSettings.Current;
-
     private TerminalColors _colors;
     private CancellationTokenSource? _agentTurnCts;
     private PendingApprovalItem? _pendingApproval;
@@ -48,10 +47,8 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         _transport = new SshTransport(EndConnectionAgentContext, ResetTerminal, ReceiveOutput, OnTransportChanged);
         _transport.Resize(_columns, _rows, _cellWidth, _cellHeight);
         var effects = new TerminalEffectsBridge(this);
-        var options = new TerminalCoreOptions(new TerminalSize(_columns, _rows, _cellWidth, _cellHeight))
-        {
-            ScrollbackMaxLines = _settings.TerminalScrollbackLines,
-        };
+        var size = new TerminalSize(_columns, _rows, _cellWidth, _cellHeight);
+        var options = new TerminalCoreOptions(size) { ScrollbackMaxLines = _settings.TerminalScrollbackLines };
         _core = TerminalCore.Create(in options, effects);
         SetCurrentTerminalColors();
         WriteWelcomeBanner();
@@ -90,12 +87,33 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
 
     public bool CanDisconnect => IsConnected || IsConnecting;
     public string EndpointSummary => Profile.EndpointSummary;
-    public string ConnectionStateText => AppLangResources.Get(IsConnecting
-        ? AppLangResourceKind.Connecting
-        : (IsConnected ? AppLangResourceKind.Connected : AppLangResourceKind.Disconnected));
 
-    public BadgeTone ConnectionBadgeTone =>
-        IsConnecting ? BadgeTone.Warning : (IsConnected ? BadgeTone.Success : BadgeTone.Neutral);
+    public string ConnectionStateText
+    {
+        get
+        {
+            if (IsConnecting)
+            {
+                return AppLangResources.Get(AppLangResourceKind.Connecting);
+            }
+
+            var kind = IsConnected ? AppLangResourceKind.Connected : AppLangResourceKind.Disconnected;
+            return AppLangResources.Get(kind);
+        }
+    }
+
+    public BadgeTone ConnectionBadgeTone
+    {
+        get
+        {
+            if (IsConnecting)
+            {
+                return BadgeTone.Warning;
+            }
+
+            return IsConnected ? BadgeTone.Success : BadgeTone.Neutral;
+        }
+    }
 
     public ObservableCollection<AgentChatMessage> ChatMessages { get; } = [];
 
@@ -127,11 +145,18 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
 
     public bool HasPendingApproval => PendingApproval is not null;
 
-    public string PendingApprovalRisk => PendingApproval is { } approval
-        ? AppLangResources.Format(
-            AppLangResourceKind.ApprovalRiskSummary,
-            AppLangResources.Get(approval.RiskLevel), approval.ToolName, Profile.Name, Profile.EndpointSummary)
-            : string.Empty;
+    public string PendingApprovalRisk
+    {
+        get
+        {
+            if (PendingApproval is not { } approval)
+            {
+                return string.Empty;
+            }
+
+            return AppLangResources.Format(AppLangResourceKind.ApprovalRiskSummary, AppLangResources.Get(approval.RiskLevel), approval.ToolName, Profile.Name, Profile.EndpointSummary);
+        }
+    }
 
     public string PendingApprovalCommand => PendingApproval?.CommandPreview ?? string.Empty;
 
@@ -366,9 +391,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         return SensitiveDataRedactor.Redact(tail);
     }
 
-    public async Task<(int ExitCode, string Output, string Error)> ExecuteRemoteCommandAsync(
-        string command,
-        CancellationToken ct = default)
+    public async Task<(int ExitCode, string Output, string Error)> ExecuteRemoteCommandAsync(string command, CancellationToken ct = default)
     {
         try
         {
@@ -597,7 +620,8 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         IsConnected = state.IsConnected;
     }
 
-    private void OnTransportChanged(long id, SshTransportChange change, Exception? error) =>
+    private void OnTransportChanged(long id, SshTransportChange change, Exception? error)
+    {
         Dispatcher.UIThread.Post(() =>
         {
             RefreshConnectionState();
@@ -618,8 +642,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
                     Log(AppLangResources.Format(AppLangResourceKind.ConnectingToHost, Profile.EndpointSummary), LogLevel.Info);
                     if (state.IsConnecting)
                     {
-                        var connecting = AppLangResources.Format(AppLangResourceKind.ConnectingToHost,
-                            $"\x1b[1m{Profile.Name} ({Profile.EndpointSummary})\x1b[0m");
+                        var connecting = AppLangResources.Format(AppLangResourceKind.ConnectingToHost, $"\x1b[1m{Profile.Name} ({Profile.EndpointSummary})\x1b[0m");
                         WriteLocalAnsi($"\r\n\x1b[36m[Vesper]\x1b[0m {connecting}\r\n");
                     }
                     break;
@@ -637,8 +660,8 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
                     WriteLocalAnsi($"\r\n\x1b[33m[Vesper] {canceled}\x1b[0m\r\n");
                     break;
                 case SshTransportChange.Failed:
-                    var message = error is SshTransport.MissingCredentialsException
-                        ? AppLangResources.Get(AppLangResourceKind.MissingSshCredentials) : error!.Message;
+                    var missingCredentials = error is SshTransport.MissingCredentialsException;
+                    var message = missingCredentials ? AppLangResources.Get(AppLangResourceKind.MissingSshCredentials) : error!.Message;
                     var failure = AppLangResources.Format(AppLangResourceKind.ConnectionFailed, message);
                     Log(failure, LogLevel.Error);
                     WriteLocalAnsi($"\r\n\x1b[31m[Vesper] {failure}\x1b[0m\r\n");
@@ -656,16 +679,18 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
                     break;
             }
         });
+    }
 
-    private void UpdateTabTitle(string? remoteOscTitle) =>
+    private void UpdateTabTitle(string? remoteOscTitle)
+    {
         Title = string.IsNullOrWhiteSpace(remoteOscTitle) ? Profile.Name : $"{Profile.Name} · {remoteOscTitle.Trim()}";
+    }
 
     private void Log(string message, LogLevel level) => _logger?.Invoke(Profile.Name, message, level);
 
     private void WriteWelcomeBanner()
     {
-        var session = AppLangResources.Format(
-            AppLangResourceKind.TerminalWelcomeSession, Profile.Name, Profile.EndpointSummary, SessionId);
+        var session = AppLangResources.Format(AppLangResourceKind.TerminalWelcomeSession, Profile.Name, Profile.EndpointSummary, SessionId);
         var hint = AppLangResources.Get(AppLangResourceKind.TerminalWelcomeHint);
         WriteLocalAnsi(
             "\x1b[1;36m _    __                         \r\n" +
@@ -709,13 +734,14 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
 
         public void WorkingDirectoryChanged(string raw) { }
 
-        public ClipboardWriteResult ClipboardWrite(ClipboardTarget target, string mime, ReadOnlySpan<byte> data) =>
-            default;
+        public ClipboardWriteResult ClipboardWrite(ClipboardTarget target, string mime, ReadOnlySpan<byte> data) => default;
 
         public ClipboardReadDecision ClipboardRead(in PendingClipboardRead request) => default;
 
-        public void Notification(string title, string body) =>
+        public void Notification(string title, string body)
+        {
             PostForCurrentStream(() => owner.Log($"{title}: {body}", LogLevel.Info));
+        }
 
         public void Progress(ProgressState state, int? percent) { }
 

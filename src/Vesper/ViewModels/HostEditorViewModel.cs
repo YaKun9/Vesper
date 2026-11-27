@@ -53,14 +53,10 @@ public sealed partial class HostEditorViewModel : ObservableObject
 
     internal HostProfile? Save()
     {
-        if (!int.TryParse(Port, out var port) || port is < 1 or > 65535 ||
-            string.IsNullOrWhiteSpace(Host) || string.IsNullOrWhiteSpace(Username))
+        if (!int.TryParse(Port, out var port) || port is < 1 or > 65535 || string.IsNullOrWhiteSpace(Host) || string.IsNullOrWhiteSpace(Username))
         {
             SetError(AppLangResourceKind.InvalidHostDetails);
-            _main.SessionManager.AppendLog(
-                AppLangResources.Get(AppLangResourceKind.LogSourceHosts),
-                AppLangResources.Format(AppLangResourceKind.HostNotSaved, Error),
-                LogLevel.Error);
+            _main.SessionManager.AppendLog(AppLangResources.Get(AppLangResourceKind.LogSourceHosts), AppLangResources.Format(AppLangResourceKind.HostNotSaved, Error), LogLevel.Error);
             return null;
         }
 

@@ -37,12 +37,10 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
         TerminalFontOptions =
         [
             _defaultFontOption,
-            .. TerminalFonts
-                .GetInstalledFontNames(FontManager.Current.SystemFonts)
-                .Select(name => new TerminalFontOption(name)),
+            .. TerminalFonts.GetInstalledFontNames(FontManager.Current.SystemFonts).Select(name => new TerminalFontOption(name)),
         ];
-        SelectedTerminalFont = TerminalFontOptions.FirstOrDefault(option =>
-            string.Equals(option.Family, _settings.TerminalFontFamily, StringComparison.OrdinalIgnoreCase)) ?? _defaultFontOption;
+        var selectedFont = TerminalFontOptions.FirstOrDefault(option => string.Equals(option.Family, _settings.TerminalFontFamily, StringComparison.OrdinalIgnoreCase));
+        SelectedTerminalFont = selectedFont ?? _defaultFontOption;
 
         var ai = _settings.Ai;
         AiEndpoint = ai.Endpoint;
@@ -71,9 +69,14 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
             var defaultLabel = AppLangResources.Get(AppLangResourceKind.DefaultTerminalFont);
             var defaultOption = _defaultFontOption;
             return item =>
-                item is TerminalFontOption option
-                    ? (ReferenceEquals(option, defaultOption) ? defaultLabel : option.Family)
-                    : null;
+            {
+                return item switch
+                {
+                    TerminalFontOption option when ReferenceEquals(option, defaultOption) => defaultLabel,
+                    TerminalFontOption option => option.Family,
+                    _ => null,
+                };
+            };
         }
     }
 
@@ -88,9 +91,14 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
         {
             var followApp = AppLangResources.Get(AppLangResourceKind.FollowAppTheme);
             return item =>
-                item is string id
-                    ? (id == TerminalColorSchemes.FollowApp ? followApp : TerminalColorSchemes.GetPresetLabel(id))
-                    : null;
+            {
+                return item switch
+                {
+                    TerminalColorSchemes.FollowApp => followApp,
+                    string id => TerminalColorSchemes.GetPresetLabel(id),
+                    _ => null,
+                };
+            };
         }
     }
 
@@ -102,7 +110,8 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
             var standard = AppLangResources.Get(AppLangResourceKind.ContrastStandard);
             var high = AppLangResources.Get(AppLangResourceKind.ContrastHigh);
             return item =>
-                item switch
+            {
+                return item switch
                 {
                     1.0 => off,
                     4.5 => standard,
@@ -110,6 +119,7 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
                     double ratio => ratio.ToString(CultureInfo.CurrentCulture),
                     _ => null,
                 };
+            };
         }
     }
 
@@ -243,12 +253,7 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
     private void SaveAiSettings()
     {
         var previous = _settings.Ai;
-        _settings.Ai = new AiSettings
-        {
-            Endpoint = AiEndpoint.Trim(),
-            Model = AiModel.Trim(),
-            ApiKey = AiApiKey.Trim(),
-        };
+        _settings.Ai = new AiSettings { Endpoint = AiEndpoint.Trim(), Model = AiModel.Trim(), ApiKey = AiApiKey.Trim() };
 
         try
         {
@@ -257,18 +262,12 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
         catch (Exception ex)
         {
             _settings.Ai = previous;
-            _sessionManager.AppendLog(
-                AppLangResources.Get(AppLangResourceKind.LogSourceSettings),
-                AppLangResources.Format(AppLangResourceKind.SaveAiFailedLog, ex.Message),
-                LogLevel.Error);
+            _sessionManager.AppendLog(AppLangResources.Get(AppLangResourceKind.LogSourceSettings), AppLangResources.Format(AppLangResourceKind.SaveAiFailedLog, ex.Message), LogLevel.Error);
             SetSaveStatus(AppLangResourceKind.SaveAiFailed);
             return;
         }
 
-        _sessionManager.AppendLog(
-            "AI",
-            AppLangResources.Format(AppLangResourceKind.AiSettingsSavedLog, AiModel, AiEndpoint),
-            LogLevel.Success);
+        _sessionManager.AppendLog("AI", AppLangResources.Format(AppLangResourceKind.AiSettingsSavedLog, AiModel, AiEndpoint), LogLevel.Success);
         _agent.ResetAllSessions();
         SetSaveStatus(AppLangResourceKind.AiSettingsApplied);
     }

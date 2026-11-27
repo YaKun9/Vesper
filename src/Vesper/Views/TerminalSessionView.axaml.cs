@@ -79,8 +79,10 @@ public partial class TerminalSessionView : UserControl
         _session = null;
     }
 
-    private void OnTerminalFrameUpdated(FrameSnapshot snapshot) =>
+    private void OnTerminalFrameUpdated(FrameSnapshot snapshot)
+    {
         Dispatcher.UIThread.Post(() => Terminal.Snapshot = snapshot, DispatcherPriority.Render);
+    }
 
     private void ApplyTerminalAppearance()
     {
