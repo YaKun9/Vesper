@@ -57,9 +57,9 @@ public sealed partial class MainViewModel : ObservableObject
             var search = HostSearch.Trim();
             return _hosts.Where(host =>
             {
-                return host.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                    host.Tag.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                    host.Host.Contains(search, StringComparison.OrdinalIgnoreCase);
+                return host.Name.ContainsIgnoreCase(search) ||
+                    host.Tag.ContainsIgnoreCase(search) ||
+                    host.Host.ContainsIgnoreCase(search);
             });
         }
     }
@@ -243,7 +243,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private bool CanSendAgentPrompt()
     {
-        if (string.IsNullOrWhiteSpace(AgentPrompt))
+        if (AgentPrompt.IsBlank())
         {
             return false;
         }
@@ -263,7 +263,7 @@ public sealed partial class MainViewModel : ObservableObject
     private Task SendAgentPromptAsync()
     {
         var displayText = AgentPrompt?.Trim();
-        return string.IsNullOrEmpty(displayText) ? Task.CompletedTask : ExecuteAgentInputAsync(displayText, fromComposer: true);
+        return displayText.IsEmpty() ? Task.CompletedTask : ExecuteAgentInputAsync(displayText, fromComposer: true);
     }
 
     private bool CanRunAgentSlash(AgentSlashCommand? command)

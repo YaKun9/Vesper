@@ -343,7 +343,7 @@ public partial class MainView : UserControl
     {
         var button = (TKCode.Arc.Button)sender!;
         var command = _vm?.SessionManager.ActiveSession?.PendingApprovalCommand;
-        if (string.IsNullOrEmpty(command) || button.Classes.Contains("copied") || TopLevel.GetTopLevel(button)?.Clipboard is not { } clipboard)
+        if (command.IsEmpty() || button.Classes.Contains("copied") || TopLevel.GetTopLevel(button)?.Clipboard is not { } clipboard)
         {
             return;
         }

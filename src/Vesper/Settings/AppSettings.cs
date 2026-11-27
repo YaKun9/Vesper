@@ -7,6 +7,7 @@ using TKCode.Arc.Localization;
 using TKCode.Terminal.Avalonia;
 using Vesper.Localization;
 using Vesper.Models;
+using Vesper.Utilities;
 
 namespace Vesper.Settings;
 
@@ -26,7 +27,7 @@ public sealed class AppSettings
 
     public static AppSettings Current => field ??= Load(Store);
 
-    public static string DefaultPath { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify), "Vesper", "settings.json");
+    public static string DefaultPath { get; } = AppPaths.SettingsFile;
 
     public static ISettingsStore Store { get; set; } = new FileSettingsStore(DefaultPath);
 
@@ -63,7 +64,7 @@ public sealed class AppSettings
         set
         {
             var family = value.Trim();
-            if (!string.Equals(family, field, StringComparison.Ordinal))
+            if (!family.EqualsOrdinal(field))
             {
                 field = family;
                 TerminalAppearanceChanged?.Invoke();

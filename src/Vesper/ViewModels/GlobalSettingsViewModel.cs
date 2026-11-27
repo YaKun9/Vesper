@@ -39,7 +39,7 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
             _defaultFontOption,
             .. TerminalFonts.GetInstalledFontNames(FontManager.Current.SystemFonts).Select(name => new TerminalFontOption(name)),
         ];
-        var selectedFont = TerminalFontOptions.FirstOrDefault(option => string.Equals(option.Family, _settings.TerminalFontFamily, StringComparison.OrdinalIgnoreCase));
+        var selectedFont = TerminalFontOptions.FirstOrDefault(option => option.Family.EqualsIgnoreCase(_settings.TerminalFontFamily));
         SelectedTerminalFont = selectedFont ?? _defaultFontOption;
 
         var ai = _settings.Ai;
@@ -240,7 +240,7 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
         }
         var previous = _settings.TerminalFontFamily;
         _settings.TerminalFontFamily = value.Family;
-        if (!string.Equals(_settings.TerminalFontFamily, previous, StringComparison.Ordinal))
+        if (!_settings.TerminalFontFamily.EqualsOrdinal(previous))
         {
             _settings.TrySavePreferences();
         }

@@ -120,7 +120,7 @@ public sealed partial class OpsAgentService
                 return true;
             case "service_status":
             case "service_logs":
-                if (string.IsNullOrEmpty(target) || !SafeServiceUnitRegex().IsMatch(target))
+                if (target.IsEmpty() || !SafeServiceUnitRegex().IsMatch(target))
                 {
                     error = AppLangResources.Get(AppLangResourceKind.InvalidProbeServiceUnit);
                     return false;
@@ -139,7 +139,7 @@ public sealed partial class OpsAgentService
         {
             var cmd = args.TryGetValue("command", out var c) && c is not null ? c.ToString() ?? string.Empty : string.Empty;
             var reason = args.TryGetValue("reason", out var r) && r is not null ? r.ToString() ?? string.Empty : string.Empty;
-            if (!string.IsNullOrEmpty(cmd))
+            if (cmd.IsNotEmpty())
             {
                 return (cmd, reason);
             }
@@ -204,7 +204,7 @@ public sealed partial class OpsAgentService
                 {
                     switch (content)
                     {
-                        case TextContent text when !string.IsNullOrEmpty(text.Text):
+                        case TextContent text when text.Text.IsNotEmpty():
                             assistantMessage.AppendDelta(text.Text);
                             break;
 
@@ -237,12 +237,12 @@ public sealed partial class OpsAgentService
 
     private ChatClientAgent GetAgent(AiSettings settings)
     {
-        if (string.IsNullOrWhiteSpace(settings.ApiKey))
+        if (settings.ApiKey.IsBlank())
         {
             throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.AiApiKeyRequired));
         }
 
-        if (string.IsNullOrWhiteSpace(settings.Endpoint) || string.IsNullOrWhiteSpace(settings.Model))
+        if (settings.Endpoint.IsBlank() || settings.Model.IsBlank())
         {
             throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.AiEndpointAndModelRequired));
         }
@@ -317,7 +317,7 @@ public sealed partial class OpsAgentService
             return validationError;
         }
 
-        var displayDetail = string.IsNullOrEmpty(trimmedTarget) ? normalizedKind : $"{normalizedKind}: {trimmedTarget}";
+        var displayDetail = trimmedTarget.IsEmpty() ? normalizedKind : $"{normalizedKind}: {trimmedTarget}";
         var trace = ctx.AssistantMessage.RecordToolCall("run_readonly_probe", displayDetail);
         _sessionManager.AppendLog(ctx.Session.HostName, AppLangResources.Format(AppLangResourceKind.ReadOnlyProbeLog, displayDetail, command), LogLevel.Agent);
 

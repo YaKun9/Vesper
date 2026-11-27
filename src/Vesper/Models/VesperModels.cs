@@ -42,10 +42,10 @@ public sealed class HostProfile
 
     public bool HasSameTarget(HostProfile other)
     {
-        return string.Equals(Id, other.Id, StringComparison.Ordinal) &&
-            string.Equals(Host.Trim(), other.Host.Trim(), StringComparison.OrdinalIgnoreCase) &&
+        return Id.EqualsOrdinal(other.Id) &&
+            Host.Trim().EqualsIgnoreCase(other.Host.Trim()) &&
             Port == other.Port &&
-            string.Equals(Username.Trim(), other.Username.Trim(), StringComparison.Ordinal);
+            Username.Trim().EqualsOrdinal(other.Username.Trim());
     }
 
     public HostProfile Clone()
@@ -97,7 +97,7 @@ public sealed partial class AgentToolCallItem : ObservableObject
     [NotifyPropertyChangedFor(nameof(DisplayText))]
     public partial string Status { get; set; }
 
-    public string DisplayText => string.IsNullOrWhiteSpace(Detail) ? $"{ToolName} · {Status}" : $"{ToolName} ({Detail}) · {Status}";
+    public string DisplayText => Detail.IsBlank() ? $"{ToolName} · {Status}" : $"{ToolName} ({Detail}) · {Status}";
 }
 
 public sealed partial class AgentChatMessage : ObservableObject
@@ -171,7 +171,7 @@ public sealed partial class AgentChatMessage : ObservableObject
     /// </summary>
     public void AppendDelta(string delta)
     {
-        if (!string.IsNullOrEmpty(delta))
+        if (delta.IsNotEmpty())
         {
             Stream!.Push(delta);
         }
@@ -180,28 +180,14 @@ public sealed partial class AgentChatMessage : ObservableObject
     public AgentToolCallItem RecordToolCall(string toolName, string detail = "", string? status = null)
     {
         var item = new AgentToolCallItem(toolName, detail, status);
-        if (Dispatcher.UIThread.CheckAccess())
-        {
-            AddToolCall(item);
-        }
-        else
-        {
-            Dispatcher.UIThread.Post(() => AddToolCall(item));
-        }
+        Dispatcher.UIThread.InvokeOrPost(() => AddToolCall(item));
         return item;
     }
 
     public void Complete()
     {
         Stream!.Complete();
-        if (Dispatcher.UIThread.CheckAccess())
-        {
-            CompleteOnUiThread();
-        }
-        else
-        {
-            Dispatcher.UIThread.Post(CompleteOnUiThread);
-        }
+        Dispatcher.UIThread.InvokeOrPost(CompleteOnUiThread);
     }
 
     internal void RefreshToolCallSummary() => OnPropertyChanged(nameof(ToolCallSummary));

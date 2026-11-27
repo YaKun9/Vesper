@@ -7,6 +7,10 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <Using Include="Vesper.Extensions" />
+    </ItemGroup>
+
+    <ItemGroup>
         <AvaloniaResource Include="Assets\vesper-app-icon.png" />
     </ItemGroup>
 

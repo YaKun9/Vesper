@@ -125,7 +125,7 @@ public partial class TerminalSessionView : UserControl
 
     private void OnTerminalTextEntered(object? sender, string text)
     {
-        if (_session is null || string.IsNullOrEmpty(text))
+        if (_session is null || text.IsEmpty())
         {
             return;
         }
@@ -149,7 +149,7 @@ public partial class TerminalSessionView : UserControl
             if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
             {
                 var pasted = await clipboard.TryGetTextAsync();
-                if (!string.IsNullOrEmpty(pasted))
+                if (pasted.IsNotEmpty())
                 {
                     RouteText(pasted);
                 }

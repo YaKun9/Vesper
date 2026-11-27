@@ -217,13 +217,13 @@ internal sealed class SshTransport(Func<Task> connectionEnded, Action<Cancellati
     private static void BuildAuthMethods(HostProfile profile, List<AuthenticationMethod> methods, out PrivateKeyFile? keyFile)
     {
         keyFile = null;
-        if (!string.IsNullOrWhiteSpace(profile.PrivateKeyPath) && File.Exists(profile.PrivateKeyPath))
+        if (profile.PrivateKeyPath.HasValue() && File.Exists(profile.PrivateKeyPath))
         {
-            keyFile = string.IsNullOrEmpty(profile.Password) ? new PrivateKeyFile(profile.PrivateKeyPath) : new PrivateKeyFile(profile.PrivateKeyPath, profile.Password);
+            keyFile = profile.Password.IsEmpty() ? new PrivateKeyFile(profile.PrivateKeyPath) : new PrivateKeyFile(profile.PrivateKeyPath, profile.Password);
             methods.Add(new PrivateKeyAuthenticationMethod(profile.Username, keyFile));
         }
 
-        if (!string.IsNullOrEmpty(profile.Password))
+        if (profile.Password.IsNotEmpty())
         {
             methods.Add(new PasswordAuthenticationMethod(profile.Username, profile.Password));
         }

@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Vesper.Localization;
+using Vesper.Utilities;
 
 namespace Vesper.Settings;
 
@@ -61,7 +62,7 @@ public static partial class CredentialVault
         var payload = new VaultPayload
         {
             AiApiKey = settings.Ai.ApiKey,
-            HostPasswords = settings.Hosts.Where(h => !string.IsNullOrEmpty(h.Password)).ToDictionary(h => h.Id, h => h.Password),
+            HostPasswords = settings.Hosts.Where(h => h.Password.IsNotEmpty()).ToDictionary(h => h.Id, h => h.Password),
         };
 
         var json = JsonSerializer.Serialize(payload, VaultJsonContext.Default.VaultPayload);
@@ -81,7 +82,7 @@ public static partial class CredentialVault
             aes.Encrypt(nonce, plainBytes, cipher, tag);
         }
 
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        AppPaths.EnsureParentDirectory(path);
         // 使用 CreateNew 禁止覆盖既有修订文件，并在切换主配置指针前强制刷盘。
         using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         file.Write(output);
@@ -106,7 +107,7 @@ public static partial class CredentialVault
             return ReadMasterKey(path);
         }
 
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        AppPaths.EnsureParentDirectory(path);
         var key = RandomNumberGenerator.GetBytes(KeySize);
         var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
         if (!OperatingSystem.IsWindows())

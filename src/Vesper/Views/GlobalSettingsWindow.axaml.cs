@@ -26,7 +26,7 @@ public partial class GlobalSettingsWindow : ArcWindow
         {
             return item is TerminalFontOption option &&
                 TerminalFontPicker.TextSelector?.Invoke(option) is { } label &&
-                label.Contains(query, StringComparison.OrdinalIgnoreCase);
+                label.ContainsIgnoreCase(query);
         };
 
         var fontSizeCount = AppSettings.MaximumTerminalFontSize - AppSettings.MinimumTerminalFontSize + 1;

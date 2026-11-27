@@ -53,7 +53,7 @@ public sealed partial class HostEditorViewModel : ObservableObject
 
     internal HostProfile? Save()
     {
-        if (!int.TryParse(Port, out var port) || port is < 1 or > 65535 || string.IsNullOrWhiteSpace(Host) || string.IsNullOrWhiteSpace(Username))
+        if (!int.TryParse(Port, out var port) || port is < 1 or > 65535 || Host.IsBlank() || Username.IsBlank())
         {
             SetError(AppLangResourceKind.InvalidHostDetails);
             _main.SessionManager.AppendLog(AppLangResources.Get(AppLangResourceKind.LogSourceHosts), AppLangResources.Format(AppLangResourceKind.HostNotSaved, Error), LogLevel.Error);
@@ -61,8 +61,8 @@ public sealed partial class HostEditorViewModel : ObservableObject
         }
 
         var host = _original?.Clone() ?? new HostProfile();
-        host.Name = string.IsNullOrWhiteSpace(Name) ? Host.Trim() : Name.Trim();
-        host.Tag = string.IsNullOrWhiteSpace(Tag) ? "SSH" : Tag.Trim();
+        host.Name = Name.OrDefault(Host.Trim());
+        host.Tag = Tag.OrDefault("SSH");
         host.Host = Host.Trim();
         host.Port = port;
         host.Username = Username.Trim();

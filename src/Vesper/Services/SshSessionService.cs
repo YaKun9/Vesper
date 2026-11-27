@@ -358,7 +358,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     public void SendText(string text)
     {
         var state = _transport.State;
-        if (_disposed || !state.IsConnected || string.IsNullOrEmpty(text))
+        if (_disposed || !state.IsConnected || text.IsEmpty())
         {
             return;
         }
@@ -408,7 +408,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
 
         var lines = raw.Replace("\r\n", "\n").Split('\n');
         var nonEmptyEnd = lines.Length;
-        while (nonEmptyEnd > 0 && string.IsNullOrWhiteSpace(lines[nonEmptyEnd - 1]))
+        while (nonEmptyEnd > 0 && lines[nonEmptyEnd - 1].IsBlank())
         {
             nonEmptyEnd--;
         }
@@ -639,15 +639,13 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
 
     private void RefreshConnectionState()
     {
-        if (!Dispatcher.UIThread.CheckAccess())
+        // 到 UI 线程再读取真实状态，避免排队中的旧状态覆盖重连结果。
+        Dispatcher.UIThread.InvokeOrPost(() =>
         {
-            // 到 UI 线程再读取真实状态，避免排队中的旧状态覆盖重连结果。
-            Dispatcher.UIThread.Post(RefreshConnectionState);
-            return;
-        }
-        var state = _transport.State;
-        IsConnecting = state.IsConnecting;
-        IsConnected = state.IsConnected;
+            var state = _transport.State;
+            IsConnecting = state.IsConnecting;
+            IsConnected = state.IsConnected;
+        });
     }
 
     private void OnTransportChanged(long id, SshTransportChange change, Exception? error)
@@ -713,7 +711,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
 
     private void UpdateTabTitle(string? remoteOscTitle)
     {
-        Title = string.IsNullOrWhiteSpace(remoteOscTitle) ? Profile.Name : $"{Profile.Name} · {remoteOscTitle.Trim()}";
+        Title = remoteOscTitle.IsBlank() ? Profile.Name : $"{Profile.Name} · {remoteOscTitle.Trim()}";
     }
 
     private void Log(string message, LogLevel level) => _logger?.Invoke(Profile.Name, message, level);

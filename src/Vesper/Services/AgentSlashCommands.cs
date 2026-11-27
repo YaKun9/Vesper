@@ -85,19 +85,19 @@ public static class AgentSlashCommands
             })
                 .Where(suggestion =>
                 {
-                    return suggestion.Command.Text.AsSpan(1).Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
-                        suggestion.Description.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
-                        suggestion.ParameterHint.Contains(keyword, StringComparison.OrdinalIgnoreCase);
+                    return suggestion.Command.Text.AsSpan(1).ContainsIgnoreCase(keyword) ||
+                        suggestion.Description.ContainsIgnoreCase(keyword) ||
+                        suggestion.ParameterHint.ContainsIgnoreCase(keyword);
                 })
                 .OrderBy(suggestion =>
                 {
                     var text = suggestion.Command.Text;
-                    if (string.Equals(text, input, StringComparison.OrdinalIgnoreCase))
+                    if (text.EqualsIgnoreCase(input))
                     {
                         return 0;
                     }
 
-                    return text.StartsWith(input, StringComparison.OrdinalIgnoreCase) ? 1 : 2;
+                    return text.StartsWithIgnoreCase(input) ? 1 : 2;
                 }),
         ];
     }
@@ -121,7 +121,7 @@ public static class AgentSlashCommands
         }
 
         var (name, arguments) = SplitFirstWord(input);
-        var command = Commands.FirstOrDefault(candidate => string.Equals(candidate.Text, name, StringComparison.OrdinalIgnoreCase));
+        var command = Commands.FirstOrDefault(candidate => candidate.Text.EqualsIgnoreCase(name));
         if (command is null)
         {
             return new(name, null, string.Empty, string.Empty, AppLangResourceKind.SlashUnknownCommand);

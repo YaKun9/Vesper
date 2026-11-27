@@ -1,4 +1,5 @@
 using Vesper.Localization;
+using Vesper.Utilities;
 
 namespace Vesper.Settings;
 
@@ -17,7 +18,7 @@ public interface ISettingsStore
 /// <summary>Keeps the settings in a file (the desktop default).</summary>
 public sealed class FileSettingsStore(string path, string? keyPath = null) : ISettingsStore
 {
-    private readonly string _keyPath = keyPath ?? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vesper", ".vault.key");
+    private readonly string _keyPath = keyPath ?? AppPaths.VaultKeyFile;
 
     /// <summary>The file.</summary>
     public string Path { get; } = path;
@@ -101,7 +102,7 @@ public sealed class FileSettingsStore(string path, string? keyPath = null) : ISe
 
     private void WriteRevision(string json, Guid? expected)
     {
-        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
+        AppPaths.EnsureParentDirectory(Path);
         // 用独立锁文件保护版本检查和替换；拒绝旧偏好把配置指回已回收的密文。
         using var writer = new FileStream(Path + ".lock", FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
         var current = Read();

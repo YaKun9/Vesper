@@ -122,29 +122,13 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
 
     public void AppendLog(string source, string message, LogLevel level = LogLevel.Info)
     {
+        AppLogFile.Current.Write(source, message, level);
         var timestamp = DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
         var entry = new LogEntry(timestamp, source, message, level);
-        if (Dispatcher.UIThread.CheckAccess())
-        {
-            AddLogCore(entry);
-        }
-        else
-        {
-            Dispatcher.UIThread.Post(() => AddLogCore(entry));
-        }
+        Dispatcher.UIThread.InvokeOrPost(() => AddLogCore(entry));
     }
 
-    public void ClearLogs()
-    {
-        if (Dispatcher.UIThread.CheckAccess())
-        {
-            Logs.Clear();
-        }
-        else
-        {
-            Dispatcher.UIThread.Post(() => Logs.Clear());
-        }
-    }
+    public void ClearLogs() => Dispatcher.UIThread.InvokeOrPost(() => Logs.Clear());
 
     public void Dispose()
     {

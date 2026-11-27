@@ -9,7 +9,7 @@ public static partial class SensitiveDataRedactor
 {
     public static string Redact(string input)
     {
-        if (string.IsNullOrEmpty(input))
+        if (input.IsEmpty())
         {
             return string.Empty;
         }
