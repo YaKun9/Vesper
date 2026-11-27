@@ -10,46 +10,46 @@ public sealed partial class HostEditorViewModel : ObservableObject
     private readonly MainViewModel _main;
     private readonly HostProfile? _original;
 
-    [ObservableProperty]
-    private string _name;
-
-    [ObservableProperty]
-    private string _tag;
-
-    [ObservableProperty]
-    private string _host;
-
-    [ObservableProperty]
-    private string _port;
-
-    [ObservableProperty]
-    private string _username;
-
-    [ObservableProperty]
-    private string _password;
-
-    [ObservableProperty]
-    private string _privateKeyPath;
-
     private AppLangResourceKind? _errorKind;
-
-    public string Error => _errorKind is { } kind ? AppLangResources.Get(kind) : string.Empty;
-    public bool HasError => _errorKind is not null;
-
-    public bool CanDelete => _original is not null;
 
     internal HostEditorViewModel(MainViewModel main, HostProfile? original, HostProfile draft)
     {
         _main = main;
         _original = original;
-        _name = draft.Name;
-        _tag = draft.Tag;
-        _host = draft.Host;
-        _port = draft.Port.ToString(CultureInfo.CurrentCulture);
-        _username = draft.Username;
-        _password = draft.Password;
-        _privateKeyPath = draft.PrivateKeyPath;
+        Name = draft.Name;
+        Tag = draft.Tag;
+        Host = draft.Host;
+        Port = draft.Port.ToString(CultureInfo.CurrentCulture);
+        Username = draft.Username;
+        Password = draft.Password;
+        PrivateKeyPath = draft.PrivateKeyPath;
     }
+
+    [ObservableProperty]
+    public partial string Name { get; set; }
+
+    [ObservableProperty]
+    public partial string Tag { get; set; }
+
+    [ObservableProperty]
+    public partial string Host { get; set; }
+
+    [ObservableProperty]
+    public partial string Port { get; set; }
+
+    [ObservableProperty]
+    public partial string Username { get; set; }
+
+    [ObservableProperty]
+    public partial string Password { get; set; }
+
+    [ObservableProperty]
+    public partial string PrivateKeyPath { get; set; }
+
+    public string Error => _errorKind is { } kind ? AppLangResources.Get(kind) : string.Empty;
+    public bool HasError => _errorKind is not null;
+
+    public bool CanDelete => _original is not null;
 
     internal HostProfile? Save()
     {

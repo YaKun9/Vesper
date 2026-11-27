@@ -5,7 +5,7 @@ namespace Vesper.Services;
 public enum AgentSlashExecution
 {
     Model,
-    ClearChat
+    ClearChat,
 }
 
 public sealed record AgentSlashCommand(
@@ -25,19 +25,18 @@ internal sealed record ParsedAgentSlashCommand(
     string Notes,
     AppLangResourceKind? Error)
 {
-    internal string GetErrorText() => Error switch
-    {
-        AppLangResourceKind.SlashRequiredArgument when Command?.ParameterHint is { } hint =>
-            AppLangResources.Format(Error.Value, Name, AppLangResources.Get(hint)),
-        { } error => AppLangResources.Format(error, Name),
-        null => string.Empty
-    };
+    internal string GetErrorText() =>
+        Error switch
+        {
+            AppLangResourceKind.SlashRequiredArgument when Command?.ParameterHint is { } hint =>
+                AppLangResources.Format(Error.Value, Name, AppLangResources.Get(hint)),
+            { } error => AppLangResources.Format(error, Name),
+            null => string.Empty,
+        };
 
     internal string CreateModelPrompt(AppLangResourceKind promptKind)
     {
-        var prompt = Target.Length > 0
-            ? AppLangResources.Format(promptKind, Target)
-            : AppLangResources.Get(promptKind);
+        var prompt = Target.Length > 0 ? AppLangResources.Format(promptKind, Target) : AppLangResources.Get(promptKind);
         return Notes.Length == 0
             ? prompt
             : $"{prompt}\n\n{AppLangResources.Format(AppLangResourceKind.SlashPromptNotes, Notes)}";
@@ -53,10 +52,10 @@ public static class AgentSlashCommands
     public static AgentSlashCommand Health { get; } = new("/health", false, null,
         AppLangResourceKind.SlashHealthDescription, AgentSlashExecution.Model, AppLangResourceKind.HealthCheckPrompt);
 
-    public static AgentSlashCommand Clear { get; } = new("/clear", false, null,
-        AppLangResourceKind.SlashClearDescription, AgentSlashExecution.ClearChat, null);
+    public static AgentSlashCommand Clear { get; } =
+        new("/clear", false, null, AppLangResourceKind.SlashClearDescription, AgentSlashExecution.ClearChat, null);
 
-    private static readonly AgentSlashCommand[] _commands =
+    private static AgentSlashCommand[] Commands { get; } =
     [
         Diagnose,
         Health,
@@ -68,7 +67,7 @@ public static class AgentSlashCommands
             AgentSlashExecution.Model, AppLangResourceKind.SlashDiskPrompt),
         new("/docker", false, null, AppLangResourceKind.SlashDockerDescription,
             AgentSlashExecution.Model, AppLangResourceKind.SlashDockerPrompt),
-        Clear
+        Clear,
     ];
 
     internal static AgentSlashSuggestion[] GetSuggestions(string? input)
@@ -79,16 +78,21 @@ public static class AgentSlashCommands
         }
 
         var keyword = input[1..];
-        return _commands.Select(command => new AgentSlashSuggestion(
-                command,
-                command.ParameterHint is { } hint ? AppLangResources.Get(hint) : string.Empty,
-                AppLangResources.Get(command.Description)))
-            .Where(suggestion => suggestion.Command.Text.AsSpan(1).Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
-                suggestion.Description.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
-                suggestion.ParameterHint.Contains(keyword, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(suggestion => string.Equals(suggestion.Command.Text, input, StringComparison.OrdinalIgnoreCase) ? 0 :
-                suggestion.Command.Text.StartsWith(input, StringComparison.OrdinalIgnoreCase) ? 1 : 2)
-            .ToArray();
+        return
+        [
+            .. Commands
+                .Select(command => new AgentSlashSuggestion(
+                    command,
+                    command.ParameterHint is { } hint ? AppLangResources.Get(hint) : string.Empty,
+                    AppLangResources.Get(command.Description)))
+                .Where(suggestion => suggestion.Command.Text.AsSpan(1).Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
+                    suggestion.Description.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
+                    suggestion.ParameterHint.Contains(keyword, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(suggestion =>
+                    string.Equals(suggestion.Command.Text, input, StringComparison.OrdinalIgnoreCase) ? 0
+                    : suggestion.Command.Text.StartsWith(input, StringComparison.OrdinalIgnoreCase) ? 1
+                    : 2),
+        ];
     }
 
     internal static ParsedAgentSlashCommand? Parse(string input)
@@ -99,7 +103,7 @@ public static class AgentSlashCommands
         }
 
         var (name, arguments) = SplitFirstWord(input);
-        var command = _commands.FirstOrDefault(candidate =>
+        var command = Commands.FirstOrDefault(candidate =>
             string.Equals(candidate.Text, name, StringComparison.OrdinalIgnoreCase));
         if (command is null)
         {

@@ -16,11 +16,22 @@ public sealed partial class MainViewModel : ObservableObject
     private SshSessionService? _observedAgentSession;
     private ParsedAgentSlashCommand? _agentSlashError;
 
+    public MainViewModel(SessionManager sessionManager, OpsAgentService agent)
+    {
+        SessionManager = sessionManager;
+        _agent = agent;
+
+        _hosts = [.. AppSettings.Current.Hosts];
+        _selectedHost = _hosts.FirstOrDefault();
+        SessionManager.PropertyChanged += OnSessionManagerPropertyChanged;
+        SessionManager.CreateSession(_selectedHost ?? new HostProfile(), activate: true);
+    }
+
     public SessionManager SessionManager { get; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(FilteredHosts))]
-    private string _hostSearch = string.Empty;
+    public partial string HostSearch { get; set; } = string.Empty;
 
     public IEnumerable<HostProfile> FilteredHosts
     {
@@ -36,24 +47,18 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SendAgentPromptCommand))]
-    private string? _agentPrompt = string.Empty;
+    public partial string? AgentPrompt { get; set; } = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsAgentSlashMenuOpen))]
-    private IReadOnlyList<AgentSlashSuggestion> _agentSlashSuggestions = [];
+    public partial IReadOnlyList<AgentSlashSuggestion> AgentSlashSuggestions { get; set; } = [];
 
     [ObservableProperty]
-    private int _selectedAgentSlashIndex = -1;
+    public partial int SelectedAgentSlashIndex { get; set; } = -1;
 
     public bool IsAgentSlashMenuOpen => AgentSlashSuggestions.Count > 0;
 
     public string AgentSlashError => _agentSlashError?.GetErrorText() ?? string.Empty;
-
-    partial void OnAgentPromptChanged(string? value)
-    {
-        SetAgentSlashError(null);
-        RefreshAgentSlashSuggestions();
-    }
 
     internal void RefreshAgentSlashSuggestions(AgentSlashCommand? selected = null)
     {
@@ -74,28 +79,108 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(AgentSlashError));
         if (IsAgentSlashMenuOpen)
         {
-            var selected = SelectedAgentSlashIndex >= 0
-                ? AgentSlashSuggestions[SelectedAgentSlashIndex].Command
-                : null;
+            var selected = SelectedAgentSlashIndex >= 0 ? AgentSlashSuggestions[SelectedAgentSlashIndex].Command : null;
             RefreshAgentSlashSuggestions(selected);
         }
+    }
+
+    internal HostEditorViewModel CreateHostEditor(HostProfile? host) =>
+        new(
+            this,
+            host,
+            host
+                ?? new HostProfile
+                {
+                    Name = AppLangResources.Format(AppLangResourceKind.NumberedHostName, _hosts.Count + 1),
+                });
+
+    internal GlobalSettingsViewModel CreateGlobalSettings() => new(SessionManager, _agent);
+
+    internal bool SaveHost(HostProfile? original, HostProfile host)
+    {
+        var updated = _hosts.ToList();
+        if (original is null)
+        {
+            updated.Add(host);
+        }
+        else
+        {
+            updated[updated.IndexOf(original)] = host;
+        }
+
+        if (!PersistHostsAndVault(updated))
+        {
+            return false;
+        }
+
+        _selectedHost = host;
+        OnPropertyChanged(nameof(FilteredHosts));
+        SessionManager.AppendLog(
+            AppLangResources.Get(AppLangResourceKind.LogSourceHosts),
+            AppLangResources.Format(AppLangResourceKind.HostSaved, host.Name, host.EndpointSummary),
+            LogLevel.Success);
+        return true;
+    }
+
+    internal bool DeleteHost(HostProfile host)
+    {
+        if (!PersistHostsAndVault([.. _hosts.Where(saved => saved != host)]))
+        {
+            return false;
+        }
+
+        if (_selectedHost == host)
+        {
+            _selectedHost = _hosts.FirstOrDefault();
+        }
+
+        OnPropertyChanged(nameof(FilteredHosts));
+        SessionManager.AppendLog(
+            AppLangResources.Get(AppLangResourceKind.LogSourceHosts),
+            AppLangResources.Format(AppLangResourceKind.HostDeleted, host.Name),
+            LogLevel.Info);
+        return true;
+    }
+
+    internal async Task ConnectHostAsync(HostProfile host, bool forceNewTab)
+    {
+        _selectedHost = host;
+        try
+        {
+            await SessionManager.ConnectHostAsync(host, forceNewTab);
+        }
+        catch (Exception)
+        {
+            // 连接异常已在 SshSessionService.ConnectAsync 内部写入终端与结构化日志。
+        }
+    }
+
+    private static AgentChatMessage CreateApprovalNotice(string command, bool approved)
+    {
+        var normalized = command.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
+        var lineCount = normalized.Split('\n').Length;
+        if (lineCount == 1 && normalized.Length <= 64)
+        {
+            var singleDecision = approved ? AppLangResourceKind.CommandApproved : AppLangResourceKind.CommandRejected;
+            return AgentChatMessage.CreateNotice(AppLangResources.Format(singleDecision, normalized));
+        }
+
+        var multiDecision = approved
+            ? AppLangResourceKind.CommandApprovedMultiline
+            : AppLangResourceKind.CommandRejectedMultiline;
+        return AgentChatMessage.CreateNotice(AppLangResources.Format(multiDecision, lineCount), normalized);
+    }
+
+    partial void OnAgentPromptChanged(string? value)
+    {
+        SetAgentSlashError(null);
+        RefreshAgentSlashSuggestions();
     }
 
     private void SetAgentSlashError(ParsedAgentSlashCommand? error)
     {
         _agentSlashError = error;
         OnPropertyChanged(nameof(AgentSlashError));
-    }
-
-    public MainViewModel(SessionManager sessionManager, OpsAgentService agent)
-    {
-        SessionManager = sessionManager;
-        _agent = agent;
-
-        _hosts = [.. AppSettings.Current.Hosts];
-        _selectedHost = _hosts.FirstOrDefault();
-        SessionManager.PropertyChanged += OnSessionManagerPropertyChanged;
-        SessionManager.CreateSession(_selectedHost ?? new HostProfile(), activate: true);
     }
 
     private void OnSessionManagerPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -128,76 +213,9 @@ public sealed partial class MainViewModel : ObservableObject
         RejectPendingCommand.NotifyCanExecuteChanged();
     }
 
-    internal HostEditorViewModel CreateHostEditor(HostProfile? host) =>
-        new(this, host, host ?? new HostProfile
-        {
-            Name = AppLangResources.Format(AppLangResourceKind.NumberedHostName, _hosts.Count + 1)
-        });
-
-    internal GlobalSettingsViewModel CreateGlobalSettings() => new(SessionManager, _agent);
-
-    internal bool SaveHost(HostProfile? original, HostProfile host)
-    {
-        var updated = _hosts.ToList();
-        if (original is null)
-        {
-            updated.Add(host);
-        }
-        else
-        {
-            updated[updated.IndexOf(original)] = host;
-        }
-
-        if (!PersistHostsAndVault(updated))
-        {
-            return false;
-        }
-
-        _selectedHost = host;
-        OnPropertyChanged(nameof(FilteredHosts));
-        SessionManager.AppendLog(
-            AppLangResources.Get(AppLangResourceKind.LogSourceHosts),
-            AppLangResources.Format(AppLangResourceKind.HostSaved, host.Name, host.EndpointSummary),
-            LogLevel.Success);
-        return true;
-    }
-
-    internal bool DeleteHost(HostProfile host)
-    {
-        if (!PersistHostsAndVault(_hosts.Where(saved => saved != host).ToList()))
-        {
-            return false;
-        }
-
-        if (_selectedHost == host)
-        {
-            _selectedHost = _hosts.FirstOrDefault();
-        }
-
-        OnPropertyChanged(nameof(FilteredHosts));
-        SessionManager.AppendLog(
-            AppLangResources.Get(AppLangResourceKind.LogSourceHosts),
-            AppLangResources.Format(AppLangResourceKind.HostDeleted, host.Name),
-            LogLevel.Info);
-        return true;
-    }
-
     [RelayCommand]
     private Task QuickConnectHostAsync(HostProfile? host) =>
         host is null ? Task.CompletedTask : ConnectHostAsync(host, forceNewTab: false);
-
-    internal async Task ConnectHostAsync(HostProfile host, bool forceNewTab)
-    {
-        _selectedHost = host;
-        try
-        {
-            await SessionManager.ConnectHostAsync(host, forceNewTab);
-        }
-        catch (Exception)
-        {
-            // 连接异常已在 SshSessionService.ConnectAsync 内部写入终端与结构化日志。
-        }
-    }
 
     [RelayCommand]
     private void NewSessionTab()
@@ -207,8 +225,7 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void ToggleBroadcast() =>
-        SessionManager.IsBroadcastEnabled = !SessionManager.IsBroadcastEnabled;
+    private void ToggleBroadcast() => SessionManager.IsBroadcastEnabled = !SessionManager.IsBroadcastEnabled;
 
     [RelayCommand]
     private void ClearLogs() => SessionManager.ClearLogs();
@@ -231,17 +248,17 @@ public sealed partial class MainViewModel : ObservableObject
             : ExecuteAgentInputAsync(displayText, fromComposer: true);
     }
 
-    private bool CanRunAgentSlash(AgentSlashCommand? command) => command?.Execution switch
-    {
-        AgentSlashExecution.ClearChat => SessionManager.ActiveSession is { IsAgentBusy: false },
-        AgentSlashExecution.Model => CanStartAgentTurn(),
-        _ => false
-    };
+    private bool CanRunAgentSlash(AgentSlashCommand? command) =>
+        command?.Execution switch
+        {
+            AgentSlashExecution.ClearChat => SessionManager.ActiveSession is { IsAgentBusy: false },
+            AgentSlashExecution.Model => CanStartAgentTurn(),
+            _ => false,
+        };
 
     [RelayCommand(CanExecute = nameof(CanRunAgentSlash), AllowConcurrentExecutions = true)]
-    private Task RunAgentSlashAsync(AgentSlashCommand? command) => command is null
-        ? Task.CompletedTask
-        : ExecuteAgentInputAsync(command.Text, fromComposer: false);
+    private Task RunAgentSlashAsync(AgentSlashCommand? command) =>
+        command is null ? Task.CompletedTask : ExecuteAgentInputAsync(command.Text, fromComposer: false);
 
     private Task ExecuteAgentInputAsync(string displayText, bool fromComposer)
     {
@@ -276,7 +293,8 @@ public sealed partial class MainViewModel : ObservableObject
         return ExecuteAgentTurnAsync(EnsureTargetSession(), displayText, modelPrompt);
     }
 
-    private bool CanResolveApproval() => SessionManager.ActiveSession is { IsAgentBusy: false, HasPendingApproval: true };
+    private bool CanResolveApproval() =>
+        SessionManager.ActiveSession is { IsAgentBusy: false, HasPendingApproval: true };
 
     [RelayCommand(CanExecute = nameof(CanResolveApproval), AllowConcurrentExecutions = true)]
     private async Task ApprovePendingAsync()
@@ -363,11 +381,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         try
         {
-            await _agent.AskAsync(
-                session,
-                AppSettings.Current.Ai,
-                modelPrompt,
-                assistantMessage);
+            await _agent.AskAsync(session, AppSettings.Current.Ai, modelPrompt, assistantMessage);
         }
         catch (OperationCanceledException)
         {
@@ -399,12 +413,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         try
         {
-            await _agent.ResolveApprovalAsync(
-                session,
-                AppSettings.Current.Ai,
-                item,
-                approved,
-                assistantMessage);
+            await _agent.ResolveApprovalAsync(session, AppSettings.Current.Ai, item, approved, assistantMessage);
         }
         catch (OperationCanceledException)
         {
@@ -424,22 +433,6 @@ public sealed partial class MainViewModel : ObservableObject
             assistantMessage.Complete();
             session.IsAgentBusy = false;
         }
-    }
-
-    private static AgentChatMessage CreateApprovalNotice(string command, bool approved)
-    {
-        var normalized = command.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
-        var lineCount = normalized.Split('\n').Length;
-        if (lineCount == 1 && normalized.Length <= 64)
-        {
-            var singleDecision = approved ? AppLangResourceKind.CommandApproved : AppLangResourceKind.CommandRejected;
-            return AgentChatMessage.CreateNotice(AppLangResources.Format(singleDecision, normalized));
-        }
-
-        var multiDecision = approved
-            ? AppLangResourceKind.CommandApprovedMultiline
-            : AppLangResourceKind.CommandRejectedMultiline;
-        return AgentChatMessage.CreateNotice(AppLangResources.Format(multiDecision, lineCount), normalized);
     }
 
     private bool PersistHostsAndVault(List<HostProfile> hosts)

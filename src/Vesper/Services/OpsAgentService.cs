@@ -21,13 +21,10 @@ public sealed record PendingApprovalItem(
 
 public sealed partial class OpsAgentService
 {
-    private sealed record TurnExecutionContext(
-        SshSessionService Session,
-        AgentChatMessage AssistantMessage);
-
     private static readonly AsyncLocal<TurnExecutionContext?> _turnContext = new();
 
     private readonly SessionManager _sessionManager;
+
     private ChatClientAgent? _agent;
     private (string Endpoint, string Model, string ApiKey, LanguageTag Language)? _configuredFingerprint;
 
@@ -49,8 +46,7 @@ public sealed partial class OpsAgentService
         AiSettings aiSettings,
         string userPrompt,
         AgentChatMessage assistantMessage,
-        CancellationToken ct = default) =>
-        RunTurnAsync(targetSession, aiSettings, assistantMessage, [new ChatMessage(ChatRole.User, userPrompt)], ct);
+        CancellationToken ct = default) => RunTurnAsync(targetSession, aiSettings, assistantMessage, [new ChatMessage(ChatRole.User, userPrompt)], ct);
 
     public Task ResolveApprovalAsync(
         SshSessionService targetSession,
@@ -70,6 +66,114 @@ public sealed partial class OpsAgentService
         return RunTurnAsync(targetSession, aiSettings, assistantMessage, [new ChatMessage(ChatRole.User, [response])], ct);
     }
 
+    private static TurnExecutionContext RequireTurnContext() =>
+        _turnContext.Value
+        ?? throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.MissingAgentContext));
+
+    private static bool TryBuildProbeCommand(string probeKind, string target, out string command, out string error)
+    {
+        command = string.Empty;
+        error = string.Empty;
+
+        switch (probeKind)
+        {
+            case "system_overview":
+                command = "uname -a && uptime && (cat /etc/os-release 2>/dev/null || true)";
+                return true;
+            case "cpu_and_load":
+                command = "uptime && (lscpu 2>/dev/null | head -n 25 || nproc)";
+                return true;
+            case "memory_usage":
+                command = "free -h && (cat /proc/meminfo 2>/dev/null | head -n 15 || true)";
+                return true;
+            case "disk_usage":
+                command = "df -hT && df -i";
+                return true;
+            case "top_processes":
+                command = "ps aux --sort=-%cpu | head -n 20 && echo '--- MEM ---' && ps aux --sort=-%mem | head -n 15";
+                return true;
+            case "listening_ports":
+                command = "ss -tulpn 2>/dev/null || netstat -tulpn 2>/dev/null";
+                return true;
+            case "network_interfaces":
+                command = "ip -brief addr 2>/dev/null && ip route 2>/dev/null";
+                return true;
+            case "failed_services":
+                command = "systemctl --failed --no-pager";
+                return true;
+            case "docker_ps":
+                command = "docker ps -a --format 'table {{.ID}}\t{{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'";
+                return true;
+            case "kernel_dmesg":
+                command = "dmesg -T 2>/dev/null | tail -n 60 || dmesg | tail -n 60";
+                return true;
+            case "service_status":
+            case "service_logs":
+                if (string.IsNullOrEmpty(target) || !SafeServiceUnitRegex().IsMatch(target))
+                {
+                    error = AppLangResources.Get(AppLangResourceKind.InvalidProbeServiceUnit);
+                    return false;
+                }
+                command =
+                    probeKind == "service_status"
+                        ? $"systemctl status --no-pager --lines=40 -- {target}"
+                        : $"journalctl -u {target} -n 80 --no-pager";
+                return true;
+            default:
+                error = AppLangResources.Format(AppLangResourceKind.UnknownProbeKind, probeKind);
+                return false;
+        }
+    }
+
+    private static (string Command, string Reason) ExtractShellCommandArgs(FunctionCallContent? fnCall)
+    {
+        if (fnCall?.Arguments is { Count: > 0 } args)
+        {
+            var cmd =
+                args.TryGetValue("command", out var c) && c is not null ? c.ToString() ?? string.Empty : string.Empty;
+            var reason =
+                args.TryGetValue("reason", out var r) && r is not null ? r.ToString() ?? string.Empty : string.Empty;
+            if (!string.IsNullOrEmpty(cmd))
+            {
+                return (cmd, reason);
+            }
+
+            return (string.Join(", ", args.Select(kv => $"{kv.Key}={kv.Value}")), reason);
+        }
+
+        return (fnCall?.Name ?? AppLangResources.Get(AppLangResourceKind.UnknownOperation), string.Empty);
+    }
+
+    private static AppLangResourceKind ClassifyRisk(string command)
+    {
+        return HighRiskRegex().IsMatch(command)
+            ? AppLangResourceKind.HighRisk
+            : AppLangResourceKind.CommandRequiresApproval;
+    }
+
+    private static string SummarizeCommand(string command)
+    {
+        var lines = command
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (lines.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        const int MaxFirstLineLength = 60;
+        var first = lines[0].Length > MaxFirstLineLength ? $"{lines[0][..MaxFirstLineLength]}…" : lines[0];
+        return lines.Length == 1
+            ? first
+            : AppLangResources.Format(AppLangResourceKind.CommandSummaryMoreLines, first, lines.Length - 1);
+    }
+
+    [GeneratedRegex(@"^[a-zA-Z0-9_.@-]{1,64}$", RegexOptions.Compiled)]
+    private static partial Regex SafeServiceUnitRegex();
+
+    [GeneratedRegex(@"(?i)\b(rm\s+-rf|mkfs|dd\s+if=|reboot|shutdown|poweroff|iptables\s+-F|chmod\s+777|DROP\s+DATABASE)\b", RegexOptions.Compiled)]
+    private static partial Regex HighRiskRegex();
+
     private async Task RunTurnAsync(
         SshSessionService targetSession,
         AiSettings settings,
@@ -79,18 +183,18 @@ public sealed partial class OpsAgentService
     {
         await Dispatcher.UIThread.Resume();
         var agent = GetAgent(settings);
-        using var turnCts = CancellationTokenSource.CreateLinkedTokenSource(targetSession.AgentCancellation, externalCt);
+        using var turnCts = CancellationTokenSource.CreateLinkedTokenSource(externalCt);
         var ct = turnCts.Token;
-        var agentSession = targetSession.AgentSession ?? await agent.CreateSessionAsync(ct);
-        ct.ThrowIfCancellationRequested();
-        targetSession.AgentSession = agentSession;
-
         PendingApprovalItem? pendingApproval = null;
         var previousContext = _turnContext.Value;
-        _turnContext.Value = new TurnExecutionContext(targetSession, assistantMessage);
-
+        targetSession.RegisterAgentTurn(turnCts);
         try
         {
+            var agentSession = targetSession.AgentSession ?? await agent.CreateSessionAsync(ct);
+            ct.ThrowIfCancellationRequested();
+            targetSession.AgentSession = agentSession;
+            _turnContext.Value = new TurnExecutionContext(targetSession, assistantMessage);
+
             await foreach (var update in agent.RunStreamingAsync(messages, agentSession, cancellationToken: ct))
             {
                 foreach (var content in update.Contents)
@@ -133,6 +237,7 @@ public sealed partial class OpsAgentService
         finally
         {
             _turnContext.Value = previousContext;
+            targetSession.UnregisterAgentTurn(turnCts);
         }
     }
 
@@ -157,7 +262,7 @@ public sealed partial class OpsAgentService
                 new ApiKeyCredential(fingerprint.ApiKey),
                 new OpenAIClientOptions { Endpoint = new Uri(fingerprint.Endpoint) });
 
-            IChatClient chatClient = openAi.GetChatClient(fingerprint.Model).AsIChatClient();
+            var chatClient = openAi.GetChatClient(fingerprint.Model).AsIChatClient();
 
             AITool readTerminalTool = AIFunctionFactory.Create(ReadTerminalTailAsync, "read_terminal_tail");
             AITool readonlyProbeTool = AIFunctionFactory.Create(RunReadOnlyProbeAsync, "run_readonly_probe");
@@ -184,10 +289,6 @@ public sealed partial class OpsAgentService
 
         return _agent;
     }
-
-    private static TurnExecutionContext RequireTurnContext() =>
-        _turnContext.Value ?? throw new InvalidOperationException(
-            AppLangResources.Get(AppLangResourceKind.MissingAgentContext));
 
     [Description("Read recent terminal output from the current SSH session with secrets redacted.")]
     private async Task<string> ReadTerminalTailAsync(
@@ -303,107 +404,5 @@ public sealed partial class OpsAgentService
         }
     }
 
-    private static bool TryBuildProbeCommand(
-        string probeKind,
-        string target,
-        out string command,
-        out string error)
-    {
-        command = string.Empty;
-        error = string.Empty;
-
-        switch (probeKind)
-        {
-            case "system_overview":
-                command = "uname -a && uptime && (cat /etc/os-release 2>/dev/null || true)";
-                return true;
-            case "cpu_and_load":
-                command = "uptime && (lscpu 2>/dev/null | head -n 25 || nproc)";
-                return true;
-            case "memory_usage":
-                command = "free -h && (cat /proc/meminfo 2>/dev/null | head -n 15 || true)";
-                return true;
-            case "disk_usage":
-                command = "df -hT && df -i";
-                return true;
-            case "top_processes":
-                command = "ps aux --sort=-%cpu | head -n 20 && echo '--- MEM ---' && ps aux --sort=-%mem | head -n 15";
-                return true;
-            case "listening_ports":
-                command = "ss -tulpn 2>/dev/null || netstat -tulpn 2>/dev/null";
-                return true;
-            case "network_interfaces":
-                command = "ip -brief addr 2>/dev/null && ip route 2>/dev/null";
-                return true;
-            case "failed_services":
-                command = "systemctl --failed --no-pager";
-                return true;
-            case "docker_ps":
-                command = "docker ps -a --format 'table {{.ID}}\t{{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'";
-                return true;
-            case "kernel_dmesg":
-                command = "dmesg -T 2>/dev/null | tail -n 60 || dmesg | tail -n 60";
-                return true;
-            case "service_status":
-            case "service_logs":
-                if (string.IsNullOrEmpty(target) || !SafeServiceUnitRegex().IsMatch(target))
-                {
-                    error = AppLangResources.Get(AppLangResourceKind.InvalidProbeServiceUnit);
-                    return false;
-                }
-                command = probeKind == "service_status"
-                    ? $"systemctl status --no-pager --lines=40 -- {target}"
-                    : $"journalctl -u {target} -n 80 --no-pager";
-                return true;
-            default:
-                error = AppLangResources.Format(AppLangResourceKind.UnknownProbeKind, probeKind);
-                return false;
-        }
-    }
-
-    private static (string Command, string Reason) ExtractShellCommandArgs(FunctionCallContent? fnCall)
-    {
-        if (fnCall?.Arguments is { Count: > 0 } args)
-        {
-            var cmd = args.TryGetValue("command", out var c) && c is not null ? c.ToString() ?? string.Empty : string.Empty;
-            var reason = args.TryGetValue("reason", out var r) && r is not null ? r.ToString() ?? string.Empty : string.Empty;
-            if (!string.IsNullOrEmpty(cmd))
-            {
-                return (cmd, reason);
-            }
-
-            return (string.Join(", ", args.Select(kv => $"{kv.Key}={kv.Value}")), reason);
-        }
-
-        return (fnCall?.Name ?? AppLangResources.Get(AppLangResourceKind.UnknownOperation), string.Empty);
-    }
-
-    private static AppLangResourceKind ClassifyRisk(string command)
-    {
-        return HighRiskRegex().IsMatch(command)
-            ? AppLangResourceKind.HighRisk
-            : AppLangResourceKind.CommandRequiresApproval;
-    }
-
-    private static string SummarizeCommand(string command)
-    {
-        var lines = command.Replace("\r\n", "\n", StringComparison.Ordinal)
-            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (lines.Length == 0)
-        {
-            return string.Empty;
-        }
-
-        const int MaxFirstLineLength = 60;
-        var first = lines[0].Length > MaxFirstLineLength ? $"{lines[0][..MaxFirstLineLength]}…" : lines[0];
-        return lines.Length == 1
-            ? first
-            : AppLangResources.Format(AppLangResourceKind.CommandSummaryMoreLines, first, lines.Length - 1);
-    }
-
-    [GeneratedRegex(@"^[a-zA-Z0-9_.@-]{1,64}$", RegexOptions.Compiled)]
-    private static partial Regex SafeServiceUnitRegex();
-
-    [GeneratedRegex(@"(?i)\b(rm\s+-rf|mkfs|dd\s+if=|reboot|shutdown|poweroff|iptables\s+-F|chmod\s+777|DROP\s+DATABASE)\b", RegexOptions.Compiled)]
-    private static partial Regex HighRiskRegex();
+    private sealed record TurnExecutionContext(SshSessionService Session, AgentChatMessage AssistantMessage);
 }

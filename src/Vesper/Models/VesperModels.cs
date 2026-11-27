@@ -8,6 +8,22 @@ using Vesper.Localization;
 
 namespace Vesper.Models;
 
+public enum LogLevel
+{
+    Info,
+    Success,
+    Warning,
+    Error,
+    Agent,
+}
+
+public enum AgentMessageRole
+{
+    User,
+    Assistant,
+    Notice,
+}
+
 public sealed class HostProfile
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
@@ -25,22 +41,23 @@ public sealed class HostProfile
     public string EndpointSummary => $"{Username}@{Host}:{Port}";
 
     public bool HasSameTarget(HostProfile other) =>
-        string.Equals(Id, other.Id, StringComparison.Ordinal) &&
-        string.Equals(Host.Trim(), other.Host.Trim(), StringComparison.OrdinalIgnoreCase) &&
-        Port == other.Port &&
-        string.Equals(Username.Trim(), other.Username.Trim(), StringComparison.Ordinal);
+        string.Equals(Id, other.Id, StringComparison.Ordinal)
+        && string.Equals(Host.Trim(), other.Host.Trim(), StringComparison.OrdinalIgnoreCase)
+        && Port == other.Port
+        && string.Equals(Username.Trim(), other.Username.Trim(), StringComparison.Ordinal);
 
-    public HostProfile Clone() => new()
-    {
-        Id = Id,
-        Name = Name,
-        Host = Host,
-        Port = Port,
-        Username = Username,
-        Password = Password,
-        PrivateKeyPath = PrivateKeyPath,
-        Tag = Tag
-    };
+    public HostProfile Clone() =>
+        new()
+        {
+            Id = Id,
+            Name = Name,
+            Host = Host,
+            Port = Port,
+            Username = Username,
+            Password = Password,
+            PrivateKeyPath = PrivateKeyPath,
+            Tag = Tag,
+        };
 }
 
 public sealed class AiSettings
@@ -52,53 +69,50 @@ public sealed class AiSettings
     public string ApiKey { get; set; } = string.Empty;
 }
 
-public enum LogLevel
-{
-    Info,
-    Success,
-    Warning,
-    Error,
-    Agent
-}
-
 public sealed record LogEntry(string Timestamp, string Source, string Message, LogLevel Level = LogLevel.Info)
 {
     public string Header => $"[{Timestamp}] [{Source}]";
 }
 
-public enum AgentMessageRole
-{
-    User,
-    Assistant,
-    Notice
-}
-
 public sealed partial class AgentToolCallItem : ObservableObject
 {
+    public AgentToolCallItem(string toolName, string detail = "", string? status = null)
+    {
+        ToolName = toolName;
+        Detail = detail;
+        Status = status ?? AppLangResources.Get(AppLangResourceKind.ToolRunning);
+    }
+
     public string ToolName { get; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DisplayText))]
-    private string _detail;
+    public partial string Detail { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DisplayText))]
-    private string _status;
+    public partial string Status { get; set; }
 
-    public AgentToolCallItem(string toolName, string detail = "", string? status = null)
-    {
-        ToolName = toolName;
-        _detail = detail;
-        _status = status ?? AppLangResources.Get(AppLangResourceKind.ToolRunning);
-    }
-
-    public string DisplayText => string.IsNullOrWhiteSpace(Detail)
-        ? $"{ToolName} · {Status}"
-        : $"{ToolName} ({Detail}) · {Status}";
+    public string DisplayText =>
+        string.IsNullOrWhiteSpace(Detail) ? $"{ToolName} · {Status}" : $"{ToolName} ({Detail}) · {Status}";
 }
 
 public sealed partial class AgentChatMessage : ObservableObject
 {
+    private AgentChatMessage(
+        AgentMessageRole role,
+        string text,
+        MarkdownStream? stream = null,
+        string noticeDetail = "")
+    {
+        Role = role;
+        Text = text;
+        NoticeDetail = noticeDetail;
+        Stream = stream;
+        IsStreaming = stream is not null;
+        stream?.Completed += () => CanCopyResponse = stream.Document.Length > 0;
+    }
+
     public AgentMessageRole Role { get; }
     public string Text { get; }
     public string Timestamp { get; } = DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
@@ -114,37 +128,24 @@ public sealed partial class AgentChatMessage : ObservableObject
     public bool HasNoticeDetail => NoticeDetail.Length > 0;
 
     [ObservableProperty]
-    private bool _isNoticeExpanded;
+    public partial bool IsNoticeExpanded { get; set; }
 
     public bool HasToolCalls => ToolCalls.Count > 0;
 
-    public string ToolCallSummary => IsStreaming
-        ? AppLangResources.Get(AppLangResourceKind.ToolCallsRunning)
-        : AppLangResources.Format(AppLangResourceKind.ToolCallSummary, ToolCalls.Count);
+    public string ToolCallSummary =>
+        IsStreaming
+            ? AppLangResources.Get(AppLangResourceKind.ToolCallsRunning)
+            : AppLangResources.Format(AppLangResourceKind.ToolCallSummary, ToolCalls.Count);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ToolCallSummary))]
-    private bool _isStreaming;
+    public partial bool IsStreaming { get; set; }
 
     [ObservableProperty]
-    private bool _isToolCallsExpanded;
+    public partial bool IsToolCallsExpanded { get; set; }
 
     [ObservableProperty]
-    private bool _canCopyResponse;
-
-    private AgentChatMessage(
-        AgentMessageRole role,
-        string text,
-        MarkdownStream? stream = null,
-        string noticeDetail = "")
-    {
-        Role = role;
-        Text = text;
-        NoticeDetail = noticeDetail;
-        Stream = stream;
-        _isStreaming = stream is not null;
-        stream?.Completed += () => CanCopyResponse = stream.Document.Length > 0;
-    }
+    public partial bool CanCopyResponse { get; set; }
 
     public static AgentChatMessage CreateStatic(AgentMessageRole role, string text) => new(role, text);
 
@@ -181,19 +182,6 @@ public sealed partial class AgentChatMessage : ObservableObject
         return item;
     }
 
-    private void AddToolCall(AgentToolCallItem item)
-    {
-        ToolCalls.Add(item);
-        if (ToolCalls.Count == 1)
-        {
-            IsToolCallsExpanded = IsStreaming;
-            OnPropertyChanged(nameof(HasToolCalls));
-        }
-        RefreshToolCallSummary();
-    }
-
-    internal void RefreshToolCallSummary() => OnPropertyChanged(nameof(ToolCallSummary));
-
     public void Complete()
     {
         Stream!.Complete();
@@ -205,6 +193,19 @@ public sealed partial class AgentChatMessage : ObservableObject
         {
             Dispatcher.UIThread.Post(CompleteOnUiThread);
         }
+    }
+
+    internal void RefreshToolCallSummary() => OnPropertyChanged(nameof(ToolCallSummary));
+
+    private void AddToolCall(AgentToolCallItem item)
+    {
+        ToolCalls.Add(item);
+        if (ToolCalls.Count == 1)
+        {
+            IsToolCallsExpanded = IsStreaming;
+            OnPropertyChanged(nameof(HasToolCalls));
+        }
+        RefreshToolCallSummary();
     }
 
     private void CompleteOnUiThread()

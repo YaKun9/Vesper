@@ -22,17 +22,18 @@ public partial class GlobalSettingsWindow : ArcWindow
         ThemeSwitch.IsCheckedChanged += OnThemeSwitchChanged;
         SyncThemeSwitch();
 
-        TerminalFontPicker.FilterPredicate = (item, query) => item is TerminalFontOption option &&
-            TerminalFontPicker.TextSelector?.Invoke(option) is { } label &&
-            label.Contains(query, StringComparison.OrdinalIgnoreCase);
+        TerminalFontPicker.FilterPredicate = (item, query) =>
+            item is TerminalFontOption option
+            && TerminalFontPicker.TextSelector?.Invoke(option) is { } label
+            && label.Contains(query, StringComparison.OrdinalIgnoreCase);
 
         TerminalFontSizePicker.ItemsSource = Enumerable.Range(
                 AppSettings.MinimumTerminalFontSize,
                 AppSettings.MaximumTerminalFontSize - AppSettings.MinimumTerminalFontSize + 1)
             .Select(static size => (double)size)
             .ToArray();
-        TerminalFontSizePicker.TextSelector =
-            static item => $"{((double)item!).ToString("0", CultureInfo.CurrentCulture)} px";
+        TerminalFontSizePicker.TextSelector = static item =>
+            $"{((double)item!).ToString("0", CultureInfo.CurrentCulture)} px";
 
         TerminalLineHeightPicker.ItemsSource = IncludeCurrent([1.0, 1.15, 1.25, 1.4], _settings.TerminalLineHeight);
         TerminalLineHeightPicker.TextSelector =
@@ -76,8 +77,18 @@ public partial class GlobalSettingsWindow : ArcWindow
         base.OnClosed(e);
     }
 
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Key == Key.Escape && !e.Handled)
+        {
+            e.Handled = true;
+            Close();
+        }
+    }
+
     private static T[] IncludeCurrent<T>(T[] values, T current) =>
-        values.Contains(current) ? values : values.Append(current).Order().ToArray();
+        values.Contains(current) ? values : [.. values.Append(current).Order()];
 
     private void UpdateTerminalPreview()
     {
@@ -115,14 +126,4 @@ public partial class GlobalSettingsWindow : ArcWindow
     }
 
     private void OnResetLayout(object? sender, RoutedEventArgs e) => Close(true);
-
-    protected override void OnKeyDown(KeyEventArgs e)
-    {
-        base.OnKeyDown(e);
-        if (e.Key == Key.Escape && !e.Handled)
-        {
-            e.Handled = true;
-            Close();
-        }
-    }
 }

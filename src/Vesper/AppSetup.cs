@@ -10,21 +10,7 @@ namespace Vesper;
 
 public static class AppSetup
 {
-    internal static IReadOnlyList<LanguageTag> Languages { get; } =
-        [LanguageTags.ZhCN, LanguageTags.EnUS];
-
-    private static LanguageTag ResolveInitialLanguage()
-    {
-        var settings = AppSettings.Current;
-        if (LanguageTag.TryParse(settings.Language, out var saved) && Languages.Contains(saved))
-        {
-            return saved;
-        }
-
-        settings.Language = LanguageTags.ZhCN.Value;
-        settings.TrySavePreferences();
-        return LanguageTags.ZhCN;
-    }
+    internal static IReadOnlyList<LanguageTag> Languages { get; } = [LanguageTags.ZhCN, LanguageTags.EnUS];
 
     public static AppBuilder UseArcApp(this AppBuilder builder) =>
         builder.WithInterFont()
@@ -35,7 +21,7 @@ public static class AppSetup
                    .UseArcMarkdown()
                    .UseArcHighlighting()
                    .UsePackage(nameof(Vesper), package => package.AddLanguages([AppLangResources.Catalog]))
-                   .UseLanguages(ResolveInitialLanguage(), Languages)
+                   .UseLanguages(LanguageTag.Parse(AppSettings.Current.Language), Languages)
                    .WithTheme(theme => theme
                        .Appearance(AppSettings.Current.Appearance)
                        .Token(nameof(ArcDesignTokenKind.TypeXS), "11")

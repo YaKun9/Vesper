@@ -15,7 +15,7 @@ public enum SettingsSection
     Appearance,
     Terminal,
     Ai,
-    Workspace
+    Workspace,
 }
 
 public sealed record TerminalFontOption(string Family);
@@ -27,12 +27,35 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
     private readonly OpsAgentService _agent;
     private readonly AppSettings _settings = AppSettings.Current;
 
+    private AppLangResourceKind? _saveStatusKind;
+
+    internal GlobalSettingsViewModel(SessionManager sessionManager, OpsAgentService agent)
+    {
+        _sessionManager = sessionManager;
+        _agent = agent;
+
+        TerminalFontOptions =
+        [
+            _defaultFontOption,
+            .. TerminalFonts
+                .GetInstalledFontNames(FontManager.Current.SystemFonts)
+                .Select(name => new TerminalFontOption(name)),
+        ];
+        SelectedTerminalFont = TerminalFontOptions.FirstOrDefault(option =>
+            string.Equals(option.Family, _settings.TerminalFontFamily, StringComparison.OrdinalIgnoreCase)) ?? _defaultFontOption;
+
+        var ai = _settings.Ai;
+        AiEndpoint = ai.Endpoint;
+        AiModel = ai.Model;
+        AiApiKey = ai.ApiKey;
+    }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsAppearance))]
     [NotifyPropertyChangedFor(nameof(ShowsTerminal))]
     [NotifyPropertyChangedFor(nameof(ShowsAi))]
     [NotifyPropertyChangedFor(nameof(ShowsWorkspace))]
-    private SettingsSection _selectedSection = SettingsSection.Appearance;
+    public partial SettingsSection SelectedSection { get; set; } = SettingsSection.Appearance;
 
     public bool ShowsAppearance => SelectedSection == SettingsSection.Appearance;
     public bool ShowsTerminal => SelectedSection == SettingsSection.Terminal;
@@ -47,14 +70,15 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
         {
             var defaultLabel = AppLangResources.Get(AppLangResourceKind.DefaultTerminalFont);
             var defaultOption = _defaultFontOption;
-            return item => item is TerminalFontOption option
-                ? (ReferenceEquals(option, defaultOption) ? defaultLabel : option.Family)
-                : null;
+            return item =>
+                item is TerminalFontOption option
+                    ? (ReferenceEquals(option, defaultOption) ? defaultLabel : option.Family)
+                    : null;
         }
     }
 
     [ObservableProperty]
-    private TerminalFontOption? _selectedTerminalFont;
+    public partial TerminalFontOption? SelectedTerminalFont { get; set; }
 
     public IReadOnlyList<string> TerminalColorSchemeOptions => TerminalColorSchemes.Options;
 
@@ -63,9 +87,10 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
         get
         {
             var followApp = AppLangResources.Get(AppLangResourceKind.FollowAppTheme);
-            return item => item is string id
-                ? (id == TerminalColorSchemes.FollowApp ? followApp : TerminalColorSchemes.GetPresetLabel(id))
-                : null;
+            return item =>
+                item is string id
+                    ? (id == TerminalColorSchemes.FollowApp ? followApp : TerminalColorSchemes.GetPresetLabel(id))
+                    : null;
         }
     }
 
@@ -76,14 +101,15 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
             var off = AppLangResources.Get(AppLangResourceKind.ContrastOff);
             var standard = AppLangResources.Get(AppLangResourceKind.ContrastStandard);
             var high = AppLangResources.Get(AppLangResourceKind.ContrastHigh);
-            return item => item switch
-            {
-                1.0 => off,
-                4.5 => standard,
-                7.0 => high,
-                double ratio => ratio.ToString(CultureInfo.CurrentCulture),
-                _ => null
-            };
+            return item =>
+                item switch
+                {
+                    1.0 => off,
+                    4.5 => standard,
+                    7.0 => high,
+                    double ratio => ratio.ToString(CultureInfo.CurrentCulture),
+                    _ => null,
+                };
         }
     }
 
@@ -178,39 +204,15 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
     }
 
     [ObservableProperty]
-    private string _aiEndpoint;
+    public partial string AiEndpoint { get; set; }
 
     [ObservableProperty]
-    private string _aiModel;
+    public partial string AiModel { get; set; }
 
     [ObservableProperty]
-    private string _aiApiKey;
-
-    private AppLangResourceKind? _saveStatusKind;
+    public partial string AiApiKey { get; set; }
 
     public string SaveStatus => _saveStatusKind is { } kind ? AppLangResources.Get(kind) : string.Empty;
-
-    internal GlobalSettingsViewModel(SessionManager sessionManager, OpsAgentService agent)
-    {
-        _sessionManager = sessionManager;
-        _agent = agent;
-
-        TerminalFontOptions =
-        [
-            _defaultFontOption,
-            ..TerminalFonts.GetInstalledFontNames(FontManager.Current.SystemFonts)
-                .Select(name => new TerminalFontOption(name))
-        ];
-
-        _selectedTerminalFont = TerminalFontOptions.FirstOrDefault(option =>
-            string.Equals(option.Family, _settings.TerminalFontFamily, StringComparison.OrdinalIgnoreCase))
-            ?? _defaultFontOption;
-
-        var ai = _settings.Ai;
-        _aiEndpoint = ai.Endpoint;
-        _aiModel = ai.Model;
-        _aiApiKey = ai.ApiKey;
-    }
 
     internal void RefreshLanguage()
     {
@@ -245,7 +247,7 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
         {
             Endpoint = AiEndpoint.Trim(),
             Model = AiModel.Trim(),
-            ApiKey = AiApiKey.Trim()
+            ApiKey = AiApiKey.Trim(),
         };
 
         try

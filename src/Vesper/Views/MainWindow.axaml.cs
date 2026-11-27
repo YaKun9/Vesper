@@ -17,13 +17,6 @@ public partial class MainWindow : ArcWindow
         SyncTitleBarPanes();
     }
 
-    private void SyncTitleBarPanes()
-    {
-        SyncPaneButton(HostsActivity, WorkspaceView.HostsPaneState);
-        SyncPaneButton(LogsActivity, WorkspaceView.LogsPaneState);
-        SyncPaneButton(AgentActivity, WorkspaceView.AgentPaneState);
-    }
-
     private static void SyncPaneButton(TKCode.Arc.Button button, (bool Shown, bool Active) state)
     {
         button.Classes.Set("pane-visible", state.Shown);
@@ -32,6 +25,13 @@ public partial class MainWindow : ArcWindow
             ? AppLangResourceKind.ActivePanel
             : (state.Shown ? AppLangResourceKind.PanelShown : AppLangResourceKind.PanelHidden);
         AutomationProperties.SetItemStatus(button, AppLangResources.Get(status));
+    }
+
+    private void SyncTitleBarPanes()
+    {
+        SyncPaneButton(HostsActivity, WorkspaceView.HostsPaneState);
+        SyncPaneButton(LogsActivity, WorkspaceView.LogsPaneState);
+        SyncPaneButton(AgentActivity, WorkspaceView.AgentPaneState);
     }
 
     private void OnToggleHostsPane(object? sender, RoutedEventArgs e) => WorkspaceView.ToggleHostsPane();

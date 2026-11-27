@@ -23,7 +23,6 @@ insert_final_newline = true
 trim_trailing_whitespace = true
 indent_style = space
 indent_size = 4
-max_line_length = 120
 
 [*.{axaml,xaml,csproj,props,targets,slnx,json,yml,yaml}]
 indent_size = 4
@@ -134,6 +133,7 @@ dotnet_style_prefer_auto_properties = true:warning
 dotnet_style_prefer_simplified_interpolation = true:warning
 dotnet_style_prefer_collection_expression = when_types_loosely_match:suggestion
 csharp_style_implicit_object_creation_when_type_is_apparent = true:suggestion
+resharper_arrange_object_creation_when_type_not_evident_highlighting = none
 dotnet_style_prefer_is_null_check_over_reference_equality_method = true:suggestion
 csharp_style_prefer_readonly_struct = true:suggestion
 csharp_style_prefer_readonly_struct_member = true:suggestion
@@ -243,14 +243,10 @@ dotnet_diagnostic.CA2208.severity = warning      # ArgumentException 参数名�
 dotnet_diagnostic.CA2211.severity = warning      # 非常量字段不应公开可见
 
 # 误报较多或涉及签名/生命周期变更：保留提示
-dotnet_diagnostic.CA1001.severity = suggestion   # DI 生命周期托管的 IDisposable 字段误报较多
 dotnet_diagnostic.CA1063.severity = suggestion   # Dispose 模式
 dotnet_diagnostic.CA1068.severity = suggestion   # CancellationToken 放参数最后
 dotnet_diagnostic.CA1816.severity = suggestion   # GC.SuppressFinalize
-dotnet_diagnostic.CA1822.severity = suggestion   # Avalonia 编译绑定与 XAML 事件处理需要实例成员
-dotnet_diagnostic.CA2000.severity = suggestion   # Dispose 所有权分析误报较多
 dotnet_diagnostic.CA2016.severity = suggestion   # 透传 CancellationToken
-dotnet_diagnostic.CA2213.severity = suggestion   # 可释放字段未释放（误报较多）
 
 # 全球化/本地化：桌面应用不强制逐处传 IFormatProvider / StringComparison
 dotnet_diagnostic.CA1304.severity = none
@@ -261,13 +257,34 @@ dotnet_diagnostic.CA1310.severity = suggestion
 dotnet_diagnostic.CA1311.severity = none
 
 # 桌面端与 DI 应用不适用的规则
+dotnet_diagnostic.CA1001.severity = none         # DI 生命周期托管的 IDisposable 字段误报较多
 dotnet_diagnostic.CA1031.severity = none         # UI / 后台循环需要捕获通用异常
 dotnet_diagnostic.CA1062.severity = none         # 已由 Nullable 引用类型覆盖
 dotnet_diagnostic.CA1303.severity = none         # 不强制字面量走资源表
 dotnet_diagnostic.CA1812.severity = none         # DI 反射/源生成实例化的 internal 类
+dotnet_diagnostic.CA1822.severity = none         # Avalonia 编译绑定与 XAML 事件处理需要实例成员
 dotnet_diagnostic.CA1848.severity = none         # 不强制全量使用 LoggerMessage 委托
+dotnet_diagnostic.CA2000.severity = none         # 跨方法移交所有权时 Dispose 分析误报较多
 dotnet_diagnostic.CA2007.severity = none         # 桌面应用不需要 ConfigureAwait(false)
+dotnet_diagnostic.CA2213.severity = none         # 异步任务 finally 释放字段时误报较多
 dotnet_diagnostic.CA5394.severity = none         # 非加密用途 Random
+
+#---------------------------------------------------------------------------------- 成员排序（StyleCop.Analyzers）
+# 关闭其余 StyleCop 规则避免与本文件的规则冲突，仅保留 5 级成员排序约束：
+# 种类（字段->构造->属性->事件->方法->嵌套类）-> 可见性（public->internal->protected->private）-> const -> static -> readonly
+dotnet_analyzer_diagnostic.category-StyleCop.CSharp.DocumentationRules.severity = none
+dotnet_analyzer_diagnostic.category-StyleCop.CSharp.LayoutRules.severity = none
+dotnet_analyzer_diagnostic.category-StyleCop.CSharp.MaintainabilityRules.severity = none
+dotnet_analyzer_diagnostic.category-StyleCop.CSharp.NamingRules.severity = none
+dotnet_analyzer_diagnostic.category-StyleCop.CSharp.OrderingRules.severity = none
+dotnet_analyzer_diagnostic.category-StyleCop.CSharp.ReadabilityRules.severity = none
+dotnet_analyzer_diagnostic.category-StyleCop.CSharp.SpacingRules.severity = none
+dotnet_analyzer_diagnostic.category-StyleCop.CSharp.SpecialRules.severity = none
+dotnet_diagnostic.SA1201.severity = warning
+dotnet_diagnostic.SA1202.severity = warning
+dotnet_diagnostic.SA1203.severity = warning
+dotnet_diagnostic.SA1204.severity = warning
+dotnet_diagnostic.SA1214.severity = warning
 
 #---------------------------------------------------------------------------------- XML 文档注释
 # GenerateDocumentationFile 仅用于让 IDE0005 生效，不强制补全文档注释

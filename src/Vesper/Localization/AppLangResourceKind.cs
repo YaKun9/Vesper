@@ -174,7 +174,7 @@ public enum AppLangResourceKind
     IncompleteCredentialVault,
     EmptyCredentialVault,
     InvalidCredentialKeyLength,
-    LegacyCredentialCleanupFailed,
+    PreviousCredentialRevisionCleanupFailed,
     ConfigurationConflict,
     ApprovalExpired,
     AwaitingApproval,

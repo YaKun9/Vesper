@@ -9,19 +9,38 @@ internal static class TerminalFonts
     // GeistMonoFontCollection 注册这个来源，FamilyNames 只会保留字体名称。
     private const string EmbeddedGeistMono = "fonts:GeistMono#Geist Mono";
 
+    private static readonly string[] _recommendations =
+    [
+        "jetbrainsmono",
+        "jetbrainsmononl",
+        "firacode",
+        "cascadiamono",
+        "caskaydiamono",
+        "cascadiacode",
+        "caskaydiacove",
+        "sfmono",
+        "menlo",
+        "monaco",
+        "meslolgs",
+        "maplemono",
+        "sarasamonosc",
+        "lxgwwenkaimono",
+        "hack",
+        "sourcecodepro",
+        "saucecodepro",
+        "ibmplexmono",
+        "consolas",
+        "ubuntumono",
+        "dejavusansmono",
+        "liberationmono",
+        "couriernew",
+    ];
+
     internal static FontFamily DefaultFamily { get; } =
         TerminalView.FontFamilyProperty.GetDefaultValue(typeof(TerminalView));
 
-    private static readonly string _defaultChain =
+    private static string DefaultChain { get; } =
         string.Join(", ", DefaultFamily.FamilyNames.Skip(1).Prepend(EmbeddedGeistMono));
-
-    private static readonly string[] _recommendations =
-    [
-        "jetbrainsmono", "jetbrainsmononl", "firacode", "cascadiamono", "caskaydiamono",
-        "cascadiacode", "caskaydiacove", "sfmono", "menlo", "monaco", "meslolgs", "maplemono",
-        "sarasamonosc", "lxgwwenkaimono", "hack", "sourcecodepro", "saucecodepro", "ibmplexmono",
-        "consolas", "ubuntumono", "dejavusansmono", "liberationmono", "couriernew"
-    ];
 
     internal static FontFamily Resolve(string preference, IFontCollection installed)
     {
@@ -34,9 +53,7 @@ internal static class TerminalFonts
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-        return families.Length == 0
-            ? DefaultFamily
-            : new FontFamily(string.Join(", ", families.Append(_defaultChain)));
+        return families.Length == 0 ? DefaultFamily : new FontFamily(string.Join(", ", families.Append(DefaultChain)));
     }
 
     internal static IEnumerable<string> GetInstalledFontNames(IFontCollection installed) => installed
@@ -45,11 +62,11 @@ internal static class TerminalFonts
             !name.Any(char.IsControl) &&
             !name.Contains('#') &&
             !string.Equals(name, FontFamily.DefaultFontFamilyName, StringComparison.OrdinalIgnoreCase))
-        .Distinct(StringComparer.OrdinalIgnoreCase)
-        .Select(name => (Name: name, Rank: GetRecommendationRank(name)))
-        .OrderBy(font => font.Rank < 0 ? int.MaxValue : font.Rank)
-        .ThenBy(font => font.Name, StringComparer.OrdinalIgnoreCase)
-        .Select(font => font.Name);
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(name => (Name: name, Rank: GetRecommendationRank(name)))
+            .OrderBy(font => font.Rank < 0 ? int.MaxValue : font.Rank)
+            .ThenBy(font => font.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(font => font.Name);
 
     private static string? ResolveSystemName(IFontCollection installed, string name)
     {

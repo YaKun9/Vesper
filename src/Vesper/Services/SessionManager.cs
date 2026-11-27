@@ -13,21 +13,6 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
 {
     private const int MaxLogEntries = 500;
 
-    /// <summary>所有打开的终端会话标签页（双向绑定至 DockLayout.DocumentsSource）。</summary>
-    public ObservableCollection<SshSessionService> Sessions { get; } = [];
-
-    public ObservableCollection<LogEntry> Logs { get; } = [];
-
-    [ObservableProperty]
-    private SshSessionService? _activeSession;
-
-    /// <summary>是否开启多会话广播键入（向当前终端输入时同步广播至所有已连接的 SSH 会话）。</summary>
-    [ObservableProperty]
-    private bool _isBroadcastEnabled;
-
-    /// <summary>请求视图层将指定的会话 DockPane 激活并置前。</summary>
-    public event Action<SshSessionService>? ActivationRequested;
-
     public SessionManager()
     {
         Sessions.CollectionChanged += OnSessionsCollectionChanged;
@@ -36,13 +21,20 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
             AppLangResources.Get(AppLangResourceKind.WorkspaceReady));
     }
 
-    partial void OnIsBroadcastEnabledChanged(bool value)
-    {
-        AppendLog(
-            AppLangResources.Get(AppLangResourceKind.LogSourceSystem),
-            AppLangResources.Get(value ? AppLangResourceKind.BroadcastEnabled : AppLangResourceKind.BroadcastDisabled),
-            value ? LogLevel.Warning : LogLevel.Info);
-    }
+    /// <summary>请求视图层将指定的会话 DockPane 激活并置前。</summary>
+    public event Action<SshSessionService>? ActivationRequested;
+
+    /// <summary>所有打开的终端会话标签页（双向绑定至 DockLayout.DocumentsSource）。</summary>
+    public ObservableCollection<SshSessionService> Sessions { get; } = [];
+
+    public ObservableCollection<LogEntry> Logs { get; } = [];
+
+    [ObservableProperty]
+    public partial SshSessionService? ActiveSession { get; set; }
+
+    /// <summary>是否开启多会话广播键入（向当前终端输入时同步广播至所有已连接的 SSH 会话）。</summary>
+    [ObservableProperty]
+    public partial bool IsBroadcastEnabled { get; set; }
 
     public SshSessionService CreateSession(HostProfile profile, bool activate = true)
     {
@@ -161,6 +153,23 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
         }
     }
 
+    public void Dispose()
+    {
+        foreach (var session in Sessions.ToArray())
+        {
+            CleanupSession(session);
+        }
+        Sessions.Clear();
+    }
+
+    partial void OnIsBroadcastEnabledChanged(bool value)
+    {
+        AppendLog(
+            AppLangResources.Get(AppLangResourceKind.LogSourceSystem),
+            AppLangResources.Get(value ? AppLangResourceKind.BroadcastEnabled : AppLangResourceKind.BroadcastDisabled),
+            value ? LogLevel.Warning : LogLevel.Info);
+    }
+
     private void AddLogCore(LogEntry entry)
     {
         Logs.Add(entry);
@@ -197,14 +206,5 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
         {
             ActiveSession = Sessions.LastOrDefault();
         }
-    }
-
-    public void Dispose()
-    {
-        foreach (var session in Sessions.ToArray())
-        {
-            CleanupSession(session);
-        }
-        Sessions.Clear();
     }
 }

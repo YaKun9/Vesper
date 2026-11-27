@@ -41,9 +41,9 @@ public static partial class CredentialVault
         var payload = new VaultPayload
         {
             AiApiKey = settings.Ai.ApiKey,
-            HostPasswords = settings.Hosts
-                .Where(h => !string.IsNullOrEmpty(h.Password))
-                .ToDictionary(h => h.Id, h => h.Password)
+            HostPasswords = settings
+                .Hosts.Where(h => !string.IsNullOrEmpty(h.Password))
+                .ToDictionary(h => h.Id, h => h.Password),
         };
 
         var json = JsonSerializer.Serialize(payload, VaultJsonContext.Default.VaultPayload);
@@ -70,7 +70,8 @@ public static partial class CredentialVault
     private static byte[] ReadMasterKey(string path)
     {
         var key = File.ReadAllBytes(path);
-        return key.Length == KeySize ? key
+        return key.Length == KeySize
+            ? key
             : throw new InvalidDataException(AppLangResources.Get(AppLangResourceKind.InvalidCredentialKeyLength));
     }
 
@@ -83,7 +84,12 @@ public static partial class CredentialVault
 
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var key = RandomNumberGenerator.GetBytes(KeySize);
-        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew,
+            Access = FileAccess.Write,
+            Share = FileShare.None,
+        };
         if (!OperatingSystem.IsWindows())
         {
             options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
@@ -103,7 +109,5 @@ public static partial class CredentialVault
 
     [JsonSourceGenerationOptions(WriteIndented = false)]
     [JsonSerializable(typeof(VaultPayload))]
-    internal sealed partial class VaultJsonContext : JsonSerializerContext
-    {
-    }
+    internal sealed partial class VaultJsonContext : JsonSerializerContext { }
 }

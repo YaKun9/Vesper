@@ -1017,10 +1017,10 @@
                 <target>The vault master key has an invalid length.</target>
             </segment>
         </unit>
-        <unit id="LegacyCredentialCleanupFailed">
+        <unit id="PreviousCredentialRevisionCleanupFailed">
             <segment>
-                <source>无法清理旧版凭据文件：{0}</source>
-                <target>Could not remove the legacy credentials file: {0}</target>
+                <source>无法删除上一次保存的凭据文件：{0}</source>
+                <target>Could not delete the credentials file from the previous save: {0}</target>
             </segment>
         </unit>
         <unit id="ConfigurationConflict">

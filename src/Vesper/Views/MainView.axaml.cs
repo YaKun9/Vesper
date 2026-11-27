@@ -34,19 +34,9 @@ public partial class MainView : UserControl
         InitializeComponent();
         _declaredLayout = Dock.SaveLayout();
 
-        var settings = AppSettings.Current;
-        if (settings.DockLayout is { } saved)
+        if (AppSettings.Current.DockLayout is { } saved)
         {
-            // Arc 按 JSON 字符串保存所有位置的窗格 ID，包括浮动、自动隐藏和已关闭的窗格。
-            if (saved.Contains("\"ai-settings\"", StringComparison.Ordinal))
-            {
-                settings.DockLayout = _declaredLayout;
-                settings.TrySavePreferences();
-            }
-            else
-            {
-                Dock.LoadLayout(saved);
-            }
+            Dock.LoadLayout(saved);
         }
 
         Dock.LayoutChanged += (_, _) =>
@@ -68,6 +58,32 @@ public partial class MainView : UserControl
             pane.DetachedFromVisualTree += OnActivityPaneVisualTreeChanged;
         }
         SyncActivityBar();
+    }
+
+    public event Action? PaneStatesChanged;
+
+    public (bool Shown, bool Active) HostsPaneState => GetPaneState(HostsPane);
+
+    public (bool Shown, bool Active) LogsPaneState => GetPaneState(LogsPane);
+
+    public (bool Shown, bool Active) AgentPaneState => GetPaneState(AgentPane);
+
+    private Window DialogOwner => (Window)TopLevel.GetTopLevel(this)!;
+
+    public void ToggleHostsPane() => TogglePane(HostsPane);
+
+    public void ToggleLogsPane() => TogglePane(LogsPane);
+
+    public void ToggleAgentPane() => TogglePane(AgentPane);
+
+    public async void OpenSettings()
+    {
+        var vm = (MainViewModel)DataContext!;
+        var dialog = new GlobalSettingsWindow { DataContext = vm.CreateGlobalSettings() };
+        if (await dialog.ShowDialog<bool>(DialogOwner))
+        {
+            Dock.LoadLayout(_declaredLayout);
+        }
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -343,10 +359,7 @@ public partial class MainView : UserControl
     {
         var vm = (MainViewModel)DataContext!;
         var host = ((TKCode.Arc.Button)sender!).CommandParameter as HostProfile;
-        var dialog = new HostEditorWindow
-        {
-            DataContext = vm.CreateHostEditor(host)
-        };
+        var dialog = new HostEditorWindow { DataContext = vm.CreateHostEditor(host) };
         var title = host is null ? AppLangResourceKind.AddHost : AppLangResourceKind.EditHost;
         dialog.Bind(Window.TitleProperty, new DynamicResourceExtension(AppLangResources.Key(title)));
 
@@ -356,14 +369,6 @@ public partial class MainView : UserControl
         }
     }
 
-    public event Action? PaneStatesChanged;
-
-    public (bool Shown, bool Active) HostsPaneState => GetPaneState(HostsPane);
-
-    public (bool Shown, bool Active) LogsPaneState => GetPaneState(LogsPane);
-
-    public (bool Shown, bool Active) AgentPaneState => GetPaneState(AgentPane);
-
     private (bool Shown, bool Active) GetPaneState(DockPane pane)
     {
         var shown = IsPaneShown(pane);
@@ -371,19 +376,14 @@ public partial class MainView : UserControl
     }
 
     private bool IsPaneShown(DockPane pane) =>
-        pane.IsAttachedToVisualTree() && pane.IsEffectivelyVisible &&
-        (pane.State != DockPaneState.AutoHidden || ReferenceEquals(Dock.ActivePane, pane));
+        pane.IsAttachedToVisualTree()
+        && pane.IsEffectivelyVisible
+        && (pane.State != DockPaneState.AutoHidden || ReferenceEquals(Dock.ActivePane, pane));
 
     private void OnActivityPaneVisualTreeChanged(object? sender, VisualTreeAttachmentEventArgs e) =>
         Dispatcher.UIThread.Post(SyncActivityBar, DispatcherPriority.Loaded);
 
     private void SyncActivityBar() => PaneStatesChanged?.Invoke();
-
-    public void ToggleHostsPane() => TogglePane(HostsPane);
-
-    public void ToggleLogsPane() => TogglePane(LogsPane);
-
-    public void ToggleAgentPane() => TogglePane(AgentPane);
 
     private void TogglePane(DockPane pane)
     {
@@ -497,16 +497,4 @@ public partial class MainView : UserControl
 
         centerNode.Size = Math.Max(10d, 100d - assigned);
     }
-
-    public async void OpenSettings()
-    {
-        var vm = (MainViewModel)DataContext!;
-        var dialog = new GlobalSettingsWindow { DataContext = vm.CreateGlobalSettings() };
-        if (await dialog.ShowDialog<bool>(DialogOwner))
-        {
-            Dock.LoadLayout(_declaredLayout);
-        }
-    }
-
-    private Window DialogOwner => (Window)TopLevel.GetTopLevel(this)!;
 }

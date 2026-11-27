@@ -17,20 +17,26 @@ public interface ISettingsStore
 /// <summary>Keeps the settings in a file (the desktop default).</summary>
 public sealed class FileSettingsStore(string path, string? keyPath = null) : ISettingsStore
 {
-    /// <summary>The file.</summary>
-    public string Path { get; } = path;
-
     private readonly string _keyPath = keyPath ?? System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vesper", ".vault.key");
 
-    private string VaultPath(Guid revision) => System.IO.Path.Combine(
-        System.IO.Path.GetDirectoryName(Path)!, $"credentials-{revision:N}.bin");
+    /// <summary>The file.</summary>
+    public string Path { get; } = path;
 
     public string? Read()
     {
-        try { return File.ReadAllText(Path); }
-        catch (FileNotFoundException) { return null; } // 尚未保存过配置。
-        catch (DirectoryNotFoundException) { return null; } // 首次启动。
+        try
+        {
+            return File.ReadAllText(Path);
+        }
+        catch (FileNotFoundException)
+        {
+            return null;
+        } // 尚未保存过配置。
+        catch (DirectoryNotFoundException)
+        {
+            return null;
+        } // 首次启动。
     }
 
     public void PopulateSecrets(AppSettings settings)
@@ -38,16 +44,6 @@ public sealed class FileSettingsStore(string path, string? keyPath = null) : ISe
         if (settings.CredentialRevision is { } revision)
         {
             CredentialVault.PopulateSecrets(settings, VaultPath(revision), _keyPath);
-            return;
-        }
-
-        // 仅迁移旧格式；已有修订的配置绝不尝试其他密文。
-        var legacy = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Path)!, "credentials.bin");
-        if (File.Exists(legacy))
-        {
-            CredentialVault.PopulateSecrets(settings, legacy, _keyPath);
-            SaveConfiguration(settings);
-            File.Delete(legacy);
         }
     }
 
@@ -81,7 +77,7 @@ public sealed class FileSettingsStore(string path, string? keyPath = null) : ISe
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             System.Diagnostics.Trace.TraceWarning(
-                AppLangResources.Format(AppLangResourceKind.LegacyCredentialCleanupFailed, e.Message));
+                AppLangResources.Format(AppLangResourceKind.PreviousCredentialRevisionCleanupFailed, e.Message));
         }
     }
 
@@ -90,9 +86,15 @@ public sealed class FileSettingsStore(string path, string? keyPath = null) : ISe
     private static Guid? ReadRevision(string json)
     {
         using var doc = System.Text.Json.JsonDocument.Parse(json);
-        return doc.RootElement.TryGetProperty(nameof(AppSettings.CredentialRevision), out var id) &&
-            id.ValueKind != System.Text.Json.JsonValueKind.Null ? id.GetGuid() : null;
+        return
+            doc.RootElement.TryGetProperty(nameof(AppSettings.CredentialRevision), out var id)
+            && id.ValueKind != System.Text.Json.JsonValueKind.Null
+            ? id.GetGuid()
+            : null;
     }
+
+    private string VaultPath(Guid revision) =>
+        System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Path)!, $"credentials-{revision:N}.bin");
 
     private void WriteRevision(string json, Guid? expected)
     {
@@ -113,11 +115,12 @@ public sealed class FileSettingsStore(string path, string? keyPath = null) : ISe
 /// <summary>Keeps the settings in memory only, for tests and previews.</summary>
 public sealed class MemorySettingsStore : ISettingsStore
 {
+    private string _apiKey = string.Empty;
+
+    private Dictionary<string, string> _passwords = [];
+
     /// <summary>The last text written, or null.</summary>
     public string? Json { get; set; }
-
-    private string _apiKey = string.Empty;
-    private Dictionary<string, string> _passwords = [];
 
     public void PopulateSecrets(AppSettings settings)
     {

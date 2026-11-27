@@ -7,12 +7,12 @@ namespace Vesper.Views;
 
 public partial class HostEditorWindow : ArcWindow
 {
-    private HostEditorViewModel ViewModel => (HostEditorViewModel)DataContext!;
-
     public HostEditorWindow()
     {
         InitializeComponent();
     }
+
+    private HostEditorViewModel ViewModel => (HostEditorViewModel)DataContext!;
 
     protected override void OnOpened(EventArgs e)
     {

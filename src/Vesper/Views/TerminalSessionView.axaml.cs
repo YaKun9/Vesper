@@ -44,10 +44,7 @@ public partial class TerminalSessionView : UserControl
         base.OnDetachedFromVisualTree(e);
     }
 
-    private void OnDataContextChanged(object? sender, EventArgs e)
-    {
-        BindSession(DataContext as SshSessionService);
-    }
+    private void OnDataContextChanged(object? sender, EventArgs e) => BindSession(DataContext as SshSessionService);
 
     private void BindSession(SshSessionService? next)
     {
@@ -82,10 +79,8 @@ public partial class TerminalSessionView : UserControl
         _session = null;
     }
 
-    private void OnTerminalFrameUpdated(FrameSnapshot snapshot)
-    {
+    private void OnTerminalFrameUpdated(FrameSnapshot snapshot) =>
         Dispatcher.UIThread.Post(() => Terminal.Snapshot = snapshot, DispatcherPriority.Render);
-    }
 
     private void ApplyTerminalAppearance()
     {
@@ -98,10 +93,7 @@ public partial class TerminalSessionView : UserControl
         SyncSizeToSession(Terminal.Bounds.Size);
     }
 
-    private void OnTerminalSizeChanged(object? sender, SizeChangedEventArgs e)
-    {
-        SyncSizeToSession(e.NewSize);
-    }
+    private void OnTerminalSizeChanged(object? sender, SizeChangedEventArgs e) => SyncSizeToSession(e.NewSize);
 
     private void OnTerminalPointerChanged(object? sender, TerminalPointerEventArgs e)
     {
@@ -171,7 +163,7 @@ public partial class TerminalSessionView : UserControl
             return;
         }
 
-        string? seq = e.Key switch
+        var seq = e.Key switch
         {
             Key.Enter => "\r",
             Key.Back => "\x7f",
@@ -199,7 +191,7 @@ public partial class TerminalSessionView : UserControl
             Key.F10 => "\x1b[21~",
             Key.F11 => "\x1b[23~",
             Key.F12 => "\x1b[24~",
-            _ => null
+            _ => null,
         };
 
         if (seq is not null)

@@ -18,3 +18,8 @@
 - 所有 JSON 序列化必须走 `System.Text.Json` 源生成（`JsonSerializerContext`），禁止无参 `JsonSerializer.Serialize` / `Deserialize`。
 - 所有 `.axaml` 保持编译期绑定（全局已开启 `AvaloniaUseCompiledBindingsByDefault`），禁止在页面或控件中局部写 `x:CompileBindings="False"`。
 
+## 模块边界与拆分
+
+- `Renci.SshNet` 连接与流资源独占于 `SshTransport`（禁止引用 `Avalonia.*`、`ObservableObject`、`BadgeTone`）；`SshSessionService` 不直接持有底层 SSH/SFTP 连接对象，具体连接代际号、读缓冲同步消费与非阻塞关页释放顺序见[会话传输边界决定](.agents/notes/implemented/module-boundaries-and-session-split.md)。
+- 单类达到约 400 行且准备新增独立职责时，先评估抽离协作者类再继续开发；禁止用无意义的 `partial class` 拆文件规避规模评审（源生成器必需的 `partial` 除外）。
+

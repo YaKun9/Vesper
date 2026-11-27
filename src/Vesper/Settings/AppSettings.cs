@@ -21,13 +21,14 @@ public sealed class AppSettings
 
     private ISettingsStore _store = null!;
 
+    public event Action? TerminalAppearanceChanged;
+    internal event Action? TerminalColorsChanged;
+
     public static AppSettings Current => field ??= Load(Store);
 
     public static string DefaultPath { get; } = Path.Combine(
-        Environment.GetFolderPath(
-            Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify),
-        "Vesper",
-        "settings.json");
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify),
+        "Vesper", "settings.json");
 
     public static ISettingsStore Store { get; set; } = new FileSettingsStore(DefaultPath);
 
@@ -152,22 +153,6 @@ public sealed class AppSettings
         }
     } = 5000;
 
-    public event Action? TerminalAppearanceChanged;
-    internal event Action? TerminalColorsChanged;
-
-    internal TerminalColors ResolveTerminalColors() =>
-        TerminalColorSchemes.Resolve(TerminalColorScheme, ArcTheme.Manager.IsDark);
-
-    private void NotifyTerminalColorsChanged()
-    {
-        TerminalColorsChanged?.Invoke();
-        TerminalAppearanceChanged?.Invoke();
-    }
-
-    public FontFamily ResolveTerminalFontFamily() => TerminalFontFamily.Length == 0
-        ? TerminalFonts.DefaultFamily
-        : TerminalFonts.Resolve(TerminalFontFamily, FontManager.Current.SystemFonts);
-
     public List<HostProfile> Hosts { get; set; } =
     [
         new HostProfile
@@ -176,8 +161,8 @@ public sealed class AppSettings
             Host = "127.0.0.1",
             Port = 22,
             Username = "root",
-            Tag = "Local"
-        }
+            Tag = "Local",
+        },
     ];
 
     public AiSettings Ai { get; set; } = new();
@@ -185,52 +170,18 @@ public sealed class AppSettings
     public static AppSettings Load(ISettingsStore store)
     {
         var json = store.Read();
-        var settings = json is null ? new AppSettings()
-            : JsonSerializer.Deserialize(json, AppSettingsJsonContext.Default.AppSettings)
-                ?? throw new JsonException(AppLangResources.Get(AppLangResourceKind.EmptySettingsFile));
+        var settings = json is null
+            ? new AppSettings()
+            : JsonSerializer.Deserialize(json, AppSettingsJsonContext.Default.AppSettings) ?? throw new JsonException(AppLangResources.Get(AppLangResourceKind.EmptySettingsFile));
         settings._store = store;
-        if (json is null)
+        if (json is not null)
         {
-            return settings;
-        }
-        store.PopulateSecrets(settings);
-
-        // 旧原型直接写入 Password / ApiKey。只在加载边界导入一次；
-        // 新密文就绪后才原子替换原文件，迁移失败时原始数据仍可恢复。
-        if (settings.CredentialRevision is null && settings.ImportPlaintextSecrets(json))
-        {
-            store.SaveConfiguration(settings);
+            store.PopulateSecrets(settings);
         }
         return settings;
     }
 
-    private bool ImportPlaintextSecrets(string json)
-    {
-        using var document = JsonDocument.Parse(json);
-        var root = document.RootElement;
-        var migrate = false;
-        if (root.TryGetProperty(nameof(Ai), out var ai) && ai.TryGetProperty("ApiKey", out var key))
-        {
-            Ai.ApiKey = key.GetString() ?? string.Empty;
-            migrate = true;
-        }
-        if (root.TryGetProperty(nameof(Hosts), out var hosts))
-        {
-            var index = 0;
-            foreach (var host in hosts.EnumerateArray())
-            {
-                if (host.TryGetProperty("Password", out var password))
-                {
-                    Hosts[index].Password = password.GetString() ?? string.Empty;
-                    migrate = true;
-                }
-                index++;
-            }
-        }
-        return migrate;
-    }
-
-    internal string ToJson() => JsonSerializer.Serialize(this, AppSettingsJsonContext.Default.AppSettings);
+    public FontFamily ResolveTerminalFontFamily() => TerminalFontFamily.Length == 0 ? TerminalFonts.DefaultFamily : TerminalFonts.Resolve(TerminalFontFamily, FontManager.Current.SystemFonts);
 
     /// <summary>
     /// 显式保存配置与加密凭据（用于「保存主机」「保存 AI 配置」）。若磁盘写入失败则直接抛出异常由调用方提示用户。
@@ -291,6 +242,16 @@ public sealed class AppSettings
             TrySavePreferences();
         };
     }
+
+    internal TerminalColors ResolveTerminalColors() => TerminalColorSchemes.Resolve(TerminalColorScheme, ArcTheme.Manager.IsDark);
+
+    internal string ToJson() => JsonSerializer.Serialize(this, AppSettingsJsonContext.Default.AppSettings);
+
+    private void NotifyTerminalColorsChanged()
+    {
+        TerminalColorsChanged?.Invoke();
+        TerminalAppearanceChanged?.Invoke();
+    }
 }
 
 public sealed class WindowPlacement
@@ -312,7 +273,7 @@ public sealed class WindowPlacement
                 Y = previous.Y,
                 Width = previous.Width,
                 Height = previous.Height,
-                IsMaximized = true
+                IsMaximized = true,
             };
         }
         return new WindowPlacement
@@ -321,7 +282,7 @@ public sealed class WindowPlacement
             Y = window.Position.Y,
             Width = window.ClientSize.Width,
             Height = window.ClientSize.Height,
-            IsMaximized = maximized
+            IsMaximized = maximized,
         };
     }
 
@@ -351,6 +312,4 @@ public sealed class WindowPlacement
 
 [JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(AppSettings))]
-internal sealed partial class AppSettingsJsonContext : JsonSerializerContext
-{
-}
+internal sealed partial class AppSettingsJsonContext : JsonSerializerContext { }

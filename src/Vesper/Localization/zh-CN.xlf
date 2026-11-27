@@ -847,9 +847,9 @@
                 <source>保险箱主密钥长度不正确。</source>
             </segment>
         </unit>
-        <unit id="LegacyCredentialCleanupFailed">
+        <unit id="PreviousCredentialRevisionCleanupFailed">
             <segment>
-                <source>无法清理旧版凭据文件：{0}</source>
+                <source>无法删除上一次保存的凭据文件：{0}</source>
             </segment>
         </unit>
         <unit id="ConfigurationConflict">
