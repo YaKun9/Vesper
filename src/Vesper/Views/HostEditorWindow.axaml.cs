@@ -1,6 +1,10 @@
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using TKCode.Arc;
 using TKCode.Arc.Localization;
+using Vesper.Localization;
+using Vesper.Models;
+using Vesper.Services;
 using Vesper.ViewModels;
 
 namespace Vesper.Views;
@@ -27,6 +31,65 @@ public partial class HostEditorWindow : ArcWindow
     }
 
     private void OnLanguageChanged(object? sender, LanguageChangedEventArgs e) => ViewModel.RefreshLanguage();
+
+    private async void OnSelectPrivateKeyFile(object? sender, RoutedEventArgs e)
+    {
+        var button = (Button)sender!;
+        if (!button.IsEnabled)
+        {
+            return;
+        }
+
+        button.IsEnabled = false;
+        try
+        {
+            await SelectPrivateKeyFileAsync();
+        }
+        finally
+        {
+            button.IsEnabled = true;
+        }
+    }
+
+    private async Task SelectPrivateKeyFileAsync()
+    {
+        ViewModel.PrivateKeyPickerErrorKind = null;
+        var options = new FilePickerOpenOptions
+        {
+            Title = AppLangResources.Get(AppLangResourceKind.SelectPrivateKeyFile),
+            AllowMultiple = false,
+        };
+
+        IReadOnlyList<IStorageFile> files;
+        try
+        {
+            files = await StorageProvider.OpenFilePickerAsync(options);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            AppLogFile.Current.Write("Hosts", "Failed to open the private key file picker.", LogLevel.Error, ex);
+            ViewModel.PrivateKeyPickerErrorKind = AppLangResourceKind.PrivateKeyPickerFailed;
+            return;
+        }
+
+        if (files.Count == 0)
+        {
+            return;
+        }
+
+        using var file = files[0];
+        if (file.TryGetLocalPath() is not { } path)
+        {
+            ViewModel.PrivateKeyPickerErrorKind = AppLangResourceKind.PrivateKeyLocalPathUnavailable;
+            return;
+        }
+
+        ViewModel.PrivateKeyPath = path;
+    }
 
     private void OnSave(object? sender, RoutedEventArgs e)
     {

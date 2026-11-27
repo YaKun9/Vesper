@@ -1,6 +1,7 @@
 <arc:ArcWindow xmlns="https://github.com/avaloniaui"
                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+               xmlns:lucide="https://github.com/AIDotNet/TKCode.Arc/lucide"
                xmlns:loc="using:Vesper.Localization"
                xmlns:vm="using:Vesper.ViewModels"
                x:Class="Vesper.Views.HostEditorWindow"
@@ -51,7 +52,19 @@
         <arc:Input Label="{loc:AppLangResource PrivateKeyPath}"
                    Size="Small"
                    Text="{Binding PrivateKeyPath}"
-                   Placeholder="{loc:AppLangResource PrivateKeyPathExample}" />
+                   ErrorMessage="{Binding PrivateKeyPickerError}"
+                   Placeholder="{loc:AppLangResource PrivateKeyPathExample}">
+            <arc:Input.Suffix>
+                <arc:Button Variant="Text"
+                            Size="Small"
+                            Padding="4,0"
+                            AutomationProperties.Name="{loc:AppLangResource SelectPrivateKeyFile}"
+                            ToolTip.Tip="{loc:AppLangResource SelectPrivateKeyFile}"
+                            Click="OnSelectPrivateKeyFile">
+                    <lucide:LucideIcon Kind="FolderOpen" Size="16" />
+                </arc:Button>
+            </arc:Input.Suffix>
+        </arc:Input>
 
         <TextBlock IsVisible="{Binding HasError}"
                    Text="{Binding Error}"

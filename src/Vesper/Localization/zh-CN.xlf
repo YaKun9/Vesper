@@ -291,6 +291,21 @@
                 <source>私钥路径（可选）</source>
             </segment>
         </unit>
+        <unit id="SelectPrivateKeyFile">
+            <segment>
+                <source>选择私钥文件</source>
+            </segment>
+        </unit>
+        <unit id="PrivateKeyPickerFailed">
+            <segment>
+                <source>无法打开文件选择器。请手动输入私钥路径。</source>
+            </segment>
+        </unit>
+        <unit id="PrivateKeyLocalPathUnavailable">
+            <segment>
+                <source>无法获取所选文件的本地路径。请手动输入私钥路径。</source>
+            </segment>
+        </unit>
         <unit id="Delete">
             <segment>
                 <source>删除</source>

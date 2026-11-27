@@ -46,10 +46,16 @@ public sealed partial class HostEditorViewModel : ObservableObject
     [ObservableProperty]
     public partial string PrivateKeyPath { get; set; }
 
+    public string PrivateKeyPickerError => PrivateKeyPickerErrorKind is { } kind ? AppLangResources.Get(kind) : string.Empty;
+
     public string Error => _errorKind is { } kind ? AppLangResources.Get(kind) : string.Empty;
     public bool HasError => _errorKind is not null;
 
     public bool CanDelete => _original is not null;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PrivateKeyPickerError))]
+    internal partial AppLangResourceKind? PrivateKeyPickerErrorKind { get; set; }
 
     internal HostProfile? Save()
     {
@@ -89,7 +95,13 @@ public sealed partial class HostEditorViewModel : ObservableObject
         return false;
     }
 
-    internal void RefreshLanguage() => OnPropertyChanged(nameof(Error));
+    internal void RefreshLanguage()
+    {
+        OnPropertyChanged(nameof(Error));
+        OnPropertyChanged(nameof(PrivateKeyPickerError));
+    }
+
+    partial void OnPrivateKeyPathChanged(string value) => PrivateKeyPickerErrorKind = null;
 
     private void SetError(AppLangResourceKind kind)
     {

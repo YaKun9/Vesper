@@ -349,6 +349,24 @@
                 <target>Private key path (optional)</target>
             </segment>
         </unit>
+        <unit id="SelectPrivateKeyFile">
+            <segment>
+                <source>选择私钥文件</source>
+                <target>Select private key file</target>
+            </segment>
+        </unit>
+        <unit id="PrivateKeyPickerFailed">
+            <segment>
+                <source>无法打开文件选择器。请手动输入私钥路径。</source>
+                <target>Could not open the file picker. Enter the private key path manually.</target>
+            </segment>
+        </unit>
+        <unit id="PrivateKeyLocalPathUnavailable">
+            <segment>
+                <source>无法获取所选文件的本地路径。请手动输入私钥路径。</source>
+                <target>Could not get a local path for this file. Enter the private key path manually.</target>
+            </segment>
+        </unit>
         <unit id="Delete">
             <segment>
                 <source>删除</source>
