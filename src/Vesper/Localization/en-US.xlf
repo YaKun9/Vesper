@@ -339,14 +339,44 @@
         </unit>
         <unit id="HostPassword">
             <segment>
-                <source>密码 / 私钥口令</source>
-                <target>Password / private key passphrase</target>
+                <source>登录密码（可选）</source>
+                <target>Password (optional)</target>
             </segment>
         </unit>
         <unit id="PrivateKeyPath">
             <segment>
                 <source>私钥路径（可选）</source>
                 <target>Private key path (optional)</target>
+            </segment>
+        </unit>
+        <unit id="PrivateKeyPassphrase">
+            <segment>
+                <source>私钥口令（仅本地解锁，可选）</source>
+                <target>Private key passphrase (local unlock only, optional)</target>
+            </segment>
+        </unit>
+        <unit id="LegacyCredentialPrompt">
+            <segment>
+                <source>旧版将登录密码和私钥口令放在同一栏。此主机保存的是哪一种？</source>
+                <target>The previous version used one field for both credentials. Which one did you save for this host?</target>
+            </segment>
+        </unit>
+        <unit id="UseLegacyPassphrase">
+            <segment>
+                <source>用作私钥口令</source>
+                <target>Use as key passphrase</target>
+            </segment>
+        </unit>
+        <unit id="UseLegacyPassword">
+            <segment>
+                <source>用作登录密码</source>
+                <target>Use as login password</target>
+            </segment>
+        </unit>
+        <unit id="ConfirmLegacyCredentialBeforeConnect">
+            <segment>
+                <source>请先编辑此主机，确认旧凭据用于登录还是解锁私钥。</source>
+                <target>Edit this host and choose whether its saved credential is a login password or a private key passphrase.</target>
             </segment>
         </unit>
         <unit id="SelectPrivateKeyFile">
@@ -365,6 +395,12 @@
             <segment>
                 <source>无法获取所选文件的本地路径。请手动输入私钥路径。</source>
                 <target>Could not get a local path for this file. Enter the private key path manually.</target>
+            </segment>
+        </unit>
+        <unit id="PrivateKeyFileNotFound">
+            <segment>
+                <source>找不到私钥文件：{0}</source>
+                <target>Private key file not found: {0}</target>
             </segment>
         </unit>
         <unit id="Delete">

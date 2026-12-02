@@ -122,7 +122,7 @@ public sealed class MemorySettingsStore : ISettingsStore
 {
     private string _apiKey = string.Empty;
 
-    private Dictionary<string, string> _passwords = [];
+    private Dictionary<string, (string Password, string Passphrase, string LegacyCredential)> _credentials = [];
 
     /// <summary>The last text written, or null.</summary>
     public string? Json { get; set; }
@@ -132,16 +132,18 @@ public sealed class MemorySettingsStore : ISettingsStore
         settings.Ai.ApiKey = _apiKey;
         foreach (var host in settings.Hosts)
         {
-            if (_passwords.TryGetValue(host.Id, out var password))
+            if (_credentials.TryGetValue(host.Id, out var credential))
             {
-                host.Password = password;
+                host.Password = credential.Password;
+                host.PrivateKeyPassphrase = credential.Passphrase;
+                host.LegacyCredential = credential.LegacyCredential;
             }
         }
     }
 
     public void SaveConfiguration(AppSettings settings)
     {
-        _passwords = settings.Hosts.ToDictionary(h => h.Id, h => h.Password);
+        _credentials = settings.Hosts.ToDictionary(h => h.Id, h => (h.Password, h.PrivateKeyPassphrase, h.LegacyCredential));
         _apiKey = settings.Ai.ApiKey;
         Write(settings.ToJson());
     }

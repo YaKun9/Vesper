@@ -44,6 +44,7 @@
                        Text="{Binding Username}"
                        Placeholder="{loc:AppLangResource HostUsernameExample}" />
             <arc:PasswordField Grid.Column="1"
+                               IsEnabled="{Binding !NeedsCredentialChoice}"
                                Label="{loc:AppLangResource HostPassword}"
                                Size="Small"
                                Text="{Binding Password}" />
@@ -66,6 +67,27 @@
             </arc:Input.Suffix>
         </arc:Input>
 
+        <arc:PasswordField IsEnabled="{Binding HasPrivateKeyPath}"
+                           IsVisible="{Binding !NeedsCredentialChoice}"
+                           Label="{loc:AppLangResource PrivateKeyPassphrase}"
+                           Size="Small"
+                           Text="{Binding PrivateKeyPassphrase}" />
+
+        <StackPanel IsVisible="{Binding NeedsCredentialChoice}" Spacing="6">
+            <TextBlock Text="{loc:AppLangResource LegacyCredentialPrompt}" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <arc:Button Command="{Binding UseLegacyPassphraseCommand}"
+                            Content="{loc:AppLangResource UseLegacyPassphrase}"
+                            IsEnabled="{Binding HasPrivateKeyPath}"
+                            Size="Small"
+                            Variant="Secondary" />
+                <arc:Button Command="{Binding UseLegacyPasswordCommand}"
+                            Content="{loc:AppLangResource UseLegacyPassword}"
+                            Size="Small"
+                            Variant="Secondary" />
+            </StackPanel>
+        </StackPanel>
+
         <TextBlock IsVisible="{Binding HasError}"
                    Text="{Binding Error}"
                    Foreground="{arc:ArcDesignTokenResource Danger}"
@@ -83,16 +105,22 @@
                             Size="Small"
                             IsCancel="True"
                             Click="OnCancel" />
-                <arc:Button Content="{loc:AppLangResource Save}"
-                            Variant="Secondary"
-                            Size="Small"
+                <arc:Button Click="OnSave"
+                            Content="{loc:AppLangResource Save}"
                             IsDefault="True"
-                            Click="OnSave" />
-                <arc:Button Content="{loc:AppLangResource ConnectInNewTab}"
-                            Variant="Secondary"
+                            IsEnabled="{Binding !NeedsCredentialChoice}"
                             Size="Small"
-                            Click="OnConnectInNewTab" />
-                <arc:Button Content="{loc:AppLangResource Connect}" Variant="Primary" Size="Small" Click="OnConnect" />
+                            Variant="Secondary" />
+                <arc:Button Click="OnConnectInNewTab"
+                            Content="{loc:AppLangResource ConnectInNewTab}"
+                            IsEnabled="{Binding !NeedsCredentialChoice}"
+                            Size="Small"
+                            Variant="Secondary" />
+                <arc:Button Click="OnConnect"
+                            Content="{loc:AppLangResource Connect}"
+                            IsEnabled="{Binding !NeedsCredentialChoice}"
+                            Size="Small"
+                            Variant="Primary" />
             </StackPanel>
         </Grid>
     </StackPanel>

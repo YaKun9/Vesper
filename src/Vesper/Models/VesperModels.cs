@@ -36,9 +36,16 @@ public sealed class HostProfile
     public string Password { get; set; } = string.Empty;
 
     public string PrivateKeyPath { get; set; } = string.Empty;
+
+    [JsonIgnore]
+    public string PrivateKeyPassphrase { get; set; } = string.Empty;
+
     public string Tag { get; set; } = "Dev";
 
     public string EndpointSummary => $"{Username}@{Host}:{Port}";
+
+    [JsonIgnore]
+    internal string LegacyCredential { get; set; } = string.Empty;
 
     public bool HasSameTarget(HostProfile other)
     {
@@ -59,6 +66,8 @@ public sealed class HostProfile
             Username = Username,
             Password = Password,
             PrivateKeyPath = PrivateKeyPath,
+            PrivateKeyPassphrase = PrivateKeyPassphrase,
+            LegacyCredential = LegacyCredential,
             Tag = Tag,
         };
     }

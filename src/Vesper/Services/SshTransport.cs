@@ -217,9 +217,11 @@ internal sealed class SshTransport(Func<Task> connectionEnded, Action<Cancellati
     private static void BuildAuthMethods(HostProfile profile, List<AuthenticationMethod> methods, out PrivateKeyFile? keyFile)
     {
         keyFile = null;
-        if (profile.PrivateKeyPath.HasValue() && File.Exists(profile.PrivateKeyPath))
+        if (profile.PrivateKeyPath.HasValue())
         {
-            keyFile = profile.Password.IsEmpty() ? new PrivateKeyFile(profile.PrivateKeyPath) : new PrivateKeyFile(profile.PrivateKeyPath, profile.Password);
+            using var stream = OpenPrivateKeyFile(profile.PrivateKeyPath);
+            // 私钥口令仅用于本地解锁私钥文件，绝不作为远端密码发送。
+            keyFile = profile.PrivateKeyPassphrase.IsEmpty() ? new PrivateKeyFile(stream) : new PrivateKeyFile(stream, profile.PrivateKeyPassphrase);
             methods.Add(new PrivateKeyAuthenticationMethod(profile.Username, keyFile));
         }
 
@@ -231,6 +233,24 @@ internal sealed class SshTransport(Func<Task> connectionEnded, Action<Cancellati
         if (methods.Count == 0)
         {
             throw new MissingCredentialsException();
+        }
+    }
+
+    private static FileStream OpenPrivateKeyFile(string path)
+    {
+        if (path.StartsWithOrdinal("~/"))
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile, Environment.SpecialFolderOption.DoNotVerify);
+            path = Path.Join(home, path.AsSpan(2));
+        }
+
+        try
+        {
+            return File.OpenRead(path);
+        }
+        catch (IOException ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            throw new PrivateKeyFileNotFoundException(path, ex);
         }
     }
 
@@ -416,4 +436,5 @@ internal sealed class SshTransport(Func<Task> connectionEnded, Action<Cancellati
 
     internal sealed class NotConnectedException : InvalidOperationException;
     internal sealed class MissingCredentialsException : InvalidOperationException;
+    internal sealed class PrivateKeyFileNotFoundException(string path, IOException innerException) : FileNotFoundException(null, path, innerException);
 }

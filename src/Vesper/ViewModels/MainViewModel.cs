@@ -128,6 +128,14 @@ public sealed partial class MainViewModel : ObservableObject
             return false;
         }
 
+        if (original is not null && original.LegacyCredential.IsNotEmpty())
+        {
+            foreach (var session in SessionManager.Sessions.Where(s => s.HasSameTarget(host)))
+            {
+                session.RefreshSameTargetCredentials(host);
+            }
+        }
+
         _selectedHost = host;
         OnPropertyChanged(nameof(FilteredHosts));
         SessionManager.AppendLog(AppLangResources.Get(AppLangResourceKind.LogSourceHosts), AppLangResources.Format(AppLangResourceKind.HostSaved, host.Name, host.EndpointSummary), LogLevel.Success);

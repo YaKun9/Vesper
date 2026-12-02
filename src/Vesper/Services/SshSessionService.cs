@@ -216,6 +216,8 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         Profile.Tag = updated.Tag;
         Profile.Password = updated.Password;
         Profile.PrivateKeyPath = updated.PrivateKeyPath;
+        Profile.PrivateKeyPassphrase = updated.PrivateKeyPassphrase;
+        Profile.LegacyCredential = updated.LegacyCredential;
         OnPropertyChanged(nameof(HostName));
         UpdateTabTitle(null);
     }
@@ -230,6 +232,13 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
 
     public async Task ConnectAsync(CancellationToken ct = default)
     {
+        if (Profile.LegacyCredential.IsNotEmpty())
+        {
+            var message = AppLangResources.Get(AppLangResourceKind.ConfirmLegacyCredentialBeforeConnect);
+            ReportConnectionFailure(message);
+            throw new InvalidOperationException(message);
+        }
+
         // 握手使用本次连接的配置快照，不读取后续更新的会话凭据。
         var task = _transport.ConnectAsync(Profile.Clone(), ct);
         RefreshConnectionState();
@@ -240,6 +249,10 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         catch (SshTransport.MissingCredentialsException ex)
         {
             throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.MissingSshCredentials), ex);
+        }
+        catch (SshTransport.PrivateKeyFileNotFoundException ex)
+        {
+            throw new InvalidOperationException(AppLangResources.Format(AppLangResourceKind.PrivateKeyFileNotFound, ex.FileName!), ex);
         }
         finally
         {
@@ -688,11 +701,13 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
                     WriteLocalAnsi($"\r\n\x1b[33m[Vesper] {canceled}\x1b[0m\r\n");
                     break;
                 case SshTransportChange.Failed:
-                    var missingCredentials = error is SshTransport.MissingCredentialsException;
-                    var message = missingCredentials ? AppLangResources.Get(AppLangResourceKind.MissingSshCredentials) : error!.Message;
-                    var failure = AppLangResources.Format(AppLangResourceKind.ConnectionFailed, message);
-                    Log(failure, LogLevel.Error);
-                    WriteLocalAnsi($"\r\n\x1b[31m[Vesper] {failure}\x1b[0m\r\n");
+                    var message = error switch
+                    {
+                        SshTransport.MissingCredentialsException => AppLangResources.Get(AppLangResourceKind.MissingSshCredentials),
+                        SshTransport.PrivateKeyFileNotFoundException missingKey => AppLangResources.Format(AppLangResourceKind.PrivateKeyFileNotFound, missingKey.FileName!),
+                        _ => error!.Message,
+                    };
+                    ReportConnectionFailure(message);
                     break;
                 case SshTransportChange.SftpUnavailable:
                     Log(AppLangResources.Format(AppLangResourceKind.SftpUnavailable, error!.Message), LogLevel.Warning);
@@ -707,6 +722,13 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
                     break;
             }
         });
+    }
+
+    private void ReportConnectionFailure(string message)
+    {
+        var failure = AppLangResources.Format(AppLangResourceKind.ConnectionFailed, message);
+        Log(failure, LogLevel.Error);
+        WriteLocalAnsi($"\r\n\x1b[31m[Vesper] {failure}\x1b[0m\r\n");
     }
 
     private void UpdateTabTitle(string? remoteOscTitle)

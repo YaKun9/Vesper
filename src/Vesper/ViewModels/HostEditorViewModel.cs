@@ -1,5 +1,6 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Vesper.Localization;
 using Vesper.Models;
 
@@ -23,6 +24,8 @@ public sealed partial class HostEditorViewModel : ObservableObject
         Username = draft.Username;
         Password = draft.Password;
         PrivateKeyPath = draft.PrivateKeyPath;
+        PrivateKeyPassphrase = draft.PrivateKeyPassphrase;
+        LegacyCredential = draft.LegacyCredential;
     }
 
     [ObservableProperty]
@@ -44,7 +47,15 @@ public sealed partial class HostEditorViewModel : ObservableObject
     public partial string Password { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPrivateKeyPath))]
     public partial string PrivateKeyPath { get; set; }
+
+    [ObservableProperty]
+    public partial string PrivateKeyPassphrase { get; set; }
+
+    public bool HasPrivateKeyPath => PrivateKeyPath.HasValue();
+
+    public bool NeedsCredentialChoice => LegacyCredential.IsNotEmpty();
 
     public string PrivateKeyPickerError => PrivateKeyPickerErrorKind is { } kind ? AppLangResources.Get(kind) : string.Empty;
 
@@ -57,8 +68,17 @@ public sealed partial class HostEditorViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(PrivateKeyPickerError))]
     internal partial AppLangResourceKind? PrivateKeyPickerErrorKind { get; set; }
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NeedsCredentialChoice))]
+    internal partial string LegacyCredential { get; set; }
+
     internal HostProfile? Save()
     {
+        if (NeedsCredentialChoice)
+        {
+            return null;
+        }
+
         if (!int.TryParse(Port, out var port) || port is < 1 or > 65535 || Host.IsBlank() || Username.IsBlank())
         {
             SetError(AppLangResourceKind.InvalidHostDetails);
@@ -74,6 +94,8 @@ public sealed partial class HostEditorViewModel : ObservableObject
         host.Username = Username.Trim();
         host.Password = Password;
         host.PrivateKeyPath = PrivateKeyPath.Trim();
+        host.PrivateKeyPassphrase = host.PrivateKeyPath.HasValue() ? PrivateKeyPassphrase : string.Empty;
+        host.LegacyCredential = string.Empty;
 
         if (!_main.SaveHost(_original, host))
         {
@@ -102,6 +124,20 @@ public sealed partial class HostEditorViewModel : ObservableObject
     }
 
     partial void OnPrivateKeyPathChanged(string value) => PrivateKeyPickerErrorKind = null;
+
+    [RelayCommand]
+    private void UseLegacyPassphrase()
+    {
+        PrivateKeyPassphrase = LegacyCredential;
+        LegacyCredential = string.Empty;
+    }
+
+    [RelayCommand]
+    private void UseLegacyPassword()
+    {
+        Password = LegacyCredential;
+        LegacyCredential = string.Empty;
+    }
 
     private void SetError(AppLangResourceKind kind)
     {

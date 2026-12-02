@@ -8,7 +8,7 @@ using Vesper.Utilities;
 namespace Vesper.Settings;
 
 /// <summary>
-/// 本地敏感凭据（AI API Key 与主机 SSH 密码）的 AES-256-GCM 加密读写器，将凭据与明文配置文件隔离存放。
+/// 本地敏感凭据（AI API Key、主机 SSH 密码与私钥口令）的 AES-256-GCM 加密读写器，将凭据与明文配置文件隔离存放。
 /// </summary>
 /// <remarks>
 /// <para>
@@ -50,9 +50,25 @@ public static partial class CredentialVault
         settings.Ai.ApiKey = payload.AiApiKey ?? string.Empty;
         foreach (var host in settings.Hosts)
         {
-            if (payload.HostPasswords.TryGetValue(host.Id, out var pwd))
+            if (payload.HostPasswords.TryGetValue(host.Id, out var password))
             {
-                host.Password = pwd;
+                // 旧版只有一个凭据槽。配置了私钥的主机必须由用户确认用途，不能把口令发给远端。
+                if (payload.HostPrivateKeyPassphrases is null && host.PrivateKeyPath.HasValue())
+                {
+                    host.LegacyCredential = password;
+                }
+                else
+                {
+                    host.Password = password;
+                }
+            }
+            if (payload.HostPrivateKeyPassphrases is { } passphrases && passphrases.TryGetValue(host.Id, out var passphrase))
+            {
+                host.PrivateKeyPassphrase = passphrase;
+            }
+            if (payload.LegacyHostCredentials.TryGetValue(host.Id, out var pending))
+            {
+                host.LegacyCredential = pending;
             }
         }
     }
@@ -63,6 +79,8 @@ public static partial class CredentialVault
         {
             AiApiKey = settings.Ai.ApiKey,
             HostPasswords = settings.Hosts.Where(h => h.Password.IsNotEmpty()).ToDictionary(h => h.Id, h => h.Password),
+            HostPrivateKeyPassphrases = settings.Hosts.Where(h => h.PrivateKeyPassphrase.IsNotEmpty()).ToDictionary(h => h.Id, h => h.PrivateKeyPassphrase),
+            LegacyHostCredentials = settings.Hosts.Where(h => h.LegacyCredential.IsNotEmpty()).ToDictionary(h => h.Id, h => h.LegacyCredential),
         };
 
         var json = JsonSerializer.Serialize(payload, VaultJsonContext.Default.VaultPayload);
@@ -126,6 +144,8 @@ public static partial class CredentialVault
     {
         public string? AiApiKey { get; set; }
         public Dictionary<string, string> HostPasswords { get; set; } = [];
+        public Dictionary<string, string>? HostPrivateKeyPassphrases { get; set; }
+        public Dictionary<string, string> LegacyHostCredentials { get; set; } = [];
     }
 
     [JsonSourceGenerationOptions(WriteIndented = false)]
