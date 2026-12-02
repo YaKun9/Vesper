@@ -1329,5 +1329,101 @@
                 <target>{0} … (+{1} lines)</target>
             </segment>
         </unit>
+        <unit id="VerifyHostKey">
+            <segment>
+                <source>首次连接，请核对主机指纹</source>
+                <target>First connection. Verify the host fingerprint.</target>
+            </segment>
+        </unit>
+        <unit id="WarnHostKey">
+            <segment>
+                <source>主机公钥已变更，可能存在中间人攻击。请通过可信渠道核对新指纹。</source>
+                <target>The host key has changed. Verify the new fingerprint through a trusted channel to rule out interception.</target>
+            </segment>
+        </unit>
+        <unit id="PreviousFingerprint">
+            <segment>
+                <source>已信任指纹</source>
+                <target>Trusted fingerprint</target>
+            </segment>
+        </unit>
+        <unit id="ReceivedFingerprint">
+            <segment>
+                <source>收到的指纹</source>
+                <target>Received fingerprint</target>
+            </segment>
+        </unit>
+        <unit id="TrustHostKey">
+            <segment>
+                <source>信任并连接</source>
+                <target>Trust and connect</target>
+            </segment>
+        </unit>
+        <unit id="ReplaceHostKey">
+            <segment>
+                <source>替换旧指纹并连接</source>
+                <target>Replace key and connect</target>
+            </segment>
+        </unit>
+        <unit id="InvalidKnownHosts">
+            <segment>
+                <source>已知主机文件格式或记录无效。</source>
+                <target>The known hosts file contains invalid data.</target>
+            </segment>
+        </unit>
+        <unit id="HostTrustConflict">
+            <segment>
+                <source>已知主机记录已更改，请重新连接并核对。</source>
+                <target>The trust record changed. Reconnect to verify the host.</target>
+            </segment>
+        </unit>
+        <unit id="HostKeyChanged">
+            <segment>
+                <source>主机公钥与刚确认的指纹不符。</source>
+                <target>The host key differs from the key you just approved.</target>
+            </segment>
+        </unit>
+        <unit id="SftpKeyChanged">
+            <segment>
+                <source>SFTP 主机指纹与主连接不符。</source>
+                <target>The SFTP host key differs from the SSH session key.</target>
+            </segment>
+        </unit>
+        <unit id="SshSettings">
+            <segment>
+                <source>SSH 连接</source>
+                <target>SSH connections</target>
+            </segment>
+        </unit>
+        <unit id="KeepAliveSeconds">
+            <segment>
+                <source>保活间隔（秒）</source>
+                <target>Keep-alive interval (seconds)</target>
+            </segment>
+        </unit>
+        <unit id="KeepAliveDescription">
+            <segment>
+                <source>设为 0 可关闭保活，下次连接时生效。</source>
+                <target>Set to 0 to turn off keep-alives. Changes apply on the next connection.</target>
+            </segment>
+        </unit>
+        <unit id="KnownHosts">
+            <segment>
+                <source>已知主机</source>
+                <target>Known hosts</target>
+            </segment>
+        </unit>
+        <unit id="NoKnownHosts">
+            <segment>
+                <source>暂无已信任的主机。</source>
+                <target>No trusted hosts yet.</target>
+            </segment>
+        </unit>
+        <unit id="CopyFingerprint">
+            <segment>
+                <source>复制指纹</source>
+                <target>Copy fingerprint</target>
+            </segment>
+        </unit>
     </file>
 </xliff>

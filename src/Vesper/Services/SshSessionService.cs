@@ -10,6 +10,7 @@ using TKCode.Terminal.Core;
 using Vesper.Localization;
 using Vesper.Models;
 using Vesper.Settings;
+using Vesper.ViewModels;
 
 namespace Vesper.Services;
 
@@ -70,7 +71,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         Title = Profile.Name;
 
         _colors = _settings.ResolveTerminalColors();
-        _transport = new SshTransport(EndConnectionAgentContext, ResetTerminal, ReceiveOutput, OnTransportChanged);
+        _transport = new SshTransport(KnownHostsStore.Current, HostKeyConfirmation.DecideAsync, EndConnectionAgentContext, ResetTerminal, ReceiveOutput, OnTransportChanged);
         _transport.Resize(_columns, _rows, _cellWidth, _cellHeight);
         var effects = new TerminalEffectsBridge(this);
         var size = new TerminalSize(_columns, _rows, _cellWidth, _cellHeight);
@@ -84,6 +85,8 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     }
 
     public event Action<FrameSnapshot>? FrameUpdated;
+
+    public HostKeyConfirmation HostKeyConfirmation { get; } = new();
 
     public string SessionId { get; } = Guid.NewGuid().ToString("N")[..8];
     public string DockId => $"doc:ssh-{SessionId}";
@@ -235,12 +238,12 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         if (Profile.LegacyCredential.IsNotEmpty())
         {
             var message = AppLangResources.Get(AppLangResourceKind.ConfirmLegacyCredentialBeforeConnect);
-            ReportConnectionFailure(message);
+            ReportConnectionFailure(message, LogLevel.Error);
             throw new InvalidOperationException(message);
         }
 
         // 握手使用本次连接的配置快照，不读取后续更新的会话凭据。
-        var task = _transport.ConnectAsync(Profile.Clone(), ct);
+        var task = _transport.ConnectAsync(Profile.Clone(), _settings.SshKeepAliveSeconds, ct);
         RefreshConnectionState();
         try
         {
@@ -663,6 +666,13 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
 
     private void OnTransportChanged(long id, SshTransportChange change, Exception? error)
     {
+        if (change == SshTransportChange.SftpHostKeyRejected)
+        {
+            // 安全事件属于原端点和连接代际，写入全局日志无需等待标签页的 UI 状态。
+            _logger?.Invoke($"{EndpointSummary} [{SessionId}/{id}]", AppLangResources.Get(AppLangResourceKind.SftpKeyChanged), LogLevel.Warning);
+            return;
+        }
+
         Dispatcher.UIThread.Post(() =>
         {
             RefreshConnectionState();
@@ -696,7 +706,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
                     WriteLocalAnsi($"\r\n\x1b[33m[Vesper] {disconnected}\x1b[0m\r\n");
                     break;
                 case SshTransportChange.Canceled:
-                    Log(AppLangResources.Format(AppLangResourceKind.HostConnectionCanceled, Profile.Name, Profile.EndpointSummary), LogLevel.Info);
+                    Log(AppLangResources.Format(AppLangResourceKind.HostConnectionCanceled, Profile.Name, Profile.EndpointSummary), error is HostKeyDeclinedException ? LogLevel.Warning : LogLevel.Info);
                     var canceled = AppLangResources.Get(AppLangResourceKind.ConnectionCanceled);
                     WriteLocalAnsi($"\r\n\x1b[33m[Vesper] {canceled}\x1b[0m\r\n");
                     break;
@@ -705,9 +715,12 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
                     {
                         SshTransport.MissingCredentialsException => AppLangResources.Get(AppLangResourceKind.MissingSshCredentials),
                         SshTransport.PrivateKeyFileNotFoundException missingKey => AppLangResources.Format(AppLangResourceKind.PrivateKeyFileNotFound, missingKey.FileName!),
+                        System.Text.Json.JsonException => AppLangResources.Get(AppLangResourceKind.InvalidKnownHosts),
+                        TrustConflictException => AppLangResources.Get(AppLangResourceKind.HostTrustConflict),
+                        HostKeyChangedException => AppLangResources.Get(AppLangResourceKind.HostKeyChanged),
                         _ => error!.Message,
                     };
-                    ReportConnectionFailure(message);
+                    ReportConnectionFailure(message, error is TrustConflictException ? LogLevel.Warning : LogLevel.Error);
                     break;
                 case SshTransportChange.SftpUnavailable:
                     Log(AppLangResources.Format(AppLangResourceKind.SftpUnavailable, error!.Message), LogLevel.Warning);
@@ -716,18 +729,19 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
                     Log(AppLangResources.Format(AppLangResourceKind.TerminalResizeFailed, error!.Message), LogLevel.Warning);
                     break;
                 case SshTransportChange.ReadInterrupted:
-                    Log(AppLangResources.Format(AppLangResourceKind.SshReadInterrupted, error!.Message), LogLevel.Warning);
-                    var interrupted = AppLangResources.Format(AppLangResourceKind.ConnectionInterrupted, error.Message);
+                    var reason = error is HostKeyChangedException ? AppLangResources.Get(AppLangResourceKind.HostKeyChanged) : error!.Message;
+                    Log(AppLangResources.Format(AppLangResourceKind.SshReadInterrupted, reason), LogLevel.Warning);
+                    var interrupted = AppLangResources.Format(AppLangResourceKind.ConnectionInterrupted, reason);
                     WriteLocalAnsi($"\r\n\x1b[31m[Vesper] {interrupted}\x1b[0m\r\n");
                     break;
             }
         });
     }
 
-    private void ReportConnectionFailure(string message)
+    private void ReportConnectionFailure(string message, LogLevel level)
     {
         var failure = AppLangResources.Format(AppLangResourceKind.ConnectionFailed, message);
-        Log(failure, LogLevel.Error);
+        Log(failure, level);
         WriteLocalAnsi($"\r\n\x1b[31m[Vesper] {failure}\x1b[0m\r\n");
     }
 

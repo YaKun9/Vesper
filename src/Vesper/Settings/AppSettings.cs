@@ -39,6 +39,17 @@ public sealed class AppSettings
     public string? DockLayout { get; set; }
     public WindowPlacement? Window { get; set; }
 
+    public int SshKeepAliveSeconds
+    {
+        get;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, 600);
+            field = value;
+        }
+    } = 30;
+
     public double TerminalFontSize
     {
         get;
@@ -215,7 +226,7 @@ public sealed class AppSettings
 
         try
         {
-            _store.Write(ToJson());
+            SavePreferences();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -251,6 +262,8 @@ public sealed class AppSettings
     }
 
     internal TerminalColors ResolveTerminalColors() => TerminalColorSchemes.Resolve(TerminalColorScheme, ArcTheme.Manager.IsDark);
+
+    internal void SavePreferences() => _store.Write(ToJson());
 
     internal string ToJson() => JsonSerializer.Serialize(this, AppSettingsJsonContext.Default.AppSettings);
 

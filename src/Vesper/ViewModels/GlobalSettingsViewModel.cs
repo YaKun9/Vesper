@@ -57,6 +57,38 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
 
     public bool ShowsAppearance => SelectedSection == SettingsSection.Appearance;
     public bool ShowsTerminal => SelectedSection == SettingsSection.Terminal;
+
+    [ObservableProperty]
+    public partial IReadOnlyList<KnownHostEntry> KnownHosts { get; private set; } = [];
+
+    [ObservableProperty]
+    public partial string? SshError { get; private set; }
+
+    public int KeepAliveSeconds
+    {
+        get => _settings.SshKeepAliveSeconds;
+        set
+        {
+            if (_settings.SshKeepAliveSeconds == value)
+            {
+                return;
+            }
+            var previous = _settings.SshKeepAliveSeconds;
+            _settings.SshKeepAliveSeconds = value;
+            try
+            {
+                _settings.SavePreferences();
+                SshError = null;
+            }
+            catch (Exception ex)
+            {
+                _settings.SshKeepAliveSeconds = previous;
+                SshError = ex.Message;
+            }
+            OnPropertyChanged();
+        }
+    }
+
     public bool ShowsAi => SelectedSection == SettingsSection.Ai;
     public bool ShowsWorkspace => SelectedSection == SettingsSection.Workspace;
 
@@ -230,6 +262,40 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(TerminalColorSchemeTextSelector));
         OnPropertyChanged(nameof(TerminalContrastTextSelector));
         OnPropertyChanged(nameof(SaveStatus));
+    }
+
+    internal async Task RevokeHostAsync(KnownHostEntry entry)
+    {
+        try
+        {
+            await Task.Run(() => KnownHostsStore.Current.Revoke(entry));
+            RefreshKnownHosts();
+        }
+        catch (Exception ex)
+        {
+            SshError = ex is System.Text.Json.JsonException ? AppLangResources.Get(AppLangResourceKind.InvalidKnownHosts) : ex.Message;
+        }
+    }
+
+    private void RefreshKnownHosts()
+    {
+        try
+        {
+            KnownHosts = KnownHostsStore.Current.Trusted();
+            SshError = null;
+        }
+        catch (Exception ex)
+        {
+            SshError = ex is System.Text.Json.JsonException ? AppLangResources.Get(AppLangResourceKind.InvalidKnownHosts) : ex.Message;
+        }
+    }
+
+    partial void OnSelectedSectionChanged(SettingsSection value)
+    {
+        if (value == SettingsSection.Terminal)
+        {
+            RefreshKnownHosts();
+        }
     }
 
     partial void OnSelectedTerminalFontChanged(TerminalFontOption? value)
