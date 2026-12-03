@@ -1,7 +1,8 @@
 <div align="center">
   <img src="src/Vesper/Assets/vesper-app-icon.png" width="128" height="128" alt="Vesper Logo" />
   <h1>Vesper</h1>
-  <p><strong>A cross-platform SSH desktop workspace for managing multiple Linux hosts, with a built-in, human-in-the-loop AI Ops Agent</strong></p>
+  <p><strong>A cross-platform SSH client for Linux servers, with tabbed terminals and an optional AI troubleshooting assistant.</strong></p>
+  <p>Vesper takes its name from the evening star: a quiet companion for those who keep servers running through the night.</p>
 
   <p>
     <a href="https://github.com/YaKun9/Vesper/actions/workflows/ci.yml">
@@ -18,86 +19,91 @@
 
 ## Introduction
 
-**Vesper** is a desktop SSH workspace for developers and operators who maintain multiple Linux hosts. Built on **.NET 11, Avalonia 12, and TKCode.Arc**, with **Native AOT** enabled by default, it brings tabbed SSH terminals, host management, live operations logs, and an AI troubleshooting assistant into one lightweight workspace.
+Open SSH sessions in separate tabs and follow connection events in a shared log. You can use Vesper as a standalone SSH client on Windows, macOS, or Linux without configuring an AI service.
 
-Unlike a standalone chat assistant, Vesper's AI Ops Agent is bound to the SSH session where a task starts. **Switching tabs does not change the target host.** The agent can run predefined read-only probes and inspect files, but **you must review and explicitly approve any custom or potentially state-changing shell command before it runs**.
+When a service fails, ask the **AI Ops Agent** to inspect its status and recent logs. The agent keeps working in the SSH session where you asked the question, even if you switch tabs. It can read recent terminal output, inspect remote files over SFTP, and run built-in read-only checks on its own. **It needs your approval before it can run any custom shell command.**
 
 ## Privacy and security
 
-- **No telemetry or automatic reporting to the Vesper project.** The desktop app collects no usage statistics and does not automatically send crash reports, terminal output, or operations logs to the project. SSH works without AI. When you start an AI task, your question and the context it uses go directly to your configured model endpoint, not through a Vesper server.
-- **Credentials are encrypted locally.** SSH passwords and AI API keys are stored in a local AES-256-GCM vault, never as plaintext in the configuration file. For private-key authentication, Vesper saves the path to the key file rather than copying the key itself.
+- **No telemetry.** Vesper does not collect usage statistics or automatically send crash reports, terminal output, or logs to the project.
+- **Your chosen AI service receives the troubleshooting data.** Your questions and any terminal output, command results, or file contents the agent uses go directly to the endpoint you configure. Vesper masks common secret patterns in tool output, but other sensitive data can still reach the model. Choose a service you trust with the host’s data.
+- **Saved credentials are encrypted locally.** Vesper stores SSH login passwords, private key passphrases, and AI API keys in an AES-256-GCM vault. It stores the path to your private key, not a copy of the key file.
 
 ## Key features
 
-- **Multi-host SSH workspace**: Organize hosts with tags, search by keyword, and open concurrent sessions using password or private-key authentication. The top bar is highlighted when global **broadcast input** is enabled.
-- **Customizable docking layout**: Move or collapse the host list, terminal area, operations log, and AI Ops Agent panels. The workspace uses `TKCode.Arc.Dock` and remembers your layout.
-- **Session-bound AI Ops Agent**:
-  - Connect to an OpenAI-compatible API. You can change the endpoint, model, and API key in Settings.
-  - The agent can read recent terminal output from the active session (redacted by `SensitiveDataRedactor` before transmission), run predefined read-only probes, and read remote configuration files or logs over SFTP.
-  - **Human approval**: Review the target host, risk level, and full command. Approve or reject the command, or insert it into the terminal to run it yourself.
-- **Local credential vault**: Non-sensitive preferences are saved in a local configuration file. SSH passwords and AI API keys are stored separately using `AES-GCM` encryption.
-- **Native desktop experience**: Use light, dark, or system themes; switch between Simplified Chinese and English; and customize the terminal's monospace font and size on macOS, Windows, or Linux.
+- **Multi-host sessions.** Find saved hosts by name, address, or tag. Turn on **Broadcast input** to send keystrokes to every connected SSH session. The toolbar button stays highlighted while broadcasting is on. Agent commands still run only on their target host.
+- **Host verification.** Vesper remembers SSH host keys you trust and prompts you when a key changes. You can review and remove trusted keys in Settings.
+- **Dockable panels.** Arrange the host list, terminals, logs, and AI panel side by side, or collapse panels you do not need. Vesper remembers the layout.
+- **Command review.** Check the target host, any risk warning, the full command, and the agent’s reason before you approve or reject it. For single-line commands without control characters, **Insert in terminal** lets you edit the command without running it.
+- **Desktop and terminal settings.** Switch between English and Simplified Chinese, choose a light or dark theme, and adjust the terminal’s color scheme, font, and font size.
 
 ## AI slash commands
 
-Type `/` in the **AI Ops Agent** input field to see the available commands.
+Type `/` in **AI Ops Agent** to see the available commands. All except `/clear` send a request to the assistant; `/clear` resets the session’s conversation locally.
 
 | Command | What it does |
 | --- | --- |
-| `/diagnose` | Diagnose errors using recent terminal output |
-| `/health` | Check the current host's overall health |
-| `/service <unit>` | Inspect a systemd service and its logs, for example `/service nginx` |
-| `/ports` | Inspect listening ports and network connections |
-| `/disk` | Check disks, partitions, and free space |
-| `/docker` | List Docker containers and their status |
+| `/diagnose` | Investigate errors in recent terminal output |
+| `/health` | Summarize system load, memory, disk usage, and failed services |
+| `/service <unit>` | Check a systemd service and its recent logs (e.g., `/service nginx`) |
+| `/ports` | Show listening ports, network interfaces, and routes |
+| `/disk` | Check disk space and inode usage by mount point |
+| `/docker` | Check running and stopped Docker containers |
 | `/clear` | Clear the AI conversation for the current session |
 
 ## Quick start
 
-### Requirements
+### Run from source
 
-- [.NET 11 SDK](https://dotnet.microsoft.com/) (see [global.json](global.json) for version requirements)
-
-### Run and build
+Install the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) specified in [global.json](global.json), then run:
 
 ```sh
-# Clone the repository
 git clone https://github.com/YaKun9/Vesper.git
 cd Vesper
-
-# Run the desktop app
 dotnet run --project src/Vesper
-
-# Build the solution
-dotnet build Vesper.slnx
-
-# Publish a Native AOT binary
-dotnet publish src/Vesper -c Release
 ```
 
-### Troubleshoot in three steps
+To build without launching the app, run `dotnet build Vesper.slnx`.
 
-1. **Connect to a host**: Select `+` in the **SSH hosts** panel. Enter the address, port, username, and either a password or a private key path, then select **Connect**. You can use Vesper as a standalone SSH terminal without configuring AI.
-2. **Configure the AI service**: Open **Settings → AI service**, enter the endpoint, model name, and API key for your OpenAI-compatible service, then select **Save and apply**.
-3. **Start troubleshooting**: Switch to the target host's tab and send `/health` or describe a problem in the **AI Ops Agent** panel. If the agent proposes a custom command, review the host and the full command before approving or rejecting it.
+To publish a Native AOT build, install the native compiler toolchain for the target platform. For example, on x64 Linux:
 
-> **Data privacy**: During AI troubleshooting, redacted terminal output, read-only probe results, or remote file contents may be sent to your configured AI service. Choose a service authorized to process data from the target host.
+```sh
+dotnet publish src/Vesper/Vesper.csproj -c Release -r linux-x64
+```
+
+Use `win-x64` on x64 Windows or `osx-arm64` on Apple silicon Macs.
+
+### Connect to your first host
+
+1. In **SSH hosts**, select **Add host** (`+`). Enter the address, port, and username. Enter your SSH login password or select a private key file and enter its passphrase if the key is encrypted. Select **Connect**.
+2. On the first connection, compare the fingerprint shown in the terminal tab with one obtained through a trusted channel. If they match, select **Trust and connect**. If a known host presents a different key later, Vesper blocks the connection unless you explicitly accept the replacement.
+
+### Try the AI assistant
+
+1. Open **Settings → AI service**. Enter the endpoint, model name, and API key for an OpenAI-compatible service that supports tool calling, then select **Save and apply**.
+2. Select the host’s tab and send `/health` in **AI Ops Agent**, or describe the problem in your own words. Before approving a proposed command, check the host and read the full command.
 
 ## Project structure
 
 ```text
 src/Vesper/
 ├── Assets/         # App icons and platform resources
+├── Extensions/     # String and UI dispatcher extensions
 ├── Localization/   # Simplified Chinese and English XLIFF resources
 ├── Models/         # Host profiles, log entries, and chat messages
 ├── Services/       # SSH sessions, AI tools, slash commands, and redaction rules
-├── Settings/       # Local preferences, credential vault, and terminal font settings
+├── Settings/       # Local preferences, credential vault, and terminal appearance
+├── Utilities/      # Application data paths
 ├── ViewModels/     # UI logic for the workspace, host editor, and settings
 └── Views/          # Main window, dockable panels, terminals, and settings window
 ```
 
 ## Technology stack
 
-- **Runtime and compilation**: .NET 11 · Native AOT · `System.Text.Json` source generation
+- **Runtime and compilation**: .NET 11 · Native AOT publishing · `System.Text.Json` source generation
 - **Desktop UI**: [Avalonia UI 12](https://avaloniaui.net/) · [TKCode.Arc](https://docs.tkcode.si/) (Dock / Terminal / Markdown / Highlighting / Lucide)
 - **SSH and AI**: [SSH.NET](https://github.com/sshnet/SSH.NET) · Microsoft.Agents.AI · Microsoft.Extensions.AI (OpenAI-compatible APIs)
+
+## License
+
+Vesper is licensed under the [MIT License](LICENSE).
