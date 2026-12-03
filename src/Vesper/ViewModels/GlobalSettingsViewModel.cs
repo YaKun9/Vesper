@@ -2,6 +2,7 @@ using System.Globalization;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using TKCode.Arc;
 using TKCode.Terminal.Avalonia;
 using Vesper.Localization;
 using Vesper.Models;
@@ -19,6 +20,7 @@ public enum SettingsSection
 }
 
 public sealed record TerminalFontOption(string Family);
+public sealed record InterfaceFontOption(string Family, bool IsAvailable = true);
 
 public sealed partial class GlobalSettingsViewModel : ObservableObject
 {
@@ -39,6 +41,22 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
         ];
         var selectedFont = TerminalFontOptions.FirstOrDefault(option => option.Family.EqualsIgnoreCase(_settings.TerminalFontFamily));
         SelectedTerminalFont = selectedFont ?? _defaultFontOption;
+
+        var families = TerminalFontOptions.Select(option => option.Family)
+            .Where(name => name.Length > 0 && !name.Contains(',') && !name.EqualsIgnoreCase("Inter") && !name.EqualsIgnoreCase("Geist"))
+            .Order(StringComparer.CurrentCultureIgnoreCase);
+        var options = new List<InterfaceFontOption> { new(string.Empty), new("Geist") };
+        options.AddRange(families.Select(name => new InterfaceFontOption(name)));
+        var preference = _settings.UiFontFamily;
+        var selected = options.FirstOrDefault(option => option.Family.EqualsIgnoreCase(preference));
+        if (selected is null)
+        {
+            // 系统字体可能随设备迁移或被卸载，保留原偏好，直到用户重新选择。
+            selected = new InterfaceFontOption(preference, false);
+            options.Add(selected);
+        }
+        InterfaceFontOptions = options;
+        SelectedInterfaceFont = selected;
 
         Ai = new AiSettingsEditor(_settings.Ai);
     }
@@ -86,6 +104,34 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
 
     public bool ShowsAi => SelectedSection == SettingsSection.Ai;
     public bool ShowsWorkspace => SelectedSection == SettingsSection.Workspace;
+
+    public IReadOnlyList<InterfaceFontOption> InterfaceFontOptions { get; }
+    public IReadOnlyList<int> InterfaceFontSizes { get; } = Enumerable.Range(InterfaceTypography.MinimumSize, InterfaceTypography.MaximumSize - InterfaceTypography.MinimumSize + 1).ToArray();
+
+    public Func<object?, string?> InterfaceFontTextSelector => item => item switch
+    {
+        InterfaceFontOption { Family.Length: 0 } => AppLangResources.Get(AppLangResourceKind.DefaultInterfaceFont),
+        InterfaceFontOption { IsAvailable: false } option => AppLangResources.Format(AppLangResourceKind.UnavailableInterfaceFont, option.Family),
+        InterfaceFontOption option => option.Family,
+        _ => null,
+    };
+
+    [ObservableProperty]
+    public partial InterfaceFontOption? SelectedInterfaceFont { get; set; }
+
+    public int InterfaceFontSize
+    {
+        get => _settings.UiFontSize;
+        set
+        {
+            if (_settings.UiFontSize != value)
+            {
+                _settings.UiFontSize = value;
+                ApplyInterfaceTypography();
+                OnPropertyChanged();
+            }
+        }
+    }
 
     public IReadOnlyList<TerminalFontOption> TerminalFontOptions { get; }
 
@@ -244,6 +290,7 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
 
     internal void RefreshLanguage()
     {
+        OnPropertyChanged(nameof(InterfaceFontTextSelector));
         OnPropertyChanged(nameof(TerminalFontTextSelector));
         OnPropertyChanged(nameof(TerminalColorSchemeTextSelector));
         OnPropertyChanged(nameof(TerminalContrastTextSelector));
@@ -282,6 +329,21 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
         {
             RefreshKnownHosts();
         }
+    }
+
+    partial void OnSelectedInterfaceFontChanged(InterfaceFontOption? value)
+    {
+        if (value is not null && !value.Family.EqualsIgnoreCase(_settings.UiFontFamily))
+        {
+            _settings.UiFontFamily = value.Family;
+            ApplyInterfaceTypography();
+        }
+    }
+
+    private void ApplyInterfaceTypography()
+    {
+        ArcTheme.Apply(theme => InterfaceTypography.Configure(theme, _settings));
+        _settings.TrySavePreferences();
     }
 
     partial void OnSelectedTerminalFontChanged(TerminalFontOption? value)

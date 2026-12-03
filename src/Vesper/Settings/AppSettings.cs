@@ -36,6 +36,32 @@ public sealed class AppSettings
 
     public ArcAppearance Appearance { get; set; } = ArcAppearance.System;
     public string Language { get; set; } = LanguageTags.ZhCN.Value;
+    public string UiFontFamily
+    {
+        get;
+        set
+        {
+            var name = value.Trim();
+            // 配置只存一个本机字体名，不能把它解释为 Avalonia 资源地址或字体列表。
+            if (name.Any(char.IsControl) || name.Contains('#') || name.Contains(',') || name.EqualsIgnoreCase(FontFamily.DefaultFontFamilyName))
+            {
+                throw new ArgumentException("Invalid interface font family.", nameof(value));
+            }
+            field = name.EqualsIgnoreCase("Inter") ? string.Empty : name;
+        }
+    } = string.Empty;
+
+    public int UiFontSize
+    {
+        get;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, InterfaceTypography.MinimumSize);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, InterfaceTypography.MaximumSize);
+            field = value;
+        }
+    } = 14;
+
     public string? DockLayout { get; set; }
     public WindowPlacement? Window { get; set; }
 

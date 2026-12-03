@@ -81,7 +81,7 @@
                                                             </Grid.ColumnDefinitions>
                                                             <TextBlock Text="{Binding Name}"
                                                                        FontWeight="SemiBold"
-                                                                       FontSize="{arc:ArcDesignTokenResource TypeSM}"
+                                                                       FontSize="{arc:ArcDesignTokenResource TypeBase}"
                                                                        TextTrimming="CharacterEllipsis"
                                                                        ToolTip.Tip="{Binding Name}"
                                                                        VerticalAlignment="Center" />
@@ -99,7 +99,7 @@
                                                         <TextBlock Text="{Binding EndpointSummary}"
                                                                    FontFamily="{arc:ArcDesignTokenResource
                                                                        MonoFontFamily}"
-                                                                   FontSize="{arc:ArcDesignTokenResource TypeXS}"
+                                                                   FontSize="{arc:ArcDesignTokenResource TypeBase}"
                                                                    Foreground="{arc:ArcDesignTokenResource
                                                                        TextSecondary}"
                                                                    TextTrimming="CharacterEllipsis"
@@ -179,9 +179,7 @@
                                                                        TextSecondary}" />
                                                         <TextBlock Grid.Column="1"
                                                                    Text="{Binding Message}"
-                                                                   FontFamily="{arc:ArcDesignTokenResource
-                                                                       MonoFontFamily}"
-                                                                   FontSize="{arc:ArcDesignTokenResource TypeSM}"
+                                                                   FontSize="{arc:ArcDesignTokenResource TypeBase}"
                                                                    TextWrapping="Wrap"
                                                                    Foreground="{arc:ArcDesignTokenResource
                                                                        Foreground}" />
@@ -257,7 +255,7 @@
                                                        Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
                                     <TextBlock Grid.Column="1"
                                                Text="{Binding SessionManager.ActiveSession.HostName}"
-                                               FontSize="{arc:ArcDesignTokenResource TypeSM}"
+                                               FontSize="{arc:ArcDesignTokenResource TypeBase}"
                                                Foreground="{arc:ArcDesignTokenResource TextSecondary}"
                                                TextTrimming="CharacterEllipsis"
                                                ToolTip.Tip="{Binding SessionManager.ActiveSession.HostName}" />
@@ -346,7 +344,7 @@
                                                             CornerRadius="8"
                                                             Background="{arc:ArcDesignTokenResource AccentSubtle}"
                                                             ToolTip.Tip="{Binding Timestamp}">
-                                                        <SelectableTextBlock Text="{Binding Text}"
+                                                        <SelectableTextBlock Text="{Binding Text}" FontSize="{arc:ArcDesignTokenResource TypeBase}"
                                                                              TextWrapping="Wrap" />
                                                     </Border>
                                                     <Border IsVisible="{Binding IsNotice}"
@@ -364,7 +362,7 @@
                                                                 <SelectableTextBlock Grid.Column="1"
                                                                                      Text="{Binding Text}"
                                                                                      VerticalAlignment="Center"
-                                                                                     FontSize="{arc:ArcDesignTokenResource TypeXS}"
+                                                                                     FontSize="{arc:ArcDesignTokenResource TypeBase}"
                                                                                      Foreground="{arc:ArcDesignTokenResource TextSecondary}"
                                                                                      TextWrapping="Wrap" />
                                                             </Grid>
@@ -395,7 +393,7 @@
                                                                     <TextBlock Grid.Column="1"
                                                                                Text="{Binding Text}"
                                                                                VerticalAlignment="Center"
-                                                                               FontSize="{arc:ArcDesignTokenResource TypeXS}"
+                                                                               FontSize="{arc:ArcDesignTokenResource TypeBase}"
                                                                                Foreground="{arc:ArcDesignTokenResource TextSecondary}"
                                                                                TextTrimming="CharacterEllipsis" />
                                                                     <lucide:LucideIcon Grid.Column="2"
@@ -415,7 +413,7 @@
                                                                               HorizontalScrollBarVisibility="Auto">
                                                                     <SelectableTextBlock Text="{Binding NoticeDetail}"
                                                                                          FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}"
-                                                                                         FontSize="{arc:ArcDesignTokenResource TypeXS}"
+                                                                                         FontSize="{arc:ArcDesignTokenResource TypeBase}"
                                                                                          Foreground="{arc:ArcDesignTokenResource Foreground}" />
                                                                 </ScrollViewer>
                                                             </Border>
@@ -453,7 +451,7 @@
                                                                             <TextBlock Grid.Column="1"
                                                                                        Text="{Binding DisplayText}"
                                                                                        TextWrapping="Wrap"
-                                                                                       FontSize="{arc:ArcDesignTokenResource TypeXS}"
+                                                                                       FontSize="{arc:ArcDesignTokenResource TypeBase}"
                                                                                        Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
                                                                         </Grid>
                                                                     </DataTemplate>
@@ -522,14 +520,14 @@
                                         <StackPanel Spacing="6">
                                             <TextBlock Text="{Binding SessionManager.ActiveSession.PendingApprovalRisk}"
                                                        FontWeight="SemiBold"
-                                                       FontSize="{arc:ArcDesignTokenResource TypeSM}"
+                                                       FontSize="{arc:ArcDesignTokenResource TypeBase}"
                                                        TextWrapping="Wrap" />
                                             <Border Padding="8,6"
                                                     CornerRadius="6"
                                                     Background="{arc:ArcDesignTokenResource Surface}">
                                                 <SelectableTextBlock Text="{Binding SessionManager.ActiveSession.PendingApprovalCommand}"
                                                                      FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}"
-                                                                     FontSize="{arc:ArcDesignTokenResource TypeSM}"
+                                                                     FontSize="{arc:ArcDesignTokenResource TypeBase}"
                                                                      TextWrapping="Wrap" />
                                             </Border>
                                             <StackPanel Spacing="3">
@@ -539,7 +537,7 @@
                                                            Foreground="{arc:ArcDesignTokenResource TextSecondary}"
                                                            TextWrapping="Wrap" />
                                                 <SelectableTextBlock Text="{Binding SessionManager.ActiveSession.PendingApprovalReason}"
-                                                                     FontSize="{arc:ArcDesignTokenResource TypeSM}"
+                                                                     FontSize="{arc:ArcDesignTokenResource TypeBase}"
                                                                      TextWrapping="Wrap" />
                                             </StackPanel>
                                         </StackPanel>
@@ -549,7 +547,6 @@
                                                     Variant="Primary"
                                                     Size="Small"
                                                     Padding="2,0"
-                                                    FontSize="{arc:ArcDesignTokenResource TypeXS}"
                                                     HorizontalAlignment="Stretch"
                                                     Command="{Binding ApprovePendingCommand}" />
                                         <Panel Grid.Column="1">
@@ -577,7 +574,6 @@
                                                     Variant="Danger"
                                                     Size="Small"
                                                     Padding="2,0"
-                                                    FontSize="{arc:ArcDesignTokenResource TypeXS}"
                                                     HorizontalAlignment="Stretch"
                                                     Command="{Binding RejectPendingCommand}" />
                                     </Grid>
@@ -646,7 +642,7 @@
                                                    Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                                Margin="5,1,5,3"
                                                Foreground="{arc:ArcDesignTokenResource Danger}"
-                                               FontSize="{arc:ArcDesignTokenResource TypeSM}"
+                                               FontSize="{arc:ArcDesignTokenResource TypeBase}"
                                                TextWrapping="Wrap" />
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
                                         <arc:Button Variant="Secondary"
@@ -661,7 +657,7 @@
                                             <StackPanel Orientation="Horizontal" Spacing="4">
                                                 <lucide:LucideIcon Kind="SquareSlash" Size="13" VerticalAlignment="Center" />
                                                 <TextBlock Text="{loc:AppLangResource SlashCommandsLabel}"
-                                                           FontSize="{arc:ArcDesignTokenResource TypeXS}"
+                                                           FontSize="{arc:ArcDesignTokenResource TypeBase}"
                                                            VerticalAlignment="Center" />
                                             </StackPanel>
                                         </arc:Button>
@@ -752,7 +748,7 @@
                                                     <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="6">
                                                         <TextBlock Text="{Binding Command.Text}"
                                                                    FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}"
-                                                                   FontSize="{arc:ArcDesignTokenResource TypeSM}"
+                                                                   FontSize="{arc:ArcDesignTokenResource TypeBase}"
                                                                    VerticalAlignment="Center" />
                                                         <TextBlock Grid.Column="1"
                                                                    Text="{Binding ParameterHint}"

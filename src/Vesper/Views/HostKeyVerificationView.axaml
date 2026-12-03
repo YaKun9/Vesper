@@ -9,14 +9,14 @@
         <StackPanel Spacing="6">
             <TextBlock IsVisible="{Binding !IsReplacement}" Text="{loc:AppLangResource VerifyHostKey}" FontWeight="SemiBold" TextWrapping="Wrap" />
             <TextBlock IsVisible="{Binding IsReplacement}" Text="{loc:AppLangResource WarnHostKey}" FontWeight="Bold" TextWrapping="Wrap" />
-            <TextBlock Text="{Binding Endpoint}" TextWrapping="Wrap" />
-            <TextBlock Text="{Binding Algorithm}" />
+            <TextBlock Text="{Binding Endpoint}" FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}" FontSize="{arc:ArcDesignTokenResource TypeBase}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Algorithm}" FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}" FontSize="{arc:ArcDesignTokenResource TypeBase}" />
             <StackPanel IsVisible="{Binding IsReplacement}">
                 <TextBlock Text="{loc:AppLangResource PreviousFingerprint}" />
-                <SelectableTextBlock Text="{Binding PreviousFingerprint}" TextWrapping="Wrap" />
+                <SelectableTextBlock Text="{Binding PreviousFingerprint}" FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}" FontSize="{arc:ArcDesignTokenResource TypeBase}" TextWrapping="Wrap" />
                 <TextBlock Text="{loc:AppLangResource ReceivedFingerprint}" />
             </StackPanel>
-            <SelectableTextBlock Text="{Binding Fingerprint}" TextWrapping="Wrap" />
+            <SelectableTextBlock Text="{Binding Fingerprint}" FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}" FontSize="{arc:ArcDesignTokenResource TypeBase}" TextWrapping="Wrap" />
             <WrapPanel>
                 <arc:Button Content="{loc:AppLangResource Cancel}" Command="{Binding CancelCommand}" Margin="0,0,8,0" Variant="Primary" />
                 <arc:Button IsVisible="{Binding !IsReplacement}" Content="{loc:AppLangResource TrustHostKey}" Command="{Binding TrustCommand}" Variant="Secondary" />

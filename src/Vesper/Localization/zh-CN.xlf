@@ -388,7 +388,7 @@
         </unit>
         <unit id="AppearanceDescription">
             <segment>
-                <source>调整应用主题和界面语言。</source>
+                <source>设置主题、界面语言和文字外观。</source>
             </segment>
         </unit>
         <unit id="ThemeAppearance">
@@ -1238,6 +1238,26 @@
         <unit id="AiClaudeEndpointDescription">
             <segment>
                 <source>填写服务根地址，无需加 /v1。</source>
+            </segment>
+        </unit>
+        <unit id="InterfaceFont">
+            <segment>
+                <source>界面字体</source>
+            </segment>
+        </unit>
+        <unit id="InterfaceFontSize">
+            <segment>
+                <source>界面字号</source>
+            </segment>
+        </unit>
+        <unit id="DefaultInterfaceFont">
+            <segment>
+                <source>默认（Inter）</source>
+            </segment>
+        </unit>
+        <unit id="UnavailableInterfaceFont">
+            <segment>
+                <source>{0}（未安装）</source>
             </segment>
         </unit>
     </file>

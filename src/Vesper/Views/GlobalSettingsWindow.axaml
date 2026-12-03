@@ -58,10 +58,10 @@
             <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource TextSecondary}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
-        <Style Selector="arc|Combobox#TerminalFontPicker /template/ Border#PART_Frame > DockPanel > arc|ArcGlyph">
+        <Style Selector="arc|Combobox.font-picker /template/ Border#PART_Frame > DockPanel > arc|ArcGlyph">
             <Setter Property="IsVisible" Value="False" />
         </Style>
-        <Style Selector="arc|Combobox#TerminalFontPicker /template/ arc|PresenceHost#PART_ClearHost">
+        <Style Selector="arc|Combobox.font-picker /template/ arc|PresenceHost#PART_ClearHost">
             <Setter Property="IsVisible" Value="False" />
             <Setter Property="IsEnabled" Value="False" />
         </Style>
@@ -150,7 +150,7 @@
 
                             <Border Classes="settings-divider" />
 
-                            <Grid ColumnDefinitions="*,180" ColumnSpacing="16">
+                            <Grid ColumnDefinitions="*,220" ColumnSpacing="16">
                                 <TextBlock Text="{loc:AppLangResource InterfaceLanguage}"
                                            Classes="setting-title"
                                            VerticalAlignment="Center" />
@@ -164,6 +164,23 @@
                                     <arc:SelectItem Content="English"
                                                     Value="{x:Static arcLoc:LanguageTags.EnUS}" />
                                 </arc:Select>
+                            </Grid>
+
+                            <Border Classes="settings-divider" />
+                            <Grid ColumnDefinitions="*,220" ColumnSpacing="16">
+                                <TextBlock Text="{loc:AppLangResource InterfaceFont}" Classes="setting-title" VerticalAlignment="Center" />
+                                <arc:Combobox Classes="field-value font-picker" x:Name="InterfaceFontPicker" MinWidth="0" Grid.Column="1" Size="Small" MaxDropDownHeight="200"
+                                              ItemsSource="{Binding InterfaceFontOptions}" TextSelector="{Binding InterfaceFontTextSelector}"
+                                              SelectedItem="{Binding SelectedInterfaceFont, Mode=TwoWay}"
+                                              AutomationProperties.Name="{loc:AppLangResource InterfaceFont}" />
+                            </Grid>
+
+                            <Border Classes="settings-divider" />
+                            <Grid ColumnDefinitions="*,220" ColumnSpacing="16">
+                                <TextBlock Text="{loc:AppLangResource InterfaceFontSize}" Classes="setting-title" VerticalAlignment="Center" />
+                                <arc:Select Classes="field-value technical-value" x:Name="InterfaceFontSizePicker" Grid.Column="1" Size="Small"
+                                            ItemsSource="{Binding InterfaceFontSizes}" SelectedItem="{Binding InterfaceFontSize, Mode=TwoWay}"
+                                            AutomationProperties.Name="{loc:AppLangResource InterfaceFontSize}" />
                             </Grid>
                         </StackPanel>
                     </Border>
@@ -188,7 +205,7 @@
 
                     <Border Classes="settings-card">
                         <StackPanel Spacing="8">
-                            <Grid ColumnDefinitions="*,180" ColumnSpacing="16">
+                            <Grid ColumnDefinitions="*,220" ColumnSpacing="16">
                                 <TextBlock Text="{loc:AppLangResource ColorScheme}"
                                            Classes="setting-title"
                                            VerticalAlignment="Center" />
@@ -202,11 +219,11 @@
                                             VerticalAlignment="Center" />
                             </Grid>
 
-                            <Grid ColumnDefinitions="*,180" ColumnSpacing="16">
+                            <Grid ColumnDefinitions="*,220" ColumnSpacing="16">
                                 <TextBlock Text="{loc:AppLangResource Font}"
                                            Classes="setting-title"
                                            VerticalAlignment="Center" />
-                                <arc:Combobox Classes="field-value" x:Name="TerminalFontPicker"
+                                <arc:Combobox Classes="field-value font-picker" x:Name="TerminalFontPicker"
                                               Grid.Column="1"
                                               Size="Small"
                                               MinWidth="0"
@@ -220,7 +237,7 @@
                                               VerticalAlignment="Center" />
                             </Grid>
 
-                            <Grid ColumnDefinitions="*,180" ColumnSpacing="16">
+                            <Grid ColumnDefinitions="*,220" ColumnSpacing="16">
                                 <TextBlock Text="{loc:AppLangResource FontSize}"
                                            Classes="setting-title"
                                            VerticalAlignment="Center" />
@@ -232,7 +249,7 @@
                                             VerticalAlignment="Center" />
                             </Grid>
 
-                            <Grid ColumnDefinitions="*,180" ColumnSpacing="16">
+                            <Grid ColumnDefinitions="*,220" ColumnSpacing="16">
                                 <TextBlock Text="{loc:AppLangResource LineHeight}"
                                            Classes="setting-title"
                                            VerticalAlignment="Center" />
@@ -244,7 +261,7 @@
                                             VerticalAlignment="Center" />
                             </Grid>
 
-                            <Grid ColumnDefinitions="*,180" ColumnSpacing="16">
+                            <Grid ColumnDefinitions="*,220" ColumnSpacing="16">
                                 <TextBlock Text="{loc:AppLangResource MinimumContrast}"
                                            Classes="setting-title"
                                            VerticalAlignment="Center" />
@@ -261,7 +278,7 @@
 
                     <Border Classes="settings-card">
                         <StackPanel Spacing="8">
-                            <Grid ColumnDefinitions="*,180" ColumnSpacing="16">
+                            <Grid ColumnDefinitions="*,220" ColumnSpacing="16">
                                 <TextBlock Text="{loc:AppLangResource CursorBlink}"
                                            Classes="setting-title"
                                            VerticalAlignment="Center" />
@@ -280,7 +297,7 @@
                                 </arc:Select>
                             </Grid>
 
-                            <Grid ColumnDefinitions="*,180" ColumnSpacing="16">
+                            <Grid ColumnDefinitions="*,220" ColumnSpacing="16">
                                 <StackPanel Spacing="3" VerticalAlignment="Center">
                                     <TextBlock Text="{loc:AppLangResource ScrollbackLines}" Classes="setting-title" />
                                     <TextBlock Text="{loc:AppLangResource ScrollbackNewSessions}"
@@ -300,7 +317,7 @@
                         <TextBlock Text="{loc:AppLangResource SshSettings}" Classes="setting-description" />
                         <Border Classes="settings-card">
                             <StackPanel Spacing="12">
-                                <Grid ColumnDefinitions="*,180" ColumnSpacing="16">
+                                <Grid ColumnDefinitions="*,220" ColumnSpacing="16">
                                     <StackPanel Spacing="3" VerticalAlignment="Center">
                                         <TextBlock Text="{loc:AppLangResource KeepAliveSeconds}" Classes="setting-title" />
                                         <TextBlock Text="{loc:AppLangResource KeepAliveDescription}" Classes="setting-description" />
@@ -346,7 +363,7 @@
                                                     </Grid>
                                                     <SelectableTextBlock Text="{Binding FingerprintSha256}"
                                                                          FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}"
-                                                                         FontSize="{arc:ArcDesignTokenResource TypeSM}"
+                                                                         FontSize="{arc:ArcDesignTokenResource TypeBase}"
                                                                          Foreground="{arc:ArcDesignTokenResource TextSecondary}"
                                                                          TextWrapping="Wrap" />
                                                 </StackPanel>

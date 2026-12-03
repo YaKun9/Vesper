@@ -35,7 +35,7 @@ When a service fails, ask the **AI Ops Agent** to inspect its status and recent 
 - **Host verification.** Vesper remembers SSH host keys you trust and prompts you when a key changes. You can review and remove trusted keys in Settings.
 - **Dockable panels.** Arrange the host list, terminals, logs, and AI panel side by side, or collapse panels you do not need. Vesper remembers the layout.
 - **Command review.** Check the target host, any risk warning, the full command, and the agent’s reason before you approve or reject it. For single-line commands without control characters, **Insert in terminal** lets you edit the command without running it.
-- **Desktop and terminal settings.** Switch between English and Simplified Chinese, choose a light or dark theme, and adjust the terminal’s color scheme, font, and font size.
+- **Desktop and terminal settings.** Switch between English and Simplified Chinese, choose a light or dark theme, and set the interface font and size in Appearance (Inter, 14 by default). Terminal colors, font, and size are configured separately.
 
 ## AI slash commands
 

@@ -3,8 +3,12 @@
              xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
              x:Class="Vesper.App">
     <Application.Styles>
-        <Style Selector=":is(TemplatedControl).field-value">
-            <Setter Property="FontSize" Value="14" />
+        <Style Selector=":is(Window)">
+            <Setter Property="FontSize" Value="{arc:ArcDesignTokenResource TypeBase}" />
+            <Setter Property="FontFamily" Value="{arc:ArcDesignTokenResource BodyFontFamily}" />
+        </Style>
+        <Style Selector=":is(TemplatedControl).field-value, arc|Button, arc|MenuEntry, arc|SelectItem, arc|Markdown">
+            <Setter Property="TextElement.FontSize" Value="{arc:ArcDesignTokenResource TypeBase}" />
         </Style>
         <Style Selector=":is(TemplatedControl).technical-value">
             <Setter Property="FontFamily" Value="{arc:ArcDesignTokenResource MonoFontFamily}" />

@@ -34,6 +34,10 @@ public partial class GlobalSettingsWindow : ArcWindow
                 label.ContainsIgnoreCase(query);
         };
 
+        InterfaceFontPicker.FilterPredicate = (item, query) =>
+            InterfaceFontPicker.TextSelector?.Invoke(item) is { } label && label.ContainsIgnoreCase(query);
+        InterfaceFontSizePicker.TextSelector = static item => $"{(int)item!} px";
+
         var fontSizeCount = AppSettings.MaximumTerminalFontSize - AppSettings.MinimumTerminalFontSize + 1;
         TerminalFontSizePicker.ItemsSource = Enumerable.Range(AppSettings.MinimumTerminalFontSize, fontSizeCount).Select(static size => (double)size).ToArray();
         TerminalFontSizePicker.TextSelector = static item => $"{((double)item!).ToString("0", CultureInfo.CurrentCulture)} px";

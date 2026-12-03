@@ -25,11 +25,8 @@ public static class AppSetup
                     .UseLanguages(LanguageTag.Parse(AppSettings.Current.Language), Languages)
                     .WithTheme(theme =>
                     {
+                        InterfaceTypography.Configure(theme, AppSettings.Current);
                         theme.Appearance(AppSettings.Current.Appearance)
-                            .Token(nameof(ArcDesignTokenKind.TypeXS), "11")
-                            .Token(nameof(ArcDesignTokenKind.TypeSM), "12")
-                            .Token(nameof(ArcDesignTokenKind.TypeBase), "13")
-                            .Token(nameof(ArcDesignTokenKind.TypeLG), "15")
                             .Token(MarkdownTokens.Identity, nameof(MarkdownTokenKind.BlockGap), "8")
                             .Token(nameof(ArcDesignTokenKind.ControlSizeSM), "28")
                             .Token(nameof(ArcDesignTokenKind.ControlSizeMD), "32")

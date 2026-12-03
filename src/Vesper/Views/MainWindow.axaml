@@ -71,7 +71,7 @@
                                    VerticalAlignment="Center"
                                    IsVisible="{Binding SessionManager.ActiveSession, Converter={x:Static ObjectConverters.IsNotNull}}" />
                         <TextBlock Text="{Binding SessionManager.ActiveSession.HostName, FallbackValue=''}"
-                                   FontSize="{arc:ArcDesignTokenResource TypeSM}"
+                                   FontSize="{arc:ArcDesignTokenResource TypeBase}"
                                    FontWeight="Medium"
                                    Foreground="{arc:ArcDesignTokenResource Foreground}"
                                    MaxWidth="220"

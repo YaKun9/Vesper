@@ -24,7 +24,7 @@
                            Text="{Binding EndpointSummary}"
                            VerticalAlignment="Center"
                            FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}"
-                           FontSize="{arc:ArcDesignTokenResource TypeXS}"
+                           FontSize="{arc:ArcDesignTokenResource TypeBase}"
                            Foreground="{arc:ArcDesignTokenResource TextSecondary}"
                            TextTrimming="CharacterEllipsis"
                            ToolTip.Tip="{Binding EndpointSummary}" />
