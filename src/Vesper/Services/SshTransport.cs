@@ -370,8 +370,7 @@ internal sealed class SshTransport(KnownHostsStore hosts, Func<HostKeyPrompt, Ca
     }
 
     // 指纹回调只登记一次后台日志任务。关页和重连的收尾都等待它，文件 I/O 不占用握手线程。
-    private void ReportSftpHostKeyRejected(long id) =>
-        _drain = Task.WhenAll(_drain, Task.Run(() => changed(id, SshTransportChange.SftpHostKeyRejected, null)));
+    private void ReportSftpHostKeyRejected(long id) => _drain = Task.WhenAll(_drain, Task.Run(() => changed(id, SshTransportChange.SftpHostKeyRejected, null)));
 
     // 调用方持有生命周期锁；异步释放可解除 SFTP 中正在等待的读操作。
     private void RetireUntrustedSftp(SftpClient client)

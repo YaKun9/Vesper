@@ -106,15 +106,9 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
     public bool ShowsWorkspace => SelectedSection == SettingsSection.Workspace;
 
     public IReadOnlyList<InterfaceFontOption> InterfaceFontOptions { get; }
-    public IReadOnlyList<int> InterfaceFontSizes { get; } = Enumerable.Range(InterfaceTypography.MinimumSize, InterfaceTypography.MaximumSize - InterfaceTypography.MinimumSize + 1).ToArray();
+    public IReadOnlyList<int> InterfaceFontSizes { get; } = [.. Enumerable.Range(InterfaceTypography.MinimumSize, InterfaceTypography.MaximumSize - InterfaceTypography.MinimumSize + 1)];
 
-    public Func<object?, string?> InterfaceFontTextSelector => item => item switch
-    {
-        InterfaceFontOption { Family.Length: 0 } => AppLangResources.Get(AppLangResourceKind.DefaultInterfaceFont),
-        InterfaceFontOption { IsAvailable: false } option => AppLangResources.Format(AppLangResourceKind.UnavailableInterfaceFont, option.Family),
-        InterfaceFontOption option => option.Family,
-        _ => null,
-    };
+    public Func<object?, string?> InterfaceFontTextSelector => GetInterfaceFontText;
 
     [ObservableProperty]
     public partial InterfaceFontOption? SelectedInterfaceFont { get; set; }
@@ -308,6 +302,17 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
         {
             SshError = ex is System.Text.Json.JsonException ? AppLangResources.Get(AppLangResourceKind.InvalidKnownHosts) : ex.Message;
         }
+    }
+
+    private static string? GetInterfaceFontText(object? item)
+    {
+        return item switch
+        {
+            InterfaceFontOption { Family.Length: 0 } => AppLangResources.Get(AppLangResourceKind.DefaultInterfaceFont),
+            InterfaceFontOption { IsAvailable: false } option => AppLangResources.Format(AppLangResourceKind.UnavailableInterfaceFont, option.Family),
+            InterfaceFontOption option => option.Family,
+            _ => null,
+        };
     }
 
     private void RefreshKnownHosts()

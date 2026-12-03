@@ -14,8 +14,7 @@ public sealed record KnownHostEntry(string Host, int Port, long TrustRevision, b
 
     internal bool Matches(byte[] key) => PublicKeyBase64 is not null && CryptographicOperations.FixedTimeEquals(PublicKeyBase64, key);
 
-    internal bool SameTrust(KnownHostEntry other) => TrustRevision == other.TrustRevision &&
-        (other.PublicKeyBase64 is { } key ? Matches(key) : PublicKeyBase64 is null);
+    internal bool SameTrust(KnownHostEntry other) => TrustRevision == other.TrustRevision && (other.PublicKeyBase64 is { } key ? Matches(key) : PublicKeyBase64 is null);
 }
 
 internal sealed record HostKeyPrompt(long ConnectionId, KnownHostEntry Expected, string Algorithm, byte[] Key)
@@ -41,28 +40,38 @@ internal sealed class KnownHostsStore(string path)
 
     internal KnownHostEntry[] Trusted() => [.. Read().Values.Where(e => e.PublicKeyBase64 is not null).OrderBy(e => e.Host).ThenBy(e => e.Port)];
 
-    internal KnownHostEntry Approve(HostKeyPrompt prompt, CancellationToken ct) => Update(prompt.Expected, current =>
+    internal KnownHostEntry Approve(HostKeyPrompt prompt, CancellationToken ct)
     {
-        var next = checked(prompt.Expected.TrustRevision + 1);
-        if (current.TrustRevision == next && current.Matches(prompt.Key))
+        return Update(prompt.Expected, current =>
         {
-            return current;
-        }
-        if (!current.SameTrust(prompt.Expected))
+            var next = checked(prompt.Expected.TrustRevision + 1);
+            if (current.TrustRevision == next && current.Matches(prompt.Key))
+            {
+                return current;
+            }
+            if (!current.SameTrust(prompt.Expected))
+            {
+                throw new TrustConflictException();
+            }
+
+            var now = DateTimeOffset.UtcNow;
+            return current with { TrustRevision = next, Algorithm = prompt.Algorithm, PublicKeyBase64 = prompt.Key, FingerprintSha256 = prompt.Fingerprint, FirstTrustedUtc = now, LastSeenUtc = now };
+        }, ct);
+    }
+
+    internal void Revoke(KnownHostEntry expected)
+    {
+        Update(expected, current =>
         {
-            throw new TrustConflictException();
-        }
+            if (!current.SameTrust(expected) || current.PublicKeyBase64 is null)
+            {
+                return current;
+            }
+            return KnownHostEntry.Empty(current.Host, current.Port) with { TrustRevision = checked(current.TrustRevision + 1) };
+        }, CancellationToken.None);
+    }
 
-        var now = DateTimeOffset.UtcNow;
-        return current with { TrustRevision = next, Algorithm = prompt.Algorithm, PublicKeyBase64 = prompt.Key, FingerprintSha256 = prompt.Fingerprint, FirstTrustedUtc = now, LastSeenUtc = now };
-    }, ct);
-
-    internal void Revoke(KnownHostEntry expected) => Update(expected, current => current.SameTrust(expected) && current.PublicKeyBase64 is not null
-        ? KnownHostEntry.Empty(current.Host, current.Port) with { TrustRevision = checked(current.TrustRevision + 1) }
-        : current, CancellationToken.None);
-
-    internal void Seen(KnownHostEntry expected, CancellationToken ct) => Update(expected, current =>
-        current.SameTrust(expected) ? current with { LastSeenUtc = DateTimeOffset.UtcNow } : current, ct);
+    internal void Seen(KnownHostEntry expected, CancellationToken ct) => Update(expected, current => current.SameTrust(expected) ? current with { LastSeenUtc = DateTimeOffset.UtcNow } : current, ct);
 
     private Dictionary<(string, int), KnownHostEntry> Read()
     {
@@ -82,9 +91,15 @@ internal sealed class KnownHostsStore(string path)
             {
                 throw new JsonException("Invalid known host endpoint or revision.");
             }
-            var valid = entry.PublicKeyBase64 is { } key
-                ? key.Length > 0 && entry.Algorithm.HasValue() && entry.FingerprintSha256 == Fingerprint(key) && entry.FirstTrustedUtc.HasValue && entry.LastSeenUtc.HasValue
-                : entry.Algorithm is null && entry.FingerprintSha256 is null && entry.FirstTrustedUtc is null && entry.LastSeenUtc is null;
+            bool valid;
+            if (entry.PublicKeyBase64 is { } key)
+            {
+                valid = key.Length > 0 && entry.Algorithm.HasValue() && entry.FingerprintSha256 == Fingerprint(key) && entry.FirstTrustedUtc.HasValue && entry.LastSeenUtc.HasValue;
+            }
+            else
+            {
+                valid = entry.Algorithm is null && entry.FingerprintSha256 is null && entry.FirstTrustedUtc is null && entry.LastSeenUtc is null;
+            }
             if (!valid || !result.TryAdd((entry.Host, entry.Port), entry))
             {
                 throw new JsonException("Invalid or duplicate known host record.");
