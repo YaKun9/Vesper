@@ -80,7 +80,7 @@ Use `win-x64` on x64 Windows or `osx-arm64` on Apple silicon Macs.
 
 ### Try the AI assistant
 
-1. Open **Settings → AI service**. Enter the endpoint, model name, and API key for an OpenAI-compatible service that supports tool calling, then select **Save and apply**.
+1. Open **Settings → AI service**. Choose Chat Completions, Responses, or Messages. Enter the versioned base URL for either OpenAI protocol or the service root for Messages, and enter your API key. Type a tool-capable model ID or use the arrow in the model field to fetch and select one. **Test connection** sends a short request using the form values. Select **Save and apply** to activate them.
 2. Select the host’s tab and send `/health` in **AI Ops Agent**, or describe the problem in your own words. Before approving a proposed command, check the host and read the full command.
 
 ## Project structure
@@ -102,7 +102,7 @@ src/Vesper/
 
 - **Runtime and compilation**: .NET 11 · Native AOT publishing · `System.Text.Json` source generation
 - **Desktop UI**: [Avalonia UI 12](https://avaloniaui.net/) · [TKCode.Arc](https://docs.tkcode.si/) (Dock / Terminal / Markdown / Highlighting / Lucide)
-- **SSH and AI**: [SSH.NET](https://github.com/sshnet/SSH.NET) · Microsoft.Agents.AI · Microsoft.Extensions.AI (OpenAI-compatible APIs)
+- **SSH and AI**: [SSH.NET](https://github.com/sshnet/SSH.NET) · Microsoft.Agents.AI · Microsoft.Extensions.AI (OpenAI and Anthropic protocols)
 
 ## License
 

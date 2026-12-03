@@ -2,6 +2,7 @@
                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
                xmlns:arcLoc="using:TKCode.Arc.Localization"
+               xmlns:models="using:Vesper.Models"
                xmlns:loc="using:Vesper.Localization"
                xmlns:lucide="https://github.com/AIDotNet/TKCode.Arc/lucide"
                xmlns:term="clr-namespace:TKCode.Terminal.Avalonia;assembly=TKCode.Arc.Terminal"
@@ -153,7 +154,7 @@
                                 <TextBlock Text="{loc:AppLangResource InterfaceLanguage}"
                                            Classes="setting-title"
                                            VerticalAlignment="Center" />
-                                <arc:Select x:Name="LanguagePicker"
+                                <arc:Select Classes="field-value" x:Name="LanguagePicker"
                                             Grid.Column="1"
                                             Size="Small"
                                             AutomationProperties.Name="{loc:AppLangResource InterfaceLanguage}"
@@ -191,7 +192,7 @@
                                 <TextBlock Text="{loc:AppLangResource ColorScheme}"
                                            Classes="setting-title"
                                            VerticalAlignment="Center" />
-                                <arc:Select x:Name="TerminalColorSchemePicker"
+                                <arc:Select Classes="field-value" x:Name="TerminalColorSchemePicker"
                                             Grid.Column="1"
                                             Size="Small"
                                             ItemsSource="{Binding TerminalColorSchemeOptions}"
@@ -205,7 +206,7 @@
                                 <TextBlock Text="{loc:AppLangResource Font}"
                                            Classes="setting-title"
                                            VerticalAlignment="Center" />
-                                <arc:Combobox x:Name="TerminalFontPicker"
+                                <arc:Combobox Classes="field-value" x:Name="TerminalFontPicker"
                                               Grid.Column="1"
                                               Size="Small"
                                               MinWidth="0"
@@ -223,7 +224,7 @@
                                 <TextBlock Text="{loc:AppLangResource FontSize}"
                                            Classes="setting-title"
                                            VerticalAlignment="Center" />
-                                <arc:Select x:Name="TerminalFontSizePicker"
+                                <arc:Select Classes="field-value technical-value" x:Name="TerminalFontSizePicker"
                                             Grid.Column="1"
                                             Size="Small"
                                             SelectedItem="{Binding TerminalFontSize, Mode=TwoWay}"
@@ -235,7 +236,7 @@
                                 <TextBlock Text="{loc:AppLangResource LineHeight}"
                                            Classes="setting-title"
                                            VerticalAlignment="Center" />
-                                <arc:Select x:Name="TerminalLineHeightPicker"
+                                <arc:Select Classes="field-value technical-value" x:Name="TerminalLineHeightPicker"
                                             Grid.Column="1"
                                             Size="Small"
                                             SelectedItem="{Binding TerminalLineHeight, Mode=TwoWay}"
@@ -247,7 +248,7 @@
                                 <TextBlock Text="{loc:AppLangResource MinimumContrast}"
                                            Classes="setting-title"
                                            VerticalAlignment="Center" />
-                                <arc:Select x:Name="TerminalContrastPicker"
+                                <arc:Select Classes="field-value technical-value" x:Name="TerminalContrastPicker"
                                             Grid.Column="1"
                                             Size="Small"
                                             TextSelector="{Binding TerminalContrastTextSelector}"
@@ -264,7 +265,7 @@
                                 <TextBlock Text="{loc:AppLangResource CursorBlink}"
                                            Classes="setting-title"
                                            VerticalAlignment="Center" />
-                                <arc:Select x:Name="TerminalCursorBlinkPicker"
+                                <arc:Select Classes="field-value" x:Name="TerminalCursorBlinkPicker"
                                             Grid.Column="1"
                                             Size="Small"
                                             SelectedValue="{Binding TerminalCursorBlink, Mode=TwoWay}"
@@ -285,7 +286,7 @@
                                     <TextBlock Text="{loc:AppLangResource ScrollbackNewSessions}"
                                                Classes="setting-description" />
                                 </StackPanel>
-                                <arc:Select x:Name="TerminalScrollbackPicker"
+                                <arc:Select Classes="field-value technical-value" x:Name="TerminalScrollbackPicker"
                                             Grid.Column="1"
                                             Size="Small"
                                             SelectedItem="{Binding TerminalScrollbackLines, Mode=TwoWay}"
@@ -304,7 +305,7 @@
                                         <TextBlock Text="{loc:AppLangResource KeepAliveSeconds}" Classes="setting-title" />
                                         <TextBlock Text="{loc:AppLangResource KeepAliveDescription}" Classes="setting-description" />
                                     </StackPanel>
-                                    <arc:NumberField Grid.Column="1"
+                                    <arc:NumberField Classes="field-value technical-value" Grid.Column="1"
                                                      Size="Small"
                                                      Width="180"
                                                      Minimum="0"
@@ -370,32 +371,15 @@
                             <Grid ColumnDefinitions="*,236" ColumnSpacing="16">
                                 <StackPanel Spacing="3">
                                     <TextBlock Text="{loc:AppLangResource AiEndpoint}" Classes="setting-title" />
-                                    <TextBlock Text="{loc:AppLangResource AiEndpointDescription}"
+                                    <TextBlock Text="{Binding Ai.EndpointDescription}"
                                                Classes="setting-description" />
                                 </StackPanel>
-                                <arc:Input Grid.Column="1"
+                                <arc:Input Classes="field-value technical-value" Grid.Column="1"
                                            Label="{loc:AppLangResource AiEndpoint}"
                                            IsLabelVisible="False"
                                            Size="Small"
-                                           Text="{Binding AiEndpoint}"
-                                           Placeholder="{loc:AppLangResource AiEndpointExample}"
-                                           VerticalAlignment="Center" />
-                            </Grid>
-
-                            <Border Classes="settings-divider" />
-
-                            <Grid ColumnDefinitions="*,236" ColumnSpacing="16">
-                                <StackPanel Spacing="3">
-                                    <TextBlock Text="{loc:AppLangResource AiModel}" Classes="setting-title" />
-                                    <TextBlock Text="{loc:AppLangResource AiModelDescription}"
-                                               Classes="setting-description" />
-                                </StackPanel>
-                                <arc:Input Grid.Column="1"
-                                           Label="{loc:AppLangResource AiModel}"
-                                           IsLabelVisible="False"
-                                           Size="Small"
-                                           Text="{Binding AiModel}"
-                                           Placeholder="{loc:AppLangResource AiModelExample}"
+                                           Text="{Binding Ai.Endpoint}"
+                                           Placeholder="{Binding Ai.EndpointHint}"
                                            VerticalAlignment="Center" />
                             </Grid>
 
@@ -407,21 +391,62 @@
                                     <TextBlock Text="{loc:AppLangResource ApiKeyDescription}"
                                                Classes="setting-description" />
                                 </StackPanel>
-                                <arc:PasswordField Grid.Column="1"
+                                <arc:PasswordField Classes="field-value" Grid.Column="1"
                                                    Label="{loc:AppLangResource ApiKey}"
                                                    IsLabelVisible="False"
                                                    Size="Small"
-                                                   Text="{Binding AiApiKey}"
+                                                   Text="{Binding Ai.ApiKey}"
                                                    VerticalAlignment="Center" />
+                            </Grid>
+
+                            <Border Classes="settings-divider" />
+
+                            <Grid ColumnDefinitions="*,236" ColumnSpacing="16">
+                                <TextBlock Text="{loc:AppLangResource AiProtocol}" Classes="setting-title" VerticalAlignment="Center" />
+                                <arc:Select Classes="field-value" Grid.Column="1" Size="Small" SelectedValue="{Binding Ai.Protocol, Mode=TwoWay}" AutomationProperties.Name="{loc:AppLangResource AiProtocol}">
+                                    <arc:SelectItem Content="Chat Completions" Value="{x:Static models:AiProtocol.ChatCompletions}" />
+                                    <arc:SelectItem Content="Responses" Value="{x:Static models:AiProtocol.Responses}" />
+                                    <arc:SelectItem Content="Messages" Value="{x:Static models:AiProtocol.Messages}" />
+                                </arc:Select>
+                            </Grid>
+
+                            <Border Classes="settings-divider" />
+
+                            <Grid ColumnDefinitions="*,236" ColumnSpacing="16">
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="{loc:AppLangResource AiModel}" Classes="setting-title" />
+                                    <TextBlock Text="{loc:AppLangResource AiModelDescription}"
+                                               Classes="setting-description" />
+                                </StackPanel>
+                                <arc:Input Classes="field-value technical-value" x:Name="ModelInput" Grid.Column="1"
+                                           Label="{loc:AppLangResource AiModel}"
+                                           IsLabelVisible="False"
+                                           Size="Small"
+                                           Text="{Binding Ai.Model}"
+                                           Placeholder="{loc:AppLangResource AiModelExample}"
+                                           VerticalAlignment="Center">
+                                    <arc:Input.Suffix>
+                                        <arc:Button x:Name="ModelDirectoryButton" Variant="Ghost" Size="Small" Padding="4,0"
+                                                    AutomationProperties.Name="{loc:AppLangResource AiFetchModels}"
+                                                    ToolTip.Tip="{loc:AppLangResource AiFetchModels}"
+                                                    IsLoading="{Binding Ai.FetchModelsCommand.IsRunning}"
+                                                    Click="OnFetchModels">
+                                            <lucide:LucideIcon Kind="ChevronDown" Size="14" />
+                                        </arc:Button>
+                                    </arc:Input.Suffix>
+                                </arc:Input>
                             </Grid>
                         </StackPanel>
                     </Border>
 
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                        <TextBlock Text="{Binding SaveStatus}"
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                        <TextBlock Text="{Binding Ai.Status}"
                                    Classes="setting-description"
                                    VerticalAlignment="Center" />
-                        <arc:Button Grid.Column="1"
+                        <arc:Button Grid.Column="1" Content="{loc:AppLangResource AiTestConnection}" Variant="Secondary" Size="Small"
+                                    ToolTip.Tip="{loc:AppLangResource AiTestHint}"
+                                    IsLoading="{Binding Ai.TestConnectionCommand.IsRunning}" Command="{Binding Ai.TestConnectionCommand}" />
+                        <arc:Button Grid.Column="2"
                                     Content="{loc:AppLangResource SaveAndApply}"
                                     Variant="Primary"
                                     Size="Small"

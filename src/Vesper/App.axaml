@@ -1,0 +1,13 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+             x:Class="Vesper.App">
+    <Application.Styles>
+        <Style Selector=":is(TemplatedControl).field-value">
+            <Setter Property="FontSize" Value="14" />
+        </Style>
+        <Style Selector=":is(TemplatedControl).technical-value">
+            <Setter Property="FontFamily" Value="{arc:ArcDesignTokenResource MonoFontFamily}" />
+        </Style>
+    </Application.Styles>
+</Application>

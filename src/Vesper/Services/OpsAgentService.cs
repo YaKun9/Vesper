@@ -1,10 +1,8 @@
-using System.ClientModel;
 using System.ComponentModel;
 using System.Text.RegularExpressions;
 using Avalonia.Threading;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
-using OpenAI;
 using TKCode.Arc.Localization;
 using Vesper.Localization;
 using Vesper.Models;
@@ -14,7 +12,7 @@ namespace Vesper.Services;
 public sealed record PendingApprovalItem(SshSessionService TargetSession, ToolApprovalRequestContent Request, string ToolName, string CommandPreview, string Reason, AppLangResourceKind RiskLevel);
 
 /// <summary>
-/// 运维 AI 代理编排服务：按 <c>(Endpoint, Model, ApiKey, Language)</c> 指纹维护共享的 <see cref="ChatClientAgent"/>，
+/// 运维 AI 代理编排服务：按当前配置和回复语言维护共享的 <see cref="ChatClientAgent"/>，
 /// 而将各标签页的对话上下文（<c>AgentSession</c>）与待审批项隔离保存在对应的 <see cref="SshSessionService"/> 上。
 /// </summary>
 /// <remarks>
@@ -37,19 +35,11 @@ public sealed partial class OpsAgentService
     private readonly SessionManager _sessionManager;
 
     private ChatClientAgent? _agent;
-    private (string Endpoint, string Model, string ApiKey, LanguageTag Language)? _configuredFingerprint;
+    private LanguageTag? _agentLanguage;
 
     public OpsAgentService(SessionManager sessionManager)
     {
         _sessionManager = sessionManager;
-    }
-
-    public void ResetAllSessions()
-    {
-        foreach (var session in _sessionManager.Sessions)
-        {
-            session.InvalidateAgentContext();
-        }
     }
 
     public Task AskAsync(SshSessionService targetSession, AiSettings aiSettings, string userPrompt, AgentChatMessage assistantMessage, CancellationToken ct = default)
@@ -73,6 +63,15 @@ public sealed partial class OpsAgentService
         targetSession.PendingApproval = null;
         var response = pending.Request.CreateResponse(approved);
         return RunTurnAsync(targetSession, aiSettings, assistantMessage, [new ChatMessage(ChatRole.User, [response])], ct);
+    }
+
+    internal void InvalidateConfiguration()
+    {
+        _agent = null;
+        foreach (var session in _sessionManager.Sessions)
+        {
+            session.InvalidateAgentContext();
+        }
     }
 
     private static TurnExecutionContext RequireTurnContext()
@@ -237,25 +236,9 @@ public sealed partial class OpsAgentService
 
     private ChatClientAgent GetAgent(AiSettings settings)
     {
-        if (settings.ApiKey.IsBlank())
+        if (_agent is null || _agentLanguage != ArcLanguage.Current)
         {
-            throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.AiApiKeyRequired));
-        }
-
-        if (settings.Endpoint.IsBlank() || settings.Model.IsBlank())
-        {
-            throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.AiEndpointAndModelRequired));
-        }
-
-        var fingerprint = (Endpoint: settings.Endpoint.Trim(), Model: settings.Model.Trim(), ApiKey: settings.ApiKey.Trim(), Language: ArcLanguage.Current);
-        if (_agent is null || _configuredFingerprint != fingerprint)
-        {
-            var openAi = new OpenAIClient(
-                new ApiKeyCredential(fingerprint.ApiKey),
-                new OpenAIClientOptions { Endpoint = new Uri(fingerprint.Endpoint) });
-
-            var chatClient = openAi.GetChatClient(fingerprint.Model).AsIChatClient();
-
+            var chatClient = AiModelService.CreateClient(settings);
             AITool readTerminalTool = AIFunctionFactory.Create(ReadTerminalTailAsync, "read_terminal_tail");
             AITool readonlyProbeTool = AIFunctionFactory.Create(RunReadOnlyProbeAsync, "run_readonly_probe");
             AITool readFileTool = AIFunctionFactory.Create(ReadRemoteFileAsync, "read_remote_file");
@@ -270,12 +253,7 @@ public sealed partial class OpsAgentService
                 name: "VesperOps",
                 tools: [readTerminalTool, readonlyProbeTool, readFileTool, execShellTool]);
 
-            // 仅替换回复语言时，保留对话上下文和待核准的工具调用。
-            if (_configuredFingerprint is { } previous && (previous.Endpoint, previous.Model, previous.ApiKey) != (fingerprint.Endpoint, fingerprint.Model, fingerprint.ApiKey))
-            {
-                ResetAllSessions();
-            }
-            _configuredFingerprint = fingerprint;
+            _agentLanguage = ArcLanguage.Current;
         }
 
         return _agent;

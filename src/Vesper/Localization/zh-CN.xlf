@@ -503,17 +503,17 @@
         </unit>
         <unit id="AiServiceDescription">
             <segment>
-                <source>配置 AI Ops Agent 使用的 OpenAI 兼容服务。</source>
+                <source>配置 AI Ops Agent 使用的模型服务。</source>
             </segment>
         </unit>
         <unit id="AiEndpoint">
             <segment>
-                <source>OpenAI 兼容 Endpoint</source>
+                <source>服务地址</source>
             </segment>
         </unit>
         <unit id="AiEndpointDescription">
             <segment>
-                <source>兼容 API 的基础地址。</source>
+                <source>填写含版本的 API 地址，如 /v1。</source>
             </segment>
         </unit>
         <unit id="AiModel">
@@ -523,7 +523,7 @@
         </unit>
         <unit id="AiModelDescription">
             <segment>
-                <source>服务商提供的模型标识。</source>
+                <source>输入模型 ID，或从列表选择。</source>
             </segment>
         </unit>
         <unit id="ApiKey">
@@ -919,7 +919,7 @@
         </unit>
         <unit id="AiApiKeyRequired">
             <segment>
-                <source>请在「设置 → AI 服务」中填写 API 密钥。支持 OpenAI、DeepSeek 和 Ollama 兼容接口。</source>
+                <source>请在「设置 → AI 服务」中填写 API 密钥。</source>
             </segment>
         </unit>
         <unit id="AiEndpointAndModelRequired">
@@ -1183,6 +1183,61 @@
         <unit id="CopyFingerprint">
             <segment>
                 <source>复制指纹</source>
+            </segment>
+        </unit>
+        <unit id="AiProtocol">
+            <segment>
+                <source>接口协议</source>
+            </segment>
+        </unit>
+        <unit id="AiClaudeEndpoint">
+            <segment>
+                <source>https://api.anthropic.com</source>
+            </segment>
+        </unit>
+        <unit id="AiFetchModels">
+            <segment>
+                <source>获取模型</source>
+            </segment>
+        </unit>
+        <unit id="AiNoModels">
+            <segment>
+                <source>服务未返回模型，可手动输入。</source>
+            </segment>
+        </unit>
+        <unit id="AiTestConnection">
+            <segment>
+                <source>测试连接</source>
+            </segment>
+        </unit>
+        <unit id="AiTestHint">
+            <segment>
+                <source>测试会发送一次简短请求，可能产生少量费用。</source>
+            </segment>
+        </unit>
+        <unit id="AiIncompleteResponse">
+            <segment>
+                <source>模型未返回完整文本回复。</source>
+            </segment>
+        </unit>
+        <unit id="AiInvalidEndpoint">
+            <segment>
+                <source>请输入有效的 HTTP 或 HTTPS 服务基础地址。</source>
+            </segment>
+        </unit>
+        <unit id="AiConnected">
+            <segment>
+                <source>模型连接成功。</source>
+            </segment>
+        </unit>
+        <unit id="AiRequestFailed">
+            <segment>
+                <source>{0} 请求失败。{1}</source>
+            </segment>
+        </unit>
+        <unit id="AiClaudeEndpointDescription">
+            <segment>
+                <source>填写服务根地址，无需加 /v1。</source>
             </segment>
         </unit>
     </file>

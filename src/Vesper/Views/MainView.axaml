@@ -42,7 +42,7 @@
                                   Icon="{x:Static arc:ArcIcons.Server}" PreferredSide="Left" PreferredSize="230">
                         <DockPanel Margin="6">
                             <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="6" Margin="0,0,0,6">
-                                <arc:Input Label="{loc:AppLangResource SearchHosts}"
+                                <arc:Input Classes="field-value" Label="{loc:AppLangResource SearchHosts}"
                                            IsLabelVisible="False"
                                            AutomationProperties.Name="{loc:AppLangResource SearchHosts}"
                                            Size="Small"
@@ -591,12 +591,11 @@
                                     CornerRadius="8"
                                     Padding="4">
                                 <StackPanel Spacing="2">
-                                    <TextBox x:Name="AgentPromptInput"
+                                    <TextBox x:Name="AgentPromptInput" Classes="field-value"
                                              Text="{Binding AgentPrompt, Mode=TwoWay}"
                                              PlaceholderText="{loc:AppLangResource EnterQuestion}"
                                              AutomationProperties.Name="{loc:AppLangResource AskAgent}"
                                              ToolTip.Tip="{loc:AppLangResource PressEnterToSend}"
-                                             FontSize="{arc:ArcDesignTokenResource TypeBase}"
                                              Foreground="{arc:ArcDesignTokenResource Foreground}"
                                              CaretBrush="{arc:ArcDesignTokenResource Foreground}"
                                              SelectionBrush="{arc:ArcDesignTokenResource AccentSubtle}"

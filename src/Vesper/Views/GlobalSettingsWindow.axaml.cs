@@ -15,12 +15,14 @@ namespace Vesper.Views;
 
 public partial class GlobalSettingsWindow : ArcWindow
 {
+    private readonly MenuSurface _modelMenu = new() { Alignment = MenuAlignment.End };
     private readonly AppSettings _settings = AppSettings.Current;
     private TerminalCore _previewCore = null!;
 
     public GlobalSettingsWindow()
     {
         InitializeComponent();
+        _modelMenu.ItemClicked += (_, e) => ((GlobalSettingsViewModel)DataContext!).Ai.Model = (string)e.Item!;
         ActualThemeVariantChanged += (_, _) => SyncThemeSwitch();
         ThemeSwitch.IsCheckedChanged += OnThemeSwitchChanged;
         SyncThemeSwitch();
@@ -71,6 +73,8 @@ public partial class GlobalSettingsWindow : ArcWindow
     protected override void OnClosed(EventArgs e)
     {
         _settings.TerminalAppearanceChanged -= UpdateTerminalPreview;
+        _modelMenu.Close(returnFocus: false);
+        ((GlobalSettingsViewModel)DataContext!).Ai.CancelRequests();
         _previewCore.Dispose();
         ArcLanguage.Changed -= OnLanguageChanged;
         base.OnClosed(e);
@@ -130,6 +134,22 @@ public partial class GlobalSettingsWindow : ArcWindow
         if (isDark != (ActualThemeVariant == ThemeVariant.Dark))
         {
             ArcTheme.Apply(theme => theme.Appearance(isDark ? ArcAppearance.Dark : ArcAppearance.Light));
+        }
+    }
+
+    private async void OnFetchModels(object? sender, RoutedEventArgs e)
+    {
+        var editor = ((GlobalSettingsViewModel)DataContext!).Ai;
+        if (!editor.FetchModelsCommand.CanExecute(null))
+        {
+            return;
+        }
+        await editor.FetchModelsCommand.ExecuteAsync(null);
+        if (editor.Models.Length > 0 && ModelInput.IsEffectivelyVisible && IsVisible)
+        {
+            _modelMenu.ItemsSource = editor.Models;
+            _modelMenu.MinWidth = ModelInput.Bounds.Width;
+            _modelMenu.Open(ModelInput, MenuOpenFocus.First);
         }
     }
 

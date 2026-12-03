@@ -78,7 +78,7 @@ dotnet publish src/Vesper/Vesper.csproj -c Release -r linux-x64
 
 ### 用 AI 排查服务故障（可选）
 
-1. 打开「设置 → AI 服务」，填入支持工具调用的 OpenAI 兼容服务地址、模型名称和 API 密钥，点击「保存并应用」。
+1. 打开「设置 → AI 服务」，选择 Chat Completions、Responses 或 Messages，填写服务地址和 API 密钥。OpenAI 两种协议使用含版本的基础地址，Messages 使用服务根地址。在模型框中手填模型 ID，或点击右侧下拉箭头获取列表，选择支持工具调用的模型。「测试连接」使用当前表单发送简短请求；点击「保存并应用」后配置生效。
 2. 选中目标主机的标签页，在 **AI Ops Agent** 面板描述问题。例如，发送 `/service nginx`，让助手检查 Nginx 服务的状态和近期日志。
 
 ## 源码目录

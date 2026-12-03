@@ -15,11 +15,11 @@
                WindowStartupLocation="CenterOwner">
     <StackPanel Margin="16" Spacing="10">
         <Grid ColumnDefinitions="*,144" ColumnSpacing="10">
-            <arc:Input Label="{loc:AppLangResource HostName}"
+            <arc:Input Classes="field-value" Label="{loc:AppLangResource HostName}"
                        Size="Small"
                        Text="{Binding Name}"
                        Placeholder="{loc:AppLangResource ProductionHostExample}" />
-            <arc:Input Grid.Column="1"
+            <arc:Input Classes="field-value" Grid.Column="1"
                        Label="{loc:AppLangResource HostTag}"
                        Size="Small"
                        Text="{Binding Tag}"
@@ -27,11 +27,11 @@
         </Grid>
 
         <Grid ColumnDefinitions="*,144" ColumnSpacing="10">
-            <arc:Input Label="{loc:AppLangResource HostAddress}"
+            <arc:Input Classes="field-value technical-value" Label="{loc:AppLangResource HostAddress}"
                        Size="Small"
                        Text="{Binding Host}"
                        Placeholder="{loc:AppLangResource HostAddressExample}" />
-            <arc:Input Grid.Column="1"
+            <arc:Input Classes="field-value technical-value" Grid.Column="1"
                        Label="{loc:AppLangResource HostPort}"
                        Size="Small"
                        Text="{Binding Port}"
@@ -39,18 +39,18 @@
         </Grid>
 
         <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
-            <arc:Input Label="{loc:AppLangResource HostUsername}"
+            <arc:Input Classes="field-value technical-value" Label="{loc:AppLangResource HostUsername}"
                        Size="Small"
                        Text="{Binding Username}"
                        Placeholder="{loc:AppLangResource HostUsernameExample}" />
-            <arc:PasswordField Grid.Column="1"
+            <arc:PasswordField Classes="field-value" Grid.Column="1"
                                IsEnabled="{Binding !NeedsCredentialChoice}"
                                Label="{loc:AppLangResource HostPassword}"
                                Size="Small"
                                Text="{Binding Password}" />
         </Grid>
 
-        <arc:Input Label="{loc:AppLangResource PrivateKeyPath}"
+        <arc:Input Classes="field-value technical-value" Label="{loc:AppLangResource PrivateKeyPath}"
                    Size="Small"
                    Text="{Binding PrivateKeyPath}"
                    ErrorMessage="{Binding PrivateKeyPickerError}"
@@ -67,7 +67,7 @@
             </arc:Input.Suffix>
         </arc:Input>
 
-        <arc:PasswordField IsEnabled="{Binding HasPrivateKeyPath}"
+        <arc:PasswordField Classes="field-value" IsEnabled="{Binding HasPrivateKeyPath}"
                            IsVisible="{Binding !NeedsCredentialChoice}"
                            Label="{loc:AppLangResource PrivateKeyPassphrase}"
                            Size="Small"

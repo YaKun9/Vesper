@@ -8,6 +8,13 @@ using Vesper.Localization;
 
 namespace Vesper.Models;
 
+public enum AiProtocol
+{
+    ChatCompletions,
+    Responses,
+    Messages,
+}
+
 public enum LogLevel
 {
     Info,
@@ -75,6 +82,19 @@ public sealed class HostProfile
 
 public sealed class AiSettings
 {
+    public AiProtocol Protocol
+    {
+        get;
+        set
+        {
+            if (!Enum.IsDefined(value))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value));
+            }
+            field = value;
+        }
+    } = AiProtocol.ChatCompletions;
+
     public string Endpoint { get; set; } = "https://api.openai.com/v1";
     public string Model { get; set; } = "gpt-4o-mini";
 

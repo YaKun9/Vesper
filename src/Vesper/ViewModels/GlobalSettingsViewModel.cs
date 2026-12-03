@@ -27,8 +27,6 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
     private readonly OpsAgentService _agent;
     private readonly AppSettings _settings = AppSettings.Current;
 
-    private AppLangResourceKind? _saveStatusKind;
-
     internal GlobalSettingsViewModel(SessionManager sessionManager, OpsAgentService agent)
     {
         _sessionManager = sessionManager;
@@ -42,10 +40,7 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
         var selectedFont = TerminalFontOptions.FirstOrDefault(option => option.Family.EqualsIgnoreCase(_settings.TerminalFontFamily));
         SelectedTerminalFont = selectedFont ?? _defaultFontOption;
 
-        var ai = _settings.Ai;
-        AiEndpoint = ai.Endpoint;
-        AiModel = ai.Model;
-        AiApiKey = ai.ApiKey;
+        Ai = new AiSettingsEditor(_settings.Ai);
     }
 
     [ObservableProperty]
@@ -245,23 +240,14 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
         }
     }
 
-    [ObservableProperty]
-    public partial string AiEndpoint { get; set; }
-
-    [ObservableProperty]
-    public partial string AiModel { get; set; }
-
-    [ObservableProperty]
-    public partial string AiApiKey { get; set; }
-
-    public string SaveStatus => _saveStatusKind is { } kind ? AppLangResources.Get(kind) : string.Empty;
+    public AiSettingsEditor Ai { get; }
 
     internal void RefreshLanguage()
     {
         OnPropertyChanged(nameof(TerminalFontTextSelector));
         OnPropertyChanged(nameof(TerminalColorSchemeTextSelector));
         OnPropertyChanged(nameof(TerminalContrastTextSelector));
-        OnPropertyChanged(nameof(SaveStatus));
+        Ai.RefreshLanguage();
     }
 
     internal async Task RevokeHostAsync(KnownHostEntry entry)
@@ -319,7 +305,18 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
     private void SaveAiSettings()
     {
         var previous = _settings.Ai;
-        _settings.Ai = new AiSettings { Endpoint = AiEndpoint.Trim(), Model = AiModel.Trim(), ApiKey = AiApiKey.Trim() };
+        var next = Ai.GetSettings();
+        if (next.Endpoint.Length != 0 && !AiModelService.TryGetEndpoint(next.Endpoint, out _))
+        {
+            Ai.SetStatus(AppLangResourceKind.AiInvalidEndpoint);
+            return;
+        }
+        if ((next.Protocol, next.Endpoint, next.Model, next.ApiKey) == (previous.Protocol, previous.Endpoint, previous.Model, previous.ApiKey))
+        {
+            Ai.SetStatus(AppLangResourceKind.AiSettingsApplied);
+            return;
+        }
+        _settings.Ai = next;
 
         try
         {
@@ -329,18 +326,12 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
         {
             _settings.Ai = previous;
             _sessionManager.AppendLog(AppLangResources.Get(AppLangResourceKind.LogSourceSettings), AppLangResources.Format(AppLangResourceKind.SaveAiFailedLog, ex.Message), LogLevel.Error);
-            SetSaveStatus(AppLangResourceKind.SaveAiFailed);
+            Ai.SetStatus(AppLangResourceKind.SaveAiFailed);
             return;
         }
 
-        _sessionManager.AppendLog("AI", AppLangResources.Format(AppLangResourceKind.AiSettingsSavedLog, AiModel, AiEndpoint), LogLevel.Success);
-        _agent.ResetAllSessions();
-        SetSaveStatus(AppLangResourceKind.AiSettingsApplied);
-    }
-
-    private void SetSaveStatus(AppLangResourceKind kind)
-    {
-        _saveStatusKind = kind;
-        OnPropertyChanged(nameof(SaveStatus));
+        _sessionManager.AppendLog("AI", AppLangResources.Format(AppLangResourceKind.AiSettingsSavedLog, next.Model, next.Endpoint), LogLevel.Success);
+        _agent.InvalidateConfiguration();
+        Ai.SetStatus(AppLangResourceKind.AiSettingsApplied);
     }
 }
