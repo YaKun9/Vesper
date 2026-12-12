@@ -9,16 +9,16 @@ public sealed record PendingApprovalItem
 {
     private readonly IReadOnlyList<ApprovalCommand> _commands;
 
-    internal PendingApprovalItem(SshSessionService targetSession, long? connectionId, AgentAuthorization authorization, IReadOnlyList<ApprovalCommand> commands)
+    internal PendingApprovalItem(AgentConversation conversation, long? connectionId, AgentAuthorization authorization, IReadOnlyList<ApprovalCommand> commands)
     {
-        TargetSession = targetSession;
+        Conversation = conversation;
         Authorization = authorization;
         ConnectionId = connectionId;
         _commands = commands;
         CommandPreview = commands[0].Preview;
     }
 
-    public SshSessionService TargetSession { get; }
+    public AgentConversation Conversation { get; }
     public long? ConnectionId { get; }
     public ToolApprovalRequestContent Request => Current.Request;
     public string ToolName => Current.ToolName;

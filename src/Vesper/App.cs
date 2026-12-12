@@ -49,9 +49,16 @@ public partial class App : Application
 
         var preferences = AppSettings.Current.FlushPreferencesAsync();
         var sessions = Services.GetRequiredService<SessionManager>().CloseAsync();
-        if (!Task.WhenAll(preferences, sessions).Wait(TimeSpan.FromSeconds(3)))
+        try
         {
-            AppLogFile.Current.Write("Shutdown", "Timed out waiting for preferences and session cleanup.", LogLevel.Warning);
+            if (!Task.WhenAll(preferences, sessions).Wait(TimeSpan.FromSeconds(3)))
+            {
+                AppLogFile.Current.Write("Shutdown", "Timed out waiting for preferences and session cleanup.", LogLevel.Warning);
+            }
+        }
+        catch (AggregateException ex)
+        {
+            AppLogFile.Current.Write("Shutdown", "Failed to flush pending changes during shutdown.", LogLevel.Error, ex.GetBaseException());
         }
     }
 

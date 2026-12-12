@@ -4,6 +4,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Platform.Storage;
 using SkiaSharp;
 using Vesper.Localization;
+using Vesper.Models;
 using Vesper.Services;
 using Vesper.Settings;
 using Vesper.ViewModels;
@@ -118,7 +119,7 @@ public sealed class AgentImageTests
         using var manager = new SessionManager();
         var agent = new OpsAgentService(manager);
         var composer = new MainViewModel(manager, agent).Composer;
-        var session = manager.ActiveSession!;
+        var session = manager.Conversations.Current;
         var window = new Window();
         var original = AppSettings.Current.Ai;
         var directory = Directory.CreateTempSubdirectory("vesper-images-");
@@ -130,8 +131,9 @@ public sealed class AgentImageTests
             await composer.BeginImport().Images.ImportFilesAsync([(await window.StorageProvider.TryGetFileFromPathAsync(path))!]);
             var image = Assert.Single(composer.Images.Items);
             host.Ai.Model = "gateway-error";
-            AppSettings.Current.Ai = host.Ai;
-            agent.InvalidateConfiguration();
+            AppSettings.Current.Ai = AiCatalog.FromSettings(host.Ai);
+            manager.Conversations.ApplyCatalog(original);
+            Assert.True(manager.Conversations.SelectModel(session, host.Ai.Reference));
             await composer.SendCommand.ExecuteAsync(null);
             Assert.NotEmpty(composer.Error);
             Assert.Empty(session.ChatMessages);

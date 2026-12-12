@@ -1,0 +1,46 @@
+<arc:ArcWindow xmlns="https://github.com/avaloniaui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+                xmlns:loc="using:Vesper.Localization"
+                xmlns:lucide="https://github.com/AIDotNet/TKCode.Arc/lucide"
+                xmlns:vm="using:Vesper.ViewModels"
+                xmlns:services="using:Vesper.Services"
+                xmlns:views="using:Vesper.Views"
+                x:Class="Vesper.Views.ConversationHandoff" x:DataType="vm:MainViewModel"
+                Width="630" Height="560" MinWidth="480" MinHeight="480" Title="{loc:AppLangResource HandoffChat}"
+                CanMinimize="False" UnavailableCaptionButtons="Hide" WindowStartupLocation="CenterOwner">
+    <Grid Margin="20,14,20,20" RowDefinitions="Auto,*,Auto,Auto,Auto" RowSpacing="10">
+        <TextBlock Text="{loc:AppLangResource HandoffPick}" FontWeight="Medium" />
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl x:Name="Excerpts">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <VirtualizingStackPanel />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="views:ChatExcerpt">
+                        <arc:Checkbox Margin="0,5,6,5" IsChecked="{Binding Included, Mode=TwoWay}" HorizontalAlignment="Stretch">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="{Binding Source}" TextTrimming="CharacterEllipsis"
+                                           Foreground="{arc:ArcDesignTokenResource TextSecondary}" FontSize="{arc:ArcDesignTokenResource TypeSM}" />
+                                <TextBlock Text="{Binding Text}" MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </arc:Checkbox>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+        <arc:Textarea Grid.Row="2" x:Name="Preview" Label="{loc:AppLangResource HandoffPreview}" Size="Small"
+                      FrameHeight="145" FrameMinHeight="100" IsResizable="False" />
+        <StackPanel Grid.Row="3" Spacing="4">
+            <TextBlock x:Name="Recipient" TextWrapping="Wrap" />
+            <TextBlock Text="{loc:AppLangResource HandoffHelp}" TextWrapping="Wrap"
+                       Foreground="{arc:ArcDesignTokenResource TextSecondary}" FontSize="{arc:ArcDesignTokenResource TypeSM}" />
+        </StackPanel>
+        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+            <arc:Button Content="{loc:AppLangResource Cancel}" Variant="Secondary" Click="OnCancel" />
+            <arc:Button Content="{loc:AppLangResource HandoffConfirm}" Variant="Primary" Click="OnConfirm" />
+        </StackPanel>
+    </Grid>
+</arc:ArcWindow>

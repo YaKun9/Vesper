@@ -9,6 +9,7 @@ public static class AppServices
     {
         var services = new ServiceCollection();
         services.AddSingleton<SessionManager>();
+        services.AddSingleton(provider => provider.GetRequiredService<SessionManager>().Conversations);
         services.AddSingleton<OpsAgentService>();
         services.AddSingleton<MainViewModel>();
         return services.BuildServiceProvider();

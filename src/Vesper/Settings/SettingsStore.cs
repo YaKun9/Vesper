@@ -1,4 +1,5 @@
 using Vesper.Localization;
+using Vesper.Models;
 using Vesper.Utilities;
 
 namespace Vesper.Settings;
@@ -11,7 +12,7 @@ public interface ISettingsStore
 
     /// <summary>Stores <paramref name="json"/> atomically; throws on IO/permission failure so explicit saves can report errors.</summary>
     void Write(string json);
-    void PopulateSecrets(AppSettings settings);
+    void PopulateSecrets(AppSettings settings, AiSettings? legacy);
     void SaveConfiguration(AppSettings settings);
 }
 
@@ -39,11 +40,15 @@ public sealed class FileSettingsStore(string path, string? keyPath = null) : ISe
         } // 首次启动。
     }
 
-    public void PopulateSecrets(AppSettings settings)
+    public void PopulateSecrets(AppSettings settings, AiSettings? legacy)
     {
         if (settings.CredentialRevision is { } revision)
         {
-            CredentialVault.PopulateSecrets(settings, VaultPath(revision), _keyPath);
+            CredentialVault.PopulateSecrets(settings, VaultPath(revision), _keyPath, legacy);
+        }
+        else if (settings.Ai.Services.Count != 0)
+        {
+            throw new InvalidDataException(AppLangResources.Get(AppLangResourceKind.IncompleteCredentialVault));
         }
     }
 
@@ -120,16 +125,16 @@ public sealed class FileSettingsStore(string path, string? keyPath = null) : ISe
 /// <summary>Keeps the settings in memory only, for tests and previews.</summary>
 public sealed class MemorySettingsStore : ISettingsStore
 {
-    private string _apiKey = string.Empty;
+    private Dictionary<Guid, string> _apiKeys = [];
 
     private Dictionary<string, (string Password, string Passphrase, string LegacyCredential)> _credentials = [];
 
     /// <summary>The last text written, or null.</summary>
     public string? Json { get; set; }
 
-    public void PopulateSecrets(AppSettings settings)
+    public void PopulateSecrets(AppSettings settings, AiSettings? legacy)
     {
-        settings.Ai.ApiKey = _apiKey;
+        CredentialVault.ApplyServiceKeys(settings.Ai, _apiKeys);
         foreach (var host in settings.Hosts)
         {
             if (_credentials.TryGetValue(host.Id, out var credential))
@@ -143,9 +148,11 @@ public sealed class MemorySettingsStore : ISettingsStore
 
     public void SaveConfiguration(AppSettings settings)
     {
+        var json = settings.ToJson();
+        var keys = settings.Ai.Services.ToDictionary(service => service.ServiceId, service => service.ApiKey);
         _credentials = settings.Hosts.ToDictionary(h => h.Id, h => (h.Password, h.PrivateKeyPassphrase, h.LegacyCredential));
-        _apiKey = settings.Ai.ApiKey;
-        Write(settings.ToJson());
+        _apiKeys = keys;
+        Write(json);
     }
 
     public string? Read() => Json;

@@ -1,9 +1,7 @@
-using System.Collections.ObjectModel;
 using System.Text;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Microsoft.Agents.AI;
 using TKCode.Arc;
 using TKCode.Arc.Localization;
 using TKCode.Terminal.Core;
@@ -16,14 +14,14 @@ namespace Vesper.Services;
 
 /// <summary>
 /// 单个 SSH 标签页的会话门面，负责 Dock/UI 状态绑定（<see cref="IDockItem"/>、<see cref="ObservableObject"/>）、
-/// 原生终端核心（<see cref="TerminalCore"/>、<see cref="InputEncoder"/>）以及 AI 对话与审批状态。
+/// 原生终端核心（<see cref="TerminalCore"/>、<see cref="InputEncoder"/>）和连接事件。
 /// 本类不直接持有任何 <c>Renci.SshNet</c> 连接对象，全部网络传输与连接代际由内部 <see cref="SshTransport"/> 独占管理。
 /// </summary>
 /// <remarks>
 /// <para>
 /// <b>三把锁的无嵌套锁序</b>：
 /// <c>SshTransport._lifecycleLock</c> → <c>_agentLock</c> 为唯一跨锁方向（传输断开时同步回调
-/// <c>EndConnectionAgentContext</c> 取消 AI 回合、清空 <see cref="PendingApproval"/> 与 <c>AgentSession</c>；<c>_agentLock</c>
+/// <c>EndConnectionAgentContext</c> 取消 AI 回合、清空 <see cref="AgentConversation.PendingApproval"/> 与 <c>AgentSession</c>；<c>_agentLock</c>
 /// 内严禁回调传输层）。<c>_coreLock</c> 与 <c>_lifecycleLock</c> 互不嵌套：读循环线程在 <c>_coreLock</c> 内同步消费
 /// 8192 字节复用的读缓冲并捕获不可变 <see cref="FrameSnapshot"/>；<c>_core.Write</c> 触发的 PTY 应答与 OSC 副作用由
 /// <c>TerminalEffectsBridge</c> 复制数据后投递到 UI 线程，离开 <c>_coreLock</c> 再按 <c>_outputConnectionId</c> 定向写入或丢弃。
@@ -42,7 +40,6 @@ namespace Vesper.Services;
 /// </remarks>
 public sealed partial class SshSessionService : ObservableObject, IDockItem, IDisposable, IAsyncDisposable
 {
-    private readonly Lock _agentLock = new();
     private readonly Lock _disposeLock = new();
     private readonly Lock _coreLock = new();
     private readonly SshTransport _transport;
@@ -51,12 +48,6 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     private readonly Action<string, string, LogLevel>? _logger;
     private readonly AppSettings _settings = AppSettings.Current;
     private TerminalColors _colors;
-    private CancellationTokenSource? _agentTurnCts;
-    private PendingApprovalItem? _pendingApproval;
-    private AgentAuthorization _authorization = new(AgentAccessMode.Standard);
-    private AgentSession? _agentSession;
-    private bool _incompleteAgentSession;
-    private volatile bool _hasImageHistory;
     private Task _closeTask = Task.CompletedTask;
     private volatile bool _disposed;
     // 仅在 _coreLock 内使用，标记当前 _core.Write 产生的副作用所属连接。
@@ -85,12 +76,12 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         _core = TerminalCore.Create(in options, effects);
         SetCurrentTerminalColors();
         WriteWelcomeBanner();
-        ChatMessages.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasChatMessages));
         ArcLanguage.Changed += OnLanguageChanged;
         _settings.TerminalColorsChanged += ApplyColorScheme;
     }
 
     public event Action<FrameSnapshot>? FrameUpdated;
+    internal event Func<Task>? ConnectionEnding;
     internal event Action? ViewportScrolled;
 
     public HostKeyConfirmation HostKeyConfirmation { get; } = new();
@@ -110,7 +101,6 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     [NotifyPropertyChangedFor(nameof(ConnectionStateText))]
     [NotifyPropertyChangedFor(nameof(CanConnect))]
     [NotifyPropertyChangedFor(nameof(CanDisconnect))]
-    [NotifyPropertyChangedFor(nameof(CanGrantFullAccess))]
     public partial bool IsConnected { get; set; }
 
     [ObservableProperty]
@@ -145,77 +135,12 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         }
     }
 
-    public ObservableCollection<AgentChatMessage> ChatMessages { get; } = [];
-
-    public bool HasChatMessages => ChatMessages.Count > 0;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanStopAgent))]
-    [NotifyPropertyChangedFor(nameof(CanGrantFullAccess))]
-    [NotifyPropertyChangedFor(nameof(CanSelectStandard))]
-    public partial bool IsAgentBusy { get; set; }
-
-    public bool CanStopAgent => IsAgentBusy || PendingApproval is { Count: > 1 };
-
-    public AgentAccessMode AgentAccess => Authorization.Mode;
-    public bool CanGrantFullAccess => AgentAccess != AgentAccessMode.Full && InputConnectionId.HasValue && CanElevate;
-    public bool CanSelectStandard => AgentAccess != AgentAccessMode.ReadOnly || CanElevate;
-
-    public PendingApprovalItem? PendingApproval
-    {
-        get { lock (_agentLock) { return _pendingApproval; } }
-        set
-        {
-            lock (_agentLock)
-            {
-                if (value is not null)
-                {
-                    // 与连接失效共用 _agentLock，防止已取消的回合在审批清空后重新写回。
-                    _agentTurnCts?.Token.ThrowIfCancellationRequested();
-                    if (value.Authorization != _authorization || _authorization.Mode != AgentAccessMode.Standard)
-                    {
-                        return;
-                    }
-                }
-                if (Equals(_pendingApproval, value))
-                {
-                    return;
-                }
-                _pendingApproval = value;
-            }
-            NotifyApprovalChanged();
-        }
-    }
-
-    public bool HasPendingApproval => PendingApproval is not null;
-
-    public string PendingApprovalRisk
-    {
-        get
-        {
-            if (PendingApproval is not { } approval)
-            {
-                return string.Empty;
-            }
-
-            var risk = AppLangResources.Format(AppLangResourceKind.ApprovalRiskSummary, AppLangResources.Get(approval.RiskLevel), approval.ToolName, Profile.Name, Profile.EndpointSummary);
-            return approval.Count == 1 ? risk : AppLangResources.Format(AppLangResourceKind.ApprovalProgress, risk, approval.Number, approval.Count);
-        }
-    }
-
-    public string PendingApprovalCommand => PendingApproval?.CommandPreview ?? string.Empty;
-
-    public string PendingApprovalReason => PendingApproval?.Reason ?? string.Empty;
-    public bool IsPendingApprovalHighRisk => PendingApproval?.RiskLevel == AppLangResourceKind.HighRisk;
-    public bool CanInjectPendingApproval => PendingApproval is { } item && !item.CommandPreview.Any(char.IsControl);
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ConnectionStateText))]
     [NotifyPropertyChangedFor(nameof(IsConnectionPending))]
     [NotifyPropertyChangedFor(nameof(CanDisconnect))]
     internal partial int WaitingAttempt { get; set; }
 
-    internal AgentDraft? Draft { get; set; }
-    internal bool HasImageHistory => _hasImageHistory;
     internal bool HasDiagnosticOutput => _hasDiagnosticOutput;
 
     internal long? InputConnectionId => !_disposed && _transport.State is { IsConnected: true } state ? state.Id : null;
@@ -224,29 +149,6 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     internal partial bool PreparingFiles { get; private set; }
 
     internal HostTarget Target => Profile.Target;
-
-    internal AgentAuthorization Authorization
-    {
-        get { lock (_agentLock) { return _authorization; } }
-    }
-
-    internal AgentSession? AgentSession
-    {
-        get { lock (_agentLock) { return _agentSession; } }
-        set
-        {
-            lock (_agentLock)
-            {
-                _agentTurnCts?.Token.ThrowIfCancellationRequested();
-                _agentSession = value;
-            }
-        }
-    }
-
-    private bool CanElevate
-    {
-        get { lock (_agentLock) { return !IsAgentBusy && _agentTurnCts is null && _pendingApproval is null; } }
-    }
 
     private HostProfile Profile { get; }
 
@@ -317,13 +219,6 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
             }
             WriteWelcomeBanner();
         }
-    }
-
-    public void ResetChat()
-    {
-        InvalidateAgentContext();
-        Draft?.Images.Clear();
-        ChatMessages.Clear();
     }
 
     public void Resize(int columns, int rows, int cellWidth, int cellHeight)
@@ -491,9 +386,6 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
             ArcLanguage.Changed -= OnLanguageChanged;
             _closeTask = ReleaseCoreAfterIoAsync(_transport.CloseAsync());
         }
-        Draft?.Dispose();
-        Draft = null;
-        ChatMessages.Clear();
     }
 
     public ValueTask DisposeAsync()
@@ -600,88 +492,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         RefreshConnectionState();
     }
 
-    internal bool TrySetAgentAccess(AgentAccessMode mode) => (mode is AgentAccessMode.ReadOnly or AgentAccessMode.Standard) && ChangeAccess(mode, null);
-
-    internal bool TryGrantFullAccess(FullAccessRequest request) => ChangeAccess(AgentAccessMode.Full, request);
-
     internal void LogAgentAction(string message) => _logger?.Invoke($"{SensitiveDataRedactor.Redact(HostName)} · {SessionId}", message, LogLevel.Warning);
-
-    // 本地气泡在换代后仍可回看；只有当前模型会话已接收的图片才会在追问中重传。
-    internal void RecordImageHistory(AgentSession session)
-    {
-        lock (_agentLock)
-        {
-            _hasImageHistory |= ReferenceEquals(_agentSession, session);
-        }
-    }
-
-    internal void RegisterAgentTurn(CancellationTokenSource turn)
-    {
-        lock (_agentLock)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            _agentTurnCts = turn;
-        }
-    }
-
-    internal void UnregisterAgentTurn(CancellationTokenSource turn, bool? completed = null)
-    {
-        lock (_agentLock)
-        {
-            if (ReferenceEquals(_agentTurnCts, turn))
-            {
-                _agentTurnCts = null;
-                // 独立日志分析不使用 SDK 对话上下文，不能结束上一条挂起的工具请求。
-                if (completed.HasValue)
-                {
-                    _incompleteAgentSession = !completed.Value;
-                }
-            }
-        }
-    }
-
-    internal bool TryDecideApproval(PendingApprovalItem item, bool approved, CancellationToken ct)
-    {
-        // 代际在进入审批锁前复核，锁内与断开、清空和服务切换竞争同一张卡片。
-        lock (_agentLock)
-        {
-            if (!ReferenceEquals(item, _pendingApproval) || item.Authorization != _authorization)
-            {
-                return false;
-            }
-            if (ct.IsCancellationRequested)
-            {
-                ClearPendingApproval();
-                ct.ThrowIfCancellationRequested();
-            }
-            _pendingApproval = item.Decide(approved);
-        }
-        item.Trace.Status = AppLangResources.Get(approved ? AppLangResourceKind.ApprovalAccepted : AppLangResourceKind.ApprovalDeclined);
-        NotifyApprovalChanged();
-        return true;
-    }
-
-    internal void CancelAgentTurn()
-    {
-        lock (_agentLock)
-        {
-            _ = _agentTurnCts?.CancelAsync();
-            ClearPendingApproval();
-        }
-    }
-
-    internal void InvalidateAgentContext(bool revokeAccess = false)
-    {
-        lock (_agentLock)
-        {
-            _ = _agentTurnCts?.CancelAsync();
-            if (revokeAccess)
-            {
-                RevokeAgentAccess();
-            }
-            ClearAgentContext();
-        }
-    }
 
     internal void ApplyColorScheme()
     {
@@ -722,123 +533,6 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         }
     }
 
-    private bool ChangeAccess(AgentAccessMode mode, FullAccessRequest? request)
-    {
-        AgentAccessMode previous;
-        lock (_agentLock)
-        {
-            if (_disposed || (request is not null && request.Expected != _authorization))
-            {
-                return false;
-            }
-            if (mode == _authorization.Mode)
-            {
-                return true;
-            }
-            if (mode > _authorization.Mode && !CanElevate)
-            {
-                return false;
-            }
-
-            previous = _authorization.Mode;
-            _authorization = new AgentAuthorization(mode, request);
-            // 在途工具与未完成的整组审批均随旧授权作废，不能由另一种工具集合续接。
-            if (_agentTurnCts is not null || _pendingApproval is not null || _incompleteAgentSession)
-            {
-                _ = _agentTurnCts?.CancelAsync();
-                ClearAgentContext();
-            }
-        }
-        if (previous == AgentAccessMode.Full || mode == AgentAccessMode.Full)
-        {
-            LogAgentAction(AppLangResources.Get(mode == AgentAccessMode.Full ? AppLangResourceKind.AgentAccessGrantedLog : AppLangResourceKind.AgentAccessRevokedLog));
-        }
-        NotifyAgentAccessChanged();
-        return true;
-    }
-
-    // 传输层在 _lifecycleLock 内调用此方法：这里可以取 _agentLock，反向不能在 _agentLock 内访问传输层。
-    private Task EndConnectionAgentContext()
-    {
-        lock (_agentLock)
-        {
-            // 立即标记取消，但不在传输锁或关页线程里执行外部取消回调。
-            var canceled = _agentTurnCts?.CancelAsync() ?? Task.CompletedTask;
-            RevokeAgentAccess();
-            ClearAgentContext();
-            return canceled;
-        }
-    }
-
-    private void RevokeAgentAccess()
-    {
-        var previous = _authorization;
-        _authorization = previous.Revoke();
-        if (previous.Mode == AgentAccessMode.Full)
-        {
-            // 断线回调仍持有传输锁，所有界面通知延迟到锁外。
-            Dispatcher.UIThread.Post(() =>
-            {
-                LogAgentAction(AppLangResources.Get(AppLangResourceKind.AgentAccessRevokedLog));
-                NotifyAgentAccessChanged();
-            });
-        }
-    }
-
-    private void NotifyAgentAccessChanged()
-    {
-        OnPropertyChanged(nameof(AgentAccess));
-        OnPropertyChanged(nameof(CanGrantFullAccess));
-        OnPropertyChanged(nameof(CanSelectStandard));
-    }
-
-    private void ClearAgentContext()
-    {
-        _agentSession = null;
-        _hasImageHistory = false;
-        _incompleteAgentSession = false;
-        ClearPendingApproval();
-    }
-
-    private void ClearPendingApproval()
-    {
-        if (_pendingApproval is { } pending)
-        {
-            _pendingApproval = null;
-            // 失效立即生效。旧明细和绑定只在 UI 线程更新，不能清掉后来出现的新卡片。
-            Dispatcher.UIThread.Post(() =>
-            {
-                pending.MarkCanceled();
-                LogAgentAction(AppLangResources.Format(AppLangResourceKind.ApprovalRevokedLog, pending.Trace.Detail));
-                NotifyApprovalChanged();
-            });
-        }
-    }
-
-    private void NotifyApprovalChanged()
-    {
-        OnPropertyChanged(nameof(CanGrantFullAccess));
-        OnPropertyChanged(nameof(CanSelectStandard));
-        OnPropertyChanged(nameof(PendingApproval));
-        OnPropertyChanged(nameof(HasPendingApproval));
-        OnPropertyChanged(nameof(CanStopAgent));
-        OnPropertyChanged(nameof(PendingApprovalRisk));
-        OnPropertyChanged(nameof(PendingApprovalCommand));
-        OnPropertyChanged(nameof(PendingApprovalReason));
-        OnPropertyChanged(nameof(IsPendingApprovalHighRisk));
-        OnPropertyChanged(nameof(CanInjectPendingApproval));
-    }
-
-    private void OnLanguageChanged(object? sender, LanguageChangedEventArgs e)
-    {
-        OnPropertyChanged(nameof(ConnectionStateText));
-        OnPropertyChanged(nameof(PendingApprovalRisk));
-        foreach (var message in ChatMessages.Where(message => message.HasToolCalls))
-        {
-            message.RefreshToolCallSummary();
-        }
-    }
-
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task Connect(CancellationToken ct)
     {
@@ -850,6 +544,18 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         {
             // 传输状态通知已把失败原因写入当前终端与日志，按钮不再把异常抛到 UI 线程。
         }
+    }
+
+    private void OnLanguageChanged(object? sender, LanguageChangedEventArgs e) => OnPropertyChanged(nameof(ConnectionStateText));
+
+    // 传输锁内同步撤销引用此连接的全部对话。只把取消回调的等待交还传输层。
+    private Task EndConnectionAgentContext()
+    {
+        if (ConnectionEnding is not { } ending)
+        {
+            return Task.CompletedTask;
+        }
+        return Task.WhenAll(ending.GetInvocationList().Cast<Func<Task>>().Select(cancel => cancel()));
     }
 
     private void ResetTerminal(CancellationToken ct)

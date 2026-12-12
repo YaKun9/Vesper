@@ -66,22 +66,23 @@ public sealed class ReconnectTests
         var enabled = manager.CreateSession(host.Profile);
         await host.ConnectAsync(enabled);
         var agent = new OpsAgentService(manager);
+        var conversation = manager.Conversations.For(enabled);
         var message = AgentChatMessage.CreateStreamingAssistant();
-        await agent.AskAsync(enabled, host.Ai, "request", message, TestContext.Current.CancellationToken);
+        await agent.AskAsync(conversation, host.Ai, "request", message, TestContext.Current.CancellationToken);
         message.Complete();
-        Assert.NotNull(enabled.PendingApproval);
+        Assert.NotNull(conversation.PendingApproval);
 
         await host.DropConnectionsAsync();
         await UntilAsync(() => enabled.WaitingAttempt == 1 && !disabled.IsConnected);
         Assert.True(enabled.CanDisconnect);
         Assert.False(disabled.CanDisconnect);
-        Assert.Null(enabled.PendingApproval);
-        Assert.Null(enabled.AgentSession);
+        Assert.Null(conversation.PendingApproval);
+        Assert.Null(conversation.AgentSession);
         enabled.SendText("offline");
         await UntilAsync(() => enabled.IsConnected);
         Assert.False(disabled.IsConnected);
         Assert.Equal(0, enabled.WaitingAttempt);
-        Assert.Null(enabled.PendingApproval);
+        Assert.Null(conversation.PendingApproval);
         enabled.SendText("marker");
         await UntilAsync(() => host.Input.EndsWith("marker", StringComparison.Ordinal));
         Assert.Equal("marker", host.Input);

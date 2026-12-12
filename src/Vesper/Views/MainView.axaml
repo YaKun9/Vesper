@@ -444,36 +444,52 @@
                                 </Style>
                             </Grid.Styles>
 
-                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                                <Grid ColumnDefinitions="Auto,*"
-                                      ColumnSpacing="6"
-                                      VerticalAlignment="Center"
-                                      IsVisible="{Binding SessionManager.ActiveSession.HasChatMessages,
-                                          FallbackValue=False}">
-                                    <lucide:LucideIcon Kind="Server" Size="13"
-                                                       Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
-                                    <TextBlock Grid.Column="1"
-                                               Text="{Binding SessionManager.ActiveSession.DockTitle}"
-                                               FontSize="{arc:ArcDesignTokenResource TypeBase}"
-                                               Foreground="{arc:ArcDesignTokenResource TextSecondary}"
-                                               TextTrimming="CharacterEllipsis"
-                                               ToolTip.Tip="{Binding SessionManager.ActiveSession.EndpointSummary}" />
-                                </Grid>
-                                <arc:Button Grid.Column="1"
+                            <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="3">
+                                <arc:Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Variant="Ghost"
+                                            Size="Small" Padding="5,0" Click="OnManageConversations" ToolTip.Tip="{loc:AppLangResource ChatLibrary}">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                        <lucide:LucideIcon Kind="MessagesSquare" Size="15" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Conversations.Current.Title}"
+                                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        <lucide:LucideIcon Grid.Column="2" Kind="ChevronDown" Size="12" VerticalAlignment="Center" />
+                                    </Grid>
+                                </arc:Button>
+                                <arc:Button Grid.Column="1" Classes="agent-icon-button" Variant="Ghost" Click="OnManageConversations"
+                                            IsVisible="{Binding Conversations.HasWaiting}" ToolTip.Tip="{loc:AppLangResource ChatWaiting}">
+                                    <lucide:LucideIcon Kind="Clock" Size="15" Foreground="{arc:ArcDesignTokenResource Warning}" />
+                                </arc:Button>
+                                <arc:Button Grid.Column="2" Classes="agent-icon-button" Variant="Ghost" Click="OnNewConversation"
+                                            AutomationProperties.Name="{loc:AppLangResource NewConversation}" ToolTip.Tip="{loc:AppLangResource NewConversation}">
+                                    <lucide:LucideIcon Kind="SquarePen" Size="15" />
+                                </arc:Button>
+                                <arc:Button Grid.Column="3" Classes="agent-icon-button" Variant="Ghost" Click="OnHandoff"
+                                            IsEnabled="{Binding Conversations.Current.CanChangeModel}"
+                                            IsVisible="{Binding Conversations.Current.HasChatMessages}"
+                                            AutomationProperties.Name="{loc:AppLangResource HandoffChat}" ToolTip.Tip="{loc:AppLangResource HandoffChat}">
+                                    <lucide:LucideIcon Kind="TextQuote" Size="15" />
+                                </arc:Button>
+                                <arc:Button Grid.Column="4"
                                             Classes="agent-icon-button"
                                             Variant="Ghost"
-                                            IsVisible="{Binding SessionManager.ActiveSession.HasChatMessages,
+                                            IsVisible="{Binding Conversations.Current.HasChatMessages,
                                                 FallbackValue=False}"
                                             AutomationProperties.Name="{loc:AppLangResource ResetChatHint}"
                                             ToolTip.Tip="{loc:AppLangResource ResetChatHint}"
-                                            IsEnabled="{Binding !SessionManager.ActiveSession.IsAgentBusy, FallbackValue=False}"
+                                            IsEnabled="{Binding !Conversations.Current.IsAgentBusy, FallbackValue=False}"
                                             Click="OnClearChat">
                                     <lucide:LucideIcon Kind="RotateCcw" Size="15" />
                                 </arc:Button>
                             </Grid>
 
-                            <Panel Grid.Row="1">
-                                <ScrollViewer IsVisible="{Binding !SessionManager.ActiveSession.HasChatMessages,
+                            <DockPanel Grid.Row="1">
+                                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="4,0,4,4" IsVisible="{Binding Conversations.Current.HasChatMessages}">
+                                    <TextBlock FontSize="{arc:ArcDesignTokenResource TypeSM}" Foreground="{arc:ArcDesignTokenResource TextSecondary}"
+                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Composer.Target}" />
+                                    <arc:Button Grid.Column="1" Size="Small" Variant="Ghost" Click="OnEarlier"
+                                                IsVisible="{Binding Conversations.Current.Records.HasEarlier}" Content="{loc:AppLangResource MoreChatHistory}" />
+                                </Grid>
+                                <Panel>
+                                <ScrollViewer IsVisible="{Binding !Conversations.Current.HasChatMessages,
                                                   FallbackValue=True}"
                                               HorizontalScrollBarVisibility="Disabled">
                                     <StackPanel MaxWidth="240"
@@ -492,21 +508,21 @@
                                                                VerticalAlignment="Center" />
                                         </Border>
                                         <StackPanel Spacing="4">
-                                            <TextBlock Text="{Binding SessionManager.ActiveSession.DockTitle}"
-                                                       ToolTip.Tip="{Binding SessionManager.ActiveSession.EndpointSummary}"
+                                            <TextBlock Text="{Binding Conversations.Current.HostName}"
+                                                       ToolTip.Tip="{Binding Conversations.Current.EndpointSummary}"
                                                        FontSize="{arc:ArcDesignTokenResource TypeLG}"
                                                        FontWeight="Medium"
                                                        TextAlignment="Center"
                                                        TextWrapping="Wrap"
                                                        TextTrimming="CharacterEllipsis"
                                                        MaxLines="2" />
-                                            <TextBlock Text="{loc:AppLangResource AgentApprovalSafety}"
+                                            <TextBlock Text="{loc:AppLangResource AgentApprovalSafety}" IsVisible="{Binding Conversations.Current.CanUseTools}"
                                                        FontSize="{arc:ArcDesignTokenResource TypeSM}"
                                                        Foreground="{arc:ArcDesignTokenResource TextSecondary}"
                                                        TextAlignment="Center"
                                                        TextWrapping="Wrap" />
                                         </StackPanel>
-                                        <StackPanel Spacing="6">
+                                        <StackPanel Spacing="6" IsVisible="{Binding Conversations.Current.CanUseTools}">
                                             <arc:Button Variant="Secondary"
                                                         Size="Small"
                                                         HorizontalAlignment="Stretch"
@@ -532,11 +548,11 @@
                                 </ScrollViewer>
 
                                 <ScrollViewer x:Name="ChatScrollViewer"
-                                              IsVisible="{Binding SessionManager.ActiveSession.HasChatMessages,
+                                              IsVisible="{Binding Conversations.Current.HasChatMessages,
                                                   FallbackValue=False}"
                                               HorizontalScrollBarVisibility="Disabled">
                                     <ItemsControl Margin="0,2,8,10"
-                                                  ItemsSource="{Binding SessionManager.ActiveSession.ChatMessages}">
+                                                  ItemsSource="{Binding Conversations.Current.ChatMessages}">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate>
                                                 <VirtualizingStackPanel />
@@ -840,13 +856,14 @@
                                                    Margin="7,3" Foreground="{arc:ArcDesignTokenResource Warning}" />
                                     </Grid>
                                 </Border>
-                            </Panel>
+                                </Panel>
+                            </DockPanel>
 
                             <Border Grid.Row="2"
                                     Classes="agent-approval"
-                                    Classes.high-risk="{Binding SessionManager.ActiveSession.IsPendingApprovalHighRisk,
+                                    Classes.high-risk="{Binding Conversations.Current.IsPendingApprovalHighRisk,
                                         FallbackValue=False}"
-                                    IsVisible="{Binding SessionManager.ActiveSession.HasPendingApproval,
+                                    IsVisible="{Binding Conversations.Current.HasPendingApproval,
                                         FallbackValue=False}"
                                     Padding="9"
                                     CornerRadius="{arc:ArcDesignTokenResource RadiusPanel}"
@@ -856,14 +873,14 @@
                                                   AllowAutoHide="False"
                                                   HorizontalScrollBarVisibility="Disabled">
                                         <StackPanel Spacing="6">
-                                            <TextBlock Text="{Binding SessionManager.ActiveSession.PendingApprovalRisk}"
+                                            <TextBlock Text="{Binding Conversations.Current.PendingApprovalRisk}"
                                                        FontWeight="SemiBold"
                                                        FontSize="{arc:ArcDesignTokenResource TypeBase}"
                                                        TextWrapping="Wrap" />
                                             <Border Padding="8,6"
                                                     CornerRadius="{arc:ArcDesignTokenResource RadiusControl}"
                                                     Background="{arc:ArcDesignTokenResource Surface}">
-                                                <SelectableTextBlock Text="{Binding SessionManager.ActiveSession.PendingApprovalCommand}"
+                                                <SelectableTextBlock Text="{Binding Conversations.Current.PendingApprovalCommand}"
                                                                      FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}"
                                                                      FontSize="{arc:ArcDesignTokenResource TypeBase}"
                                                                      TextWrapping="Wrap" />
@@ -874,7 +891,7 @@
                                                            FontWeight="SemiBold"
                                                            Foreground="{arc:ArcDesignTokenResource TextSecondary}"
                                                            TextWrapping="Wrap" />
-                                                <SelectableTextBlock Text="{Binding SessionManager.ActiveSession.PendingApprovalReason}"
+                                                <SelectableTextBlock Text="{Binding Conversations.Current.PendingApprovalReason}"
                                                                      FontSize="{arc:ArcDesignTokenResource TypeBase}"
                                                                      TextWrapping="Wrap" />
                                             </StackPanel>
@@ -888,7 +905,7 @@
                                                     HorizontalAlignment="Stretch"
                                                     Command="{Binding ApprovePendingCommand}" />
                                         <Panel Grid.Column="1">
-                                            <arc:Button IsVisible="{Binding SessionManager.ActiveSession.CanInjectPendingApproval,
+                                            <arc:Button IsVisible="{Binding Conversations.Current.CanInjectPendingApproval,
                                                             FallbackValue=False}"
                                                         Classes="agent-icon-button"
                                                         Variant="Secondary"
@@ -897,7 +914,7 @@
                                                         Command="{Binding InjectPendingToTerminalCommand}">
                                                 <lucide:LucideIcon Kind="Terminal" Size="13" />
                                             </arc:Button>
-                                            <arc:Button IsVisible="{Binding !SessionManager.ActiveSession.CanInjectPendingApproval,
+                                            <arc:Button IsVisible="{Binding !Conversations.Current.CanInjectPendingApproval,
                                                             FallbackValue=False}"
                                                         Classes="agent-icon-button agent-copy"
                                                         Variant="Secondary"
@@ -1057,15 +1074,26 @@
                                                Foreground="{arc:ArcDesignTokenResource Danger}"
                                                FontSize="{arc:ArcDesignTokenResource TypeBase}"
                                                TextWrapping="Wrap" />
-                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="2">
+                                    <TextBlock Text="{Binding Conversations.Current.Records.Error}" TextWrapping="Wrap"
+                                               Foreground="{arc:ArcDesignTokenResource Danger}"
+                                               IsVisible="{Binding Conversations.Current.Records.Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                    <Grid IsVisible="{Binding Composer.HasHandoff}" ColumnDefinitions="*,Auto">
+                                        <arc:Button Content="{loc:AppLangResource HandoffReady}" Variant="Ghost" Size="Small" Click="OnHandoff" />
+                                        <arc:Button Grid.Column="1" Classes="agent-icon-button" Variant="Ghost" Click="OnRemoveHandoff"
+                                                    AutomationProperties.Name="{loc:AppLangResource HandoffRemove}">
+                                            <lucide:LucideIcon Kind="X" Size="13" />
+                                        </arc:Button>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="2">
                                         <arc:Button Variant="Ghost" Classes="agent-icon-button" Focusable="False"
                                                     AutomationProperties.Name="{loc:AppLangResource ComposerAddImage}"
                                                     arc:Tooltip.Tip="{loc:AppLangResource ComposerAddImage}"
                                                     Click="OnPickImages">
                                             <lucide:LucideIcon Kind="Plus" Size="19" />
                                         </arc:Button>
-                                        <views:AgentAccessSelector Grid.Column="1" HorizontalAlignment="Left" />
-                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Bottom">
+                                        <views:AgentAccessSelector Grid.Column="1" HorizontalAlignment="Left" IsVisible="{Binding Conversations.Current.CanUseTools}" />
+                                        <views:ChatModelPicker Grid.Column="2" />
+                                        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2" VerticalAlignment="Bottom">
                                             <arc:Button Classes="agent-icon-button"
                                                         Variant="Primary"
                                                         AutomationProperties.Name="{loc:AppLangResource Send}"
@@ -1074,13 +1102,13 @@
                                                         Command="{Binding Composer.SendCommand}">
                                                 <arc:Button.IsVisible>
                                                     <MultiBinding Converter="{x:Static BoolConverters.Or}">
-                                                        <Binding Path="!SessionManager.ActiveSession.CanStopAgent" FallbackValue="True" />
+                                                        <Binding Path="!Conversations.Current.CanStopAgent" FallbackValue="True" />
                                                         <Binding Path="Composer.CanSubmitClear" />
                                                     </MultiBinding>
                                                 </arc:Button.IsVisible>
                                                 <lucide:LucideIcon Kind="ArrowUp" Size="16" />
                                             </arc:Button>
-                                            <arc:Button IsVisible="{Binding SessionManager.ActiveSession.CanStopAgent,
+                                            <arc:Button IsVisible="{Binding Conversations.Current.CanStopAgent,
                                                             FallbackValue=False}"
                                                         Classes="agent-icon-button"
                                                         Variant="Secondary"

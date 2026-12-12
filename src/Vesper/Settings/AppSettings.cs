@@ -188,7 +188,11 @@ public sealed class AppSettings
         new HostProfile { Name = "localhost", Host = "127.0.0.1", Port = 22, Username = "root", Tag = "Local" },
     ];
 
-    public AiSettings Ai { get; set; } = new();
+    [JsonInclude]
+    public int ConfigurationVersion { get; internal set; }
+
+    [JsonPropertyName("AiCatalog")]
+    public AiCatalog Ai { get; set; } = new();
 
     public CommandPreferences CommandPreferences { get; set; } = new();
 
@@ -197,20 +201,24 @@ public sealed class AppSettings
     public static AppSettings Load(ISettingsStore store)
     {
         var json = store.Read();
-        AppSettings settings;
         if (json is null)
         {
-            settings = new AppSettings();
+            return new AppSettings { _store = store, ConfigurationVersion = 2 };
         }
-        else
-        {
-            settings = JsonSerializer.Deserialize(json, AppSettingsJsonContext.Default.AppSettings) ?? throw new JsonException(AppLangResources.Get(AppLangResourceKind.EmptySettingsFile));
-        }
-
+        var settings = JsonSerializer.Deserialize(json, AppSettingsJsonContext.Default.AppSettings) ?? throw new JsonException(AppLangResources.Get(AppLangResourceKind.EmptySettingsFile));
         settings._store = store;
-        if (json is not null)
+        switch (settings.ConfigurationVersion)
         {
-            store.PopulateSecrets(settings);
+            case 0:
+                // 在 PreferenceWriter 创建之前完成升级。失败时保留原修订，不能用新版偏好覆盖旧密钥。
+                settings.UpgradeConfiguration(json);
+                break;
+            case 2:
+                settings.Ai.Validate();
+                store.PopulateSecrets(settings, null);
+                break;
+            default:
+                throw new JsonException("Unsupported configuration version.");
         }
         return settings;
     }
@@ -278,11 +286,53 @@ public sealed class AppSettings
 
     internal TerminalColors ResolveTerminalColors() => TerminalColorSchemes.Resolve(TerminalColorScheme, ArcTheme.Manager.IsDark);
 
+    internal void SaveCatalog(AiCatalog next)
+    {
+        next.Validate();
+        var includeCredentials = !Ai.Services.Select(s => (s.ServiceId, s.Revision)).SequenceEqual(next.Services.Select(s => (s.ServiceId, s.Revision)));
+        // 不把尚未写入的目录暴露给正在续接的对话或后台偏好快照。
+        var candidate = (AppSettings)MemberwiseClone();
+        candidate.Ai = next;
+        Preferences.Commit(includeCredentials, candidate);
+        CredentialRevision = candidate.CredentialRevision;
+        Ai = next;
+    }
+
     internal void SavePreferences() => Preferences.Commit(includeCredentials: false);
 
     internal Task FlushPreferencesAsync() => _preferences?.FlushAsync() ?? Task.CompletedTask;
 
     internal string ToJson() => JsonSerializer.Serialize(this, AppSettingsJsonContext.Default.AppSettings);
+
+    private void UpgradeConfiguration(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+        if (root.TryGetProperty("AiCatalog", out _) || root.TryGetProperty(nameof(ConfigurationVersion), out _))
+        {
+            throw new JsonException("Invalid configuration version.");
+        }
+        var old = root.TryGetProperty(nameof(Ai), out var ai) ? ai.Deserialize(AppSettingsJsonContext.Default.LegacyAiSettings) ?? throw new JsonException() : new LegacyAiSettings();
+        var legacy = new AiSettings { Protocol = old.Protocol, Endpoint = old.Endpoint, Model = old.Model };
+        _store.PopulateSecrets(this, legacy);
+
+        // 原版未打开过 AI 的用户也会写入默认地址与示例模型。不能据此制造一项服务。
+        var sample = old.Endpoint == "https://api.openai.com/v1" && old.Model == "gpt-4o-mini";
+        if (legacy.ApiKey.HasValue() || old.Protocol != AiProtocol.ChatCompletions || (!sample && (old.Endpoint.HasValue() || old.Model.HasValue())))
+        {
+            Ai = AiCatalog.FromSettings(legacy);
+        }
+        Ai.Validate();
+        ConfigurationVersion = 2;
+        if (CredentialRevision.HasValue || Ai.Services.Count != 0)
+        {
+            _store.SaveConfiguration(this);
+        }
+        else
+        {
+            _store.Write(ToJson());
+        }
+    }
 
     private void NotifyTerminalColorsChanged()
     {
@@ -347,6 +397,14 @@ public sealed class WindowPlacement
     }
 }
 
+internal sealed class LegacyAiSettings
+{
+    public AiProtocol Protocol { get; init; }
+    public string Endpoint { get; init; } = string.Empty;
+    public string Model { get; init; } = string.Empty;
+}
+
 [JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(AppSettings))]
+[JsonSerializable(typeof(LegacyAiSettings))]
 internal sealed partial class AppSettingsJsonContext : JsonSerializerContext { }

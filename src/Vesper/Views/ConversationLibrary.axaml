@@ -1,0 +1,103 @@
+<arc:ArcWindow xmlns="https://github.com/avaloniaui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+                xmlns:loc="using:Vesper.Localization"
+                xmlns:lucide="https://github.com/AIDotNet/TKCode.Arc/lucide"
+                xmlns:vm="using:Vesper.ViewModels"
+                xmlns:services="using:Vesper.Services"
+                x:Class="Vesper.Views.ConversationLibrary"
+                x:DataType="vm:MainViewModel"
+                Width="690" Height="475" MinWidth="600" MinHeight="430"
+                Title="{loc:AppLangResource ChatLibrary}" WindowStartupLocation="CenterOwner"
+                CanMinimize="False" UnavailableCaptionButtons="Hide">
+    <arc:ArcWindow.Styles>
+        <Style Selector="ListBox.catalog-list">
+            <Setter Property="Template">
+                <ControlTemplate TargetType="ListBox">
+                    <ScrollViewer Name="PART_ScrollViewer" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+                    </ScrollViewer>
+                </ControlTemplate>
+            </Setter>
+            <Setter Property="ItemContainerTheme">
+                <ControlTheme TargetType="ListBoxItem">
+                    <Setter Property="Background" Value="Transparent" />
+                    <Setter Property="Template">
+                        <ControlTemplate>
+                            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              Background="{TemplateBinding Background}"
+                                              CornerRadius="{arc:ArcDesignTokenResource RadiusControl}" />
+                        </ControlTemplate>
+                    </Setter>
+                    <Style Selector="^:pointerover">
+                        <Setter Property="Background" Value="{arc:ArcDesignTokenResource SurfaceMuted}" />
+                    </Style>
+                    <Style Selector="^:selected">
+                        <Setter Property="Background" Value="{arc:ArcDesignTokenResource AccentSubtle}" />
+                    </Style>
+                </ControlTheme>
+            </Setter>
+        </Style>
+    </arc:ArcWindow.Styles>
+    <Grid Margin="20" RowDefinitions="Auto,*,Auto" RowSpacing="12">
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <arc:Input x:Name="Query" Size="Small" IsLabelVisible="False" Label="{loc:AppLangResource ConversationSearch}"
+                       Placeholder="{loc:AppLangResource ConversationSearch}" />
+            <arc:Button Grid.Column="1" Size="Small" Variant="Secondary" Content="{loc:AppLangResource PureChat}" Click="OnPureChat" />
+            <arc:Button Grid.Column="2" Size="Small" Variant="Primary" Content="{loc:AppLangResource ChatAttachHost}" Click="OnNew"
+                        IsEnabled="{Binding SessionManager.ActiveSession, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </Grid>
+        <Grid Grid.Row="1" ColumnDefinitions="*,1,1.1*" ColumnSpacing="16">
+            <Grid RowDefinitions="Auto,*" RowSpacing="6">
+                <arc:Switch x:Name="Archived" Content="{loc:AppLangResource ArchivedChats}" />
+                <ListBox x:Name="Chats" Grid.Row="1" Classes="catalog-list" DoubleTapped="OnDoubleTapped"
+                         AutomationProperties.Name="{loc:AppLangResource ChatLibrary}">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="services:AgentConversation">
+                            <StackPanel Margin="9,7" Spacing="4">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="4">
+                                    <lucide:LucideIcon Kind="Pin" IsVisible="{Binding Pinned}" Size="12" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontWeight="Medium"/>
+                                    <TextBlock Grid.Column="2" IsVisible="{Binding HasPendingApproval}" Text="{loc:AppLangResource ChatWaiting}"
+                                               Foreground="{arc:ArcDesignTokenResource Warning}" FontSize="{arc:ArcDesignTokenResource TypeSM}" />
+                                </Grid>
+                                <TextBlock Text="{Binding HostName}" TextTrimming="CharacterEllipsis"
+                                           Foreground="{arc:ArcDesignTokenResource TextSecondary}" FontSize="{arc:ArcDesignTokenResource TypeSM}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock x:Name="Empty" Grid.Row="1" Text="{loc:AppLangResource ChatNoResults}" HorizontalAlignment="Center"
+                           VerticalAlignment="Center" Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
+            </Grid>
+            <Border Grid.Column="1" Background="{arc:ArcDesignTokenResource BorderSubtle}" />
+            <Grid x:Name="Details" Grid.Column="2" RowDefinitions="*,Auto" RowSpacing="8">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="14" Margin="0,0,5,0">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                            <arc:Input x:Name="ChatTitle" Size="Small" Label="{loc:AppLangResource ConversationName}" />
+                            <arc:Button Grid.Column="1" VerticalAlignment="Bottom" Size="Small" Variant="Ghost"
+                                        AutomationProperties.Name="{loc:AppLangResource ChatRename}" Click="OnRename">
+                                <lucide:LucideIcon Kind="Check" Size="16" />
+                            </arc:Button>
+                        </Grid>
+                        <arc:Combobox x:Name="Targets" Size="Small" Label="{loc:AppLangResource ChatTerminal}" MaxDropDownHeight="180" />
+                        <TextBlock x:Name="Model" Foreground="{arc:ArcDesignTokenResource TextSecondary}" TextTrimming="CharacterEllipsis" />
+                        <arc:Switch x:Name="Pinned" Content="{loc:AppLangResource PinChat}" />
+                        <arc:Switch x:Name="Persist" Content="{loc:AppLangResource LocalChatHistory}" />
+                    </StackPanel>
+                </ScrollViewer>
+                <WrapPanel Grid.Row="1" ItemSpacing="4" LineSpacing="5">
+                    <arc:Button x:Name="OpenChat" Size="Small" Variant="Primary" Content="{loc:AppLangResource ChatOpen}" Click="OnOpen" />
+                    <arc:Button x:Name="DismissChat" Size="Small" Variant="Secondary" Content="{loc:AppLangResource CloseChat}"
+                                ToolTip.Tip="{loc:AppLangResource CloseChatHint}" Click="OnCloseChat" />
+                    <arc:Button x:Name="Archive" Size="Small" Variant="Secondary" Click="OnArchive" />
+                    <arc:Button Size="Small" Variant="Ghost" Content="{loc:AppLangResource Delete}" Click="OnDelete"
+                                Foreground="{arc:ArcDesignTokenResource Danger}" />
+                </WrapPanel>
+            </Grid>
+        </Grid>
+        <TextBlock Grid.Row="2" x:Name="ErrorText" TextWrapping="Wrap" Foreground="{arc:ArcDesignTokenResource Danger}" />
+    </Grid>
+</arc:ArcWindow>

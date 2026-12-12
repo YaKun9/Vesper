@@ -133,6 +133,7 @@ public partial class MainView : UserControl
     private void OnLanguageChanged(object? sender, LanguageChangedEventArgs e)
     {
         SyncActivityBar();
+        _vm?.Conversations.Current.RefreshLanguage();
         _vm?.Composer.RefreshLanguage();
         _vm?.HostList.RefreshLanguage();
     }
@@ -143,7 +144,7 @@ public partial class MainView : UserControl
         {
             _vm.SessionManager.ActivationRequested -= OnSessionActivationRequested;
             _vm.SessionManager.Logs.CollectionChanged -= OnLogsCollectionChanged;
-            _vm.SessionManager.PropertyChanged -= OnSessionManagerPropertyChanged;
+            _vm.Conversations.PropertyChanged -= OnConversationManagerPropertyChanged;
         }
 
         _vm = DataContext as MainViewModel;
@@ -152,7 +153,7 @@ public partial class MainView : UserControl
         {
             _vm.SessionManager.ActivationRequested += OnSessionActivationRequested;
             _vm.SessionManager.Logs.CollectionChanged += OnLogsCollectionChanged;
-            _vm.SessionManager.PropertyChanged += OnSessionManagerPropertyChanged;
+            _vm.Conversations.PropertyChanged += OnConversationManagerPropertyChanged;
             if (_vm.SessionManager.ActiveSession is { } initial)
             {
                 // 等 DocumentsSource 生成文档窗格，否则 FindPane 可能找不到初始会话。
@@ -162,15 +163,15 @@ public partial class MainView : UserControl
         SyncChatSession();
     }
 
-    private void OnSessionManagerPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    private void OnConversationManagerPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(SessionManager.ActiveSession))
+        if (e.PropertyName == nameof(AgentConversationManager.Current))
         {
             SyncChatSession();
         }
     }
 
-    private void SyncChatSession() => _chat.Bind(_vm?.SessionManager.ActiveSession);
+    private void SyncChatSession() => _chat.Bind(_vm?.Conversations.Current);
 
     private void OnChatJumpToBottom(object? sender, RoutedEventArgs e) => _chat.FollowToEnd();
 
@@ -259,6 +260,55 @@ public partial class MainView : UserControl
         _vm!.Composer.Menu.Complete(suggestion.Command);
     }
 
+    private async void OnManageConversations(object? sender, RoutedEventArgs e) => await ConversationLibrary.ShowAsync(DialogOwner, _vm!);
+
+    private void OnNewConversation(object? sender, RoutedEventArgs e)
+    {
+        var manager = _vm!.Conversations;
+        manager.New(manager.Current.Terminal);
+        AgentPromptInput.Focus();
+    }
+
+    private async void OnEarlier(object? sender, RoutedEventArgs e)
+    {
+        var conversation = _vm!.Conversations.Current;
+        try
+        {
+            await conversation.Records.LoadEarlierAsync();
+        }
+        catch (Exception ex)
+        {
+            conversation.ChatMessages.Add(AgentChatMessage.CreateNotice(SensitiveDataRedactor.Redact(ex.Message)));
+        }
+    }
+
+    private void OnRemoveHandoff(object? sender, RoutedEventArgs e) => _vm!.Composer.SetHandoff(null);
+
+    private async void OnHandoff(object? sender, RoutedEventArgs e)
+    {
+        var main = _vm!;
+        var conversation = main.Conversations.Current;
+        if (conversation.Settings is not { } settings)
+        {
+            main.Composer.ShowError(AppLangResourceKind.ChooseChatModel);
+            return;
+        }
+        var recipient = main.Composer.Destination;
+        var dialog = new ConversationHandoff { DataContext = main };
+        dialog.Prepare(conversation, settings);
+        if (await dialog.ShowDialog<string?>(DialogOwner) is not { } material)
+        {
+            return;
+        }
+        if (recipient != main.Composer.Destination || !conversation.CanChangeModel)
+        {
+            main.Composer.ShowError(AppLangResourceKind.HandoffChanged);
+            return;
+        }
+        main.Composer.SetHandoff(material);
+        AgentPromptInput.Focus();
+    }
+
     private async void OnClearChat(object? sender, RoutedEventArgs e)
     {
         var vm = _vm!.Composer;
@@ -296,7 +346,7 @@ public partial class MainView : UserControl
     private void OnApprovalPressed(object? sender, PointerPressedEventArgs e)
     {
         // 同一位置会换成下一项。双击的第二次按下不能替下一条命令做决定。
-        if (e.ClickCount > 1 && _vm?.SessionManager.ActiveSession?.PendingApproval is { Number: > 1 })
+        if (e.ClickCount > 1 && _vm?.Conversations.Current?.PendingApproval is { Number: > 1 })
         {
             e.Handled = true;
         }
@@ -305,7 +355,7 @@ public partial class MainView : UserControl
     private async void OnCopyPendingApprovalCommand(object? sender, RoutedEventArgs e)
     {
         var button = (TKCode.Arc.Button)sender!;
-        var command = _vm?.SessionManager.ActiveSession?.PendingApprovalCommand;
+        var command = _vm?.Conversations.Current?.PendingApprovalCommand;
         if (command.IsEmpty() || button.Classes.Contains("copied") || TopLevel.GetTopLevel(button)?.Clipboard is not { } clipboard)
         {
             return;

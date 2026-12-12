@@ -8,15 +8,15 @@ using Vesper.Services;
 
 namespace Vesper.Views;
 
-/// <summary>聊天滚动位置属于视图，弱键确保关闭标签后不保留对应的会话及文档。</summary>
+/// <summary>聊天滚动位置属于视图，弱键确保删除对话后不保留对应的会话及文档。</summary>
 internal sealed class ChatViewport
 {
     private const double BottomThreshold = 24;
 
     private readonly ScrollViewer _viewer;
     private readonly Control _jump;
-    private readonly ConditionalWeakTable<SshSessionService, Position> _positions = [];
-    private SshSessionService? _session;
+    private readonly ConditionalWeakTable<AgentConversation, Position> _positions = [];
+    private AgentConversation? _session;
     private Position _position = new();
     private bool _restoring;
 
@@ -27,7 +27,7 @@ internal sealed class ChatViewport
         viewer.ScrollChanged += OnScrollChanged;
     }
 
-    internal void Bind(SshSessionService? session)
+    internal void Bind(AgentConversation? session)
     {
         _session?.ChatMessages.CollectionChanged -= OnMessagesChanged;
         _session = session;
@@ -39,7 +39,7 @@ internal sealed class ChatViewport
             return;
         }
 
-        // ItemsSource 更换时会先报告空视口。等新列表完成布局，再恢复原标签的阅读位置。
+        // ItemsSource 更换时会先报告空视口。等新列表完成布局，再恢复原对话的阅读位置。
         _restoring = true;
         var position = _position;
         Dispatcher.UIThread.Post(() =>
@@ -63,7 +63,7 @@ internal sealed class ChatViewport
 
     private void OnMessagesChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        if (e.Action == NotifyCollectionChangedAction.Reset || e.NewItems?.OfType<AgentChatMessage>().Any(message => message.IsUser) == true)
+        if (e.Action == NotifyCollectionChangedAction.Reset || (e.NewStartingIndex == _session?.ChatMessages.Count - 1 && e.NewItems?.OfType<AgentChatMessage>().Any(message => message.IsUser) == true))
         {
             FollowToEnd();
         }

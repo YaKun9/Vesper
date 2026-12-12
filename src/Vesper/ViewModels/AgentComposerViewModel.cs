@@ -4,30 +4,27 @@ using CommunityToolkit.Mvvm.Input;
 using Vesper.Localization;
 using Vesper.Models;
 using Vesper.Services;
-using Vesper.Settings;
 using static Vesper.Localization.AppLangResourceKind;
 
 namespace Vesper.ViewModels;
 
-/// <summary>输入框只投影当前标签的草稿。打开候选、提交问题与审批续接分别处理。</summary>
+/// <summary>输入框只投影当前对话的草稿。打开候选、提交问题与审批续接分别处理。</summary>
 public sealed partial class AgentComposerViewModel : ObservableObject
 {
     private readonly SessionManager _manager;
     private readonly OpsAgentService _agent;
-    private readonly Func<HostProfile> _selectedHost;
-    private SshSessionService? _session;
+    private AgentConversation _session;
     private AppLangResourceKind? _error;
     private ParsedAgentSlashCommand? _parseError;
-    private long _serviceVersion;
 
-    internal AgentComposerViewModel(SessionManager manager, OpsAgentService agent, Func<HostProfile> selectedHost)
+    internal AgentComposerViewModel(SessionManager manager, OpsAgentService agent)
     {
         _manager = manager;
         _agent = agent;
-        _selectedHost = selectedHost;
-        Draft = manager.UnboundDraft;
+        _session = manager.Conversations.Current;
+        Draft = _session.Draft;
         Menu = new AgentCommandMenu(this);
-        agent.ConfigurationChanged += OnServiceChanged;
+        manager.Conversations.CatalogChanged += OnServiceChanged;
     }
 
     internal event Action<AgentDraft>? LeavingDraft;
@@ -46,9 +43,13 @@ public sealed partial class AgentComposerViewModel : ObservableObject
             {
                 return;
             }
+            if (value.HasValue())
+            {
+                _manager.Conversations.Include(_session);
+            }
             Draft.Text = value;
             OnPropertyChanged();
-            if (_session?.HasPendingApproval == true)
+            if (_session.HasPendingApproval)
             {
                 OnPropertyChanged(nameof(CanSubmitClear));
             }
@@ -60,44 +61,52 @@ public sealed partial class AgentComposerViewModel : ObservableObject
 
     public string Error => _error switch
     {
-        ComposerTargetChanged => AppLangResources.Format(ComposerTargetChanged, Target, AppSettings.Current.Ai.Model, AppSettings.Current.Ai.Endpoint),
+        ComposerTargetChanged => AppLangResources.Format(ComposerTargetChanged, Target, _session.Settings?.Model, _session.Settings?.Endpoint),
         { } key => AppLangResources.Get(key),
         null => _parseError?.GetErrorText() ?? string.Empty,
     };
 
     public bool CanSubmitClear => _session is { IsAgentBusy: false, HasPendingApproval: true } && Prompt.Trim().Equals(AgentSlashCommands.Clear.Text, StringComparison.OrdinalIgnoreCase);
 
-    public bool FullAccess => _session?.AgentAccess == AgentAccessMode.Full;
-    public string AccessLabel => AppLangResources.Get(_session?.AgentAccess switch
+    public bool FullAccess => _session.AgentAccess == AgentAccessMode.Full;
+    public string AccessLabel => AppLangResources.Get(_session.AgentAccess switch
     {
         AgentAccessMode.ReadOnly => ComposerReadOnly,
         AgentAccessMode.Full => ComposerFull,
         _ => ComposerStandard,
     });
 
-    public string Target => _session is null ? AppLangResources.Get(ComposerNoSession) : $"{_session.HostName} · {_session.EndpointSummary}";
+    public string Target => !_session.HasTarget ? _session.HostName : $"{_session.HostName} · {_session.EndpointSummary}";
 
     public string SendTip
     {
         get
         {
             var label = AppLangResources.Get(AppLangResourceKind.Send);
-            var ai = AppSettings.Current.Ai;
-            return Images.HasItems && !ai.Model.IsBlank() && AiModelService.TryGetEndpoint(ai.Endpoint, out var endpoint)
+            var ai = _session.Settings;
+            return Images.HasItems && ai is not null && !ai.Model.IsBlank() && AiModelService.TryGetEndpoint(ai.Endpoint, out var endpoint)
                 ? $"{label} · {ai.Model} · {endpoint.Authority}"
                 : label;
         }
     }
 
+    public bool HasHandoff => Draft.Handoff is not null;
     internal AgentDraft Draft { get; private set; }
-    private (long? Connection, long Service) Destination => (_session?.InputConnectionId, _serviceVersion);
+    internal AgentDestination Destination => new(_session.Id, _session.BindingId, _session.Revision, _session.InputConnectionId, _session.Model, _session.Settings?.Revision);
 
-    internal void Bind(SshSessionService? session)
+    internal void SetHandoff(string? text)
+    {
+        Draft.Handoff = text;
+        Draft.Recipient = Destination;
+        OnPropertyChanged(nameof(HasHandoff));
+    }
+
+    internal void Bind(AgentConversation session)
     {
         LeavingDraft?.Invoke(Draft);
         Images.PropertyChanged -= OnImagesChanged;
         _session = session;
-        Draft = session is null ? _manager.UnboundDraft : session.Draft ??= new AgentDraft();
+        Draft = session.Draft;
         Images.PropertyChanged += OnImagesChanged;
         Menu.InputChanged(Draft.Text, restore: true);
         ShowError(null);
@@ -114,6 +123,8 @@ public sealed partial class AgentComposerViewModel : ObservableObject
     internal void RefreshState()
     {
         OnPropertyChanged(nameof(CanSubmitClear));
+        OnPropertyChanged(nameof(HasHandoff));
+        OnPropertyChanged(nameof(Target));
         OnPropertyChanged(nameof(AccessLabel));
         OnPropertyChanged(nameof(FullAccess));
         OnPropertyChanged(nameof(SendTip));
@@ -147,39 +158,40 @@ public sealed partial class AgentComposerViewModel : ObservableObject
     {
         if (command?.Execution == AgentSlashExecution.ClearChat)
         {
-            if (_session is null)
-            {
-                return ComposerNoSession;
-            }
             return _session.IsAgentBusy ? ComposerBusy : Draft.HasAttachments ? ComposerRemoveImages : null;
         }
         if (_session is { IsAgentBusy: true } or { HasPendingApproval: true })
         {
             return LogAnalysisBusy;
         }
-        if (command?.RequiresConnection == true && _session?.InputConnectionId is null)
+        if (command?.RequiresConnection == true && _session.InputConnectionId is null)
         {
             return ComposerOffline;
         }
-        if (command == AgentSlashCommands.Diagnose && _session?.HasDiagnosticOutput != true)
+        if (command == AgentSlashCommands.Diagnose && _session.Terminal?.HasDiagnosticOutput != true)
         {
             return ComposerNoOutput;
         }
-        var ai = AppSettings.Current.Ai;
-        if (ai.ApiKey.IsBlank())
+        var ai = _session.Settings;
+        if (ai is null)
         {
-            return AiApiKeyRequired;
+            return _session.Model is null ? ChooseChatModel : ChatModelUnavailable;
         }
-        if (!AiModelService.TryGetEndpoint(ai.Endpoint, out _))
+        if (ai.Capabilities.Streaming == false)
         {
-            return AiInvalidEndpoint;
+            return AiStreamingRequired;
         }
-        return ai.Model.IsBlank() ? AiEndpointAndModelRequired : null;
+        if (ai.Capabilities.Tools == false && command is { IsCustom: false })
+        {
+            return ChatToolsUnavailable;
+        }
+        return null;
     }
 
     // 选择器、剪贴板、拖入都在第一次异步读取前记住目标，后续追加不能刷新旧附件的授权。
     internal AgentDraft BeginImport()
     {
+        _manager.Conversations.Include(_session);
         if (!Images.HasItems && !Images.RequestsPending)
         {
             Draft.Destination = Destination;
@@ -187,11 +199,11 @@ public sealed partial class AgentComposerViewModel : ObservableObject
         return Draft;
     }
 
-    internal bool Contains(AgentImage image) => Images.Items.Contains(image) || _session?.ChatMessages.Any(message => message.Images.Contains(image)) == true;
+    internal bool Contains(AgentImage image) => Images.Items.Contains(image) || _session.ChatMessages.Any(message => message.Images.Contains(image));
 
     internal void Restore(AgentChatMessage message)
     {
-        if (!message.CanRestore || _session?.ChatMessages.Contains(message) != true)
+        if (!message.CanRestore || !_session.ChatMessages.Contains(message))
         {
             return;
         }
@@ -224,11 +236,11 @@ public sealed partial class AgentComposerViewModel : ObservableObject
     {
         Menu.Dismiss();
         ShowError(null);
+        RefreshState();
     }
 
     private void OnServiceChanged()
     {
-        _serviceVersion++;
         ShowError(null);
         RefreshState();
     }
@@ -258,7 +270,7 @@ public sealed partial class AgentComposerViewModel : ObservableObject
         {
             return false;
         }
-        return _session?.HasPendingApproval != true || CanSubmitClear;
+        return !_session.HasPendingApproval || CanSubmitClear;
     }
 
     [RelayCommand(CanExecute = nameof(CanSend), AllowConcurrentExecutions = true)]
@@ -295,7 +307,7 @@ public sealed partial class AgentComposerViewModel : ObservableObject
 
         var command = slash?.Command;
         var reason = Unavailable(command);
-        if (reason is null && command == AgentSlashCommands.Diagnose && _session!.ReadTerminalTail().IsBlank())
+        if (reason is null && command == AgentSlashCommands.Diagnose && _session.Terminal!.ReadTerminalTail().IsBlank())
         {
             reason = ComposerNoOutput;
         }
@@ -304,7 +316,18 @@ public sealed partial class AgentComposerViewModel : ObservableObject
         {
             return Task.CompletedTask;
         }
+        if (fromDraft && Images.HasItems && _session.Settings?.Capabilities.Images == false && command?.Execution != AgentSlashExecution.ClearChat)
+        {
+            ShowError(AiImagesUnavailable);
+            return Task.CompletedTask;
+        }
         var destination = Destination;
+        if (fromDraft && HasHandoff && Draft.Recipient != destination)
+        {
+            SetHandoff(null);
+            ShowError(HandoffChanged);
+            return Task.CompletedTask;
+        }
         if (fromDraft && Images.HasItems && Draft.Destination != destination)
         {
             Draft.Destination = destination;
@@ -323,24 +346,35 @@ public sealed partial class AgentComposerViewModel : ObservableObject
             }
         }
 
-        var session = _session ?? _manager.StartConversation(_selectedHost());
+        var session = _session;
+        _manager.Conversations.Include(session);
         var authorization = session.Authorization;
-        var settings = AppSettings.Current.Ai;
+        var settings = session.Settings!;
         var images = fromDraft ? Images.Take() : [];
         if (fromDraft)
         {
             Prompt = string.Empty;
         }
+        var modelPrompt = slash?.CreateModelPrompt() ?? text;
+        if (fromDraft && Draft.Handoff is { } handoff)
+        {
+            var material = AppLangResources.Format(TransferMaterial, handoff);
+            modelPrompt = $"{material}\n\n{modelPrompt}";
+            text = $"{material}\n\n{text}";
+            SetHandoff(null);
+        }
         var question = AgentChatMessage.CreateQuestion(text, images, destination);
-        return AskAsync(session, question, slash?.CreateModelPrompt() ?? text, settings, authorization);
+        return AskAsync(session, question, modelPrompt, settings, authorization);
     }
 
-    private async Task AskAsync(SshSessionService session, AgentChatMessage question, string modelPrompt, AiSettings settings, AgentAuthorization authorization)
+    private async Task AskAsync(AgentConversation session, AgentChatMessage question, string modelPrompt, AiSettings settings, AgentAuthorization authorization)
     {
         var includesImages = question.Images.Count > 0 || session.HasImageHistory;
         session.IsAgentBusy = true;
+        var state = HistoryState.Completed;
+        session.Records.Begin(question);
         session.ChatMessages.Add(question);
-        var answer = AgentChatMessage.CreateStreamingAssistant();
+        var answer = AgentChatMessage.CreateStreamingAssistant(record: true);
         session.ChatMessages.Add(answer);
         try
         {
@@ -348,19 +382,22 @@ public sealed partial class AgentComposerViewModel : ObservableObject
         }
         catch (OperationCanceledException)
         {
+            state = HistoryState.Stopped;
             question.CanRestore = question.Images.Count > 0;
             answer.AppendDelta($"\n\n> {AppLangResources.Get(TurnCanceled)}\n");
         }
         catch (Exception ex)
         {
+            state = HistoryState.Failed;
             question.CanRestore = question.Images.Count > 0;
-            var detail = includesImages ? AppLangResources.Get(ImageTurnFailed) : SensitiveDataRedactor.RedactModelError(ex, settings.ApiKey);
+            var detail = includesImages && ex.Message != AppLangResources.Get(AiContextExceeded) && ex.Message != AppLangResources.Get(AiImagesUnavailable) ? AppLangResources.Get(ImageTurnFailed) : SensitiveDataRedactor.RedactModelError(ex, settings.ApiKey);
             answer.AppendDelta($"\n\n> **{AppLangResources.Get(TurnFailed)}**: {detail}\n");
             _manager.AppendLog(session.HostName, AppLangResources.Format(AgentRequestFailed, detail), LogLevel.Error);
         }
         finally
         {
             answer.Complete();
+            session.Records.Finish(answer, state);
             session.IsAgentBusy = false;
         }
     }

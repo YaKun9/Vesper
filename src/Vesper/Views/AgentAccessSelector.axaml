@@ -16,7 +16,7 @@
         <arc:DropdownMenu.Trigger>
             <arc:Button Variant="Ghost" Size="Small" Padding="4,0"
                         Classes.granted="{Binding Composer.FullAccess}"
-                        IsEnabled="{Binding SessionManager.ActiveSession, Converter={x:Static ObjectConverters.IsNotNull}}"
+                        IsEnabled="{Binding Conversations.Current.HasTarget}"
                         AutomationProperties.HelpText="{loc:AppLangResource ComposerAccessTip}"
                         AutomationProperties.Name="{Binding Composer.AccessLabel}">
                 <TextBlock Text="{Binding Composer.AccessLabel}" FontSize="{arc:ArcDesignTokenResource TypeBase}"
@@ -29,13 +29,13 @@
             </arc:MenuEntry.Icon>
         </arc:MenuEntry>
         <arc:MenuEntry x:Name="StandardMode" Header="{loc:AppLangResource ComposerStandard}"
-                       IsEnabled="{Binding #Selector.DataContext.SessionManager.ActiveSession.CanSelectStandard, FallbackValue=False}">
+                       IsEnabled="{Binding #Selector.DataContext.Conversations.Current.CanSelectStandard, FallbackValue=False}">
             <arc:MenuEntry.Icon>
                 <lucide:LucideIcon Kind="Shield" Size="15" />
             </arc:MenuEntry.Icon>
         </arc:MenuEntry>
         <arc:MenuEntry x:Name="FullMode" Header="{loc:AppLangResource ComposerFull}"
-                       IsEnabled="{Binding #Selector.DataContext.SessionManager.ActiveSession.CanGrantFullAccess, FallbackValue=False}">
+                       IsEnabled="{Binding #Selector.DataContext.Conversations.Current.CanGrantFullAccess, FallbackValue=False}">
             <arc:MenuEntry.Icon>
                 <lucide:LucideIcon Kind="ShieldAlert" Size="15" Foreground="{arc:ArcDesignTokenResource Warning}" />
             </arc:MenuEntry.Icon>

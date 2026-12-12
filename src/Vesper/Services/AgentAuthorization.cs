@@ -1,5 +1,5 @@
+using Vesper.Localization;
 using Vesper.Models;
-using Vesper.Settings;
 
 namespace Vesper.Services;
 
@@ -12,11 +12,12 @@ public enum AgentAccessMode
 }
 
 /// <summary>只在用户主动开启完全访问时创建。对话框返回后复核原连接、活动标签和模型服务。</summary>
-internal sealed class FullAccessRequest(SshSessionService session, long activation, long connectionId, AiSettings settings)
+internal sealed class FullAccessRequest(AgentConversation session, long activation, long connectionId, AiSettings settings)
 {
-    private readonly string _key = settings.ApiKey;
-
-    internal SshSessionService Session { get; } = session;
+    private readonly AiModelRef _model = settings.Reference;
+    private readonly long _revision = settings.Revision;
+    internal AgentConversation Conversation { get; } = session;
+    internal SshSessionService Session { get; } = session.Terminal!;
     internal AgentAuthorization Expected { get; } = session.Authorization;
     internal string HostName { get; } = session.HostName;
     internal string EndpointSummary { get; } = session.EndpointSummary;
@@ -24,14 +25,14 @@ internal sealed class FullAccessRequest(SshSessionService session, long activati
     internal string ServiceEndpoint { get; } = settings.Endpoint;
     internal AiProtocol Protocol { get; } = settings.Protocol;
 
-    internal bool IsCurrent(SshSessionService? active, long revision)
+    internal bool IsCurrent(AgentConversation active, long revision)
     {
-        return activation == revision && ReferenceEquals(Session, active) && HostName == Session.HostName && EndpointSummary == Session.EndpointSummary && Matches(Session.InputConnectionId, AppSettings.Current.Ai);
+        return activation == revision && ReferenceEquals(Conversation, active) && ReferenceEquals(Session, active.Terminal) && HostName == Session.HostName && EndpointSummary == Session.EndpointSummary && active.Settings is { } service && Matches(Session.InputConnectionId, service);
     }
 
     internal bool Matches(long? id, AiSettings service)
     {
-        return id == connectionId && Protocol == service.Protocol && Model == service.Model && ServiceEndpoint == service.Endpoint && _key == service.ApiKey;
+        return id == connectionId && service.Reference == _model && service.Revision == _revision && Protocol == service.Protocol && Model == service.Model;
     }
 }
 
@@ -46,13 +47,17 @@ internal sealed class AgentAuthorization(AgentAccessMode mode, FullAccessRequest
 }
 
 /// <summary>工具只读取发起回合时的快照。连接换代会在传输锁内同步撤销该授权。</summary>
-internal sealed record AgentTurnContext(SshSessionService Session, AgentChatMessage AssistantMessage, long? ConnectionId, AgentAuthorization Authorization, AiSettings Settings, CancellationToken Token)
+internal sealed record AgentTurnContext(AgentConversation Conversation, AgentChatMessage AssistantMessage, long? ConnectionId, AgentAuthorization Authorization, AiSettings Settings, CancellationToken Token)
 {
+    private readonly SshSessionService? _terminal = Conversation.Terminal;
+    internal SshSessionService Session => _terminal ?? throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.ComposerNoSession));
+    internal Guid TurnId { get; } = Guid.NewGuid();
+
     internal void EnsureCurrent()
     {
         Token.ThrowIfCancellationRequested();
         // 先核对传输代际，再取会话的审批锁，不能反向嵌套。
-        if (ConnectionId != Session.InputConnectionId || Authorization != Session.Authorization || !Authorization.Allows(ConnectionId, Settings))
+        if (!ReferenceEquals(_terminal, Conversation.Terminal) || ConnectionId != Conversation.InputConnectionId || Authorization != Conversation.Authorization || !Authorization.Allows(ConnectionId, Settings))
         {
             throw new OperationCanceledException(Token);
         }

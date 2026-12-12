@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Vesper.Localization;
+using Vesper.Models;
 using Vesper.Utilities;
 
 namespace Vesper.Settings;
@@ -33,7 +34,7 @@ public static partial class CredentialVault
     private const int NonceSize = 12;
     private const int TagSize = 16;
 
-    internal static void PopulateSecrets(AppSettings settings, string path, string keyPath)
+    internal static void PopulateSecrets(AppSettings settings, string path, string keyPath, AiSettings? legacy)
     {
         var encrypted = File.ReadAllBytes(path);
         if (encrypted.Length <= NonceSize + TagSize)
@@ -46,7 +47,18 @@ public static partial class CredentialVault
         using var aes = new AesGcm(ReadMasterKey(keyPath), TagSize);
         aes.Decrypt(encrypted.AsSpan(0, NonceSize), encrypted.AsSpan(NonceSize + TagSize), encrypted.AsSpan(NonceSize, TagSize), plainBytes);
         var payload = JsonSerializer.Deserialize(plainBytes, VaultJsonContext.Default.VaultPayload) ?? throw new InvalidDataException(AppLangResources.Get(AppLangResourceKind.EmptyCredentialVault));
-        settings.Ai.ApiKey = payload.AiApiKey ?? string.Empty;
+        if (legacy is not null)
+        {
+            if (payload.AiApiKeys is not null)
+            {
+                throw new InvalidDataException(AppLangResources.Get(AppLangResourceKind.IncompleteCredentialVault));
+            }
+            legacy.ApiKey = payload.AiApiKey ?? string.Empty;
+        }
+        else
+        {
+            ApplyServiceKeys(settings.Ai, payload.AiApiKeys);
+        }
         foreach (var host in settings.Hosts)
         {
             if (payload.HostPasswords.TryGetValue(host.Id, out var password))
@@ -72,11 +84,27 @@ public static partial class CredentialVault
         }
     }
 
+    internal static void ApplyServiceKeys(AiCatalog catalog, Dictionary<Guid, string>? keys)
+    {
+        if (keys is null || keys.Count != catalog.Services.Count)
+        {
+            throw new InvalidDataException(AppLangResources.Get(AppLangResourceKind.IncompleteCredentialVault));
+        }
+        foreach (var service in catalog.Services)
+        {
+            if (!keys.TryGetValue(service.ServiceId, out var key) || key is null)
+            {
+                throw new InvalidDataException(AppLangResources.Get(AppLangResourceKind.IncompleteCredentialVault));
+            }
+            service.ApiKey = key;
+        }
+    }
+
     internal static void SaveSecrets(AppSettings settings, string path, string keyPath)
     {
         var payload = new VaultPayload
         {
-            AiApiKey = settings.Ai.ApiKey,
+            AiApiKeys = settings.Ai.Services.ToDictionary(service => service.ServiceId, service => service.ApiKey),
             HostPasswords = settings.Hosts.Where(h => h.Password.IsNotEmpty()).ToDictionary(h => h.Id, h => h.Password),
             HostPrivateKeyPassphrases = settings.Hosts.Where(h => h.PrivateKeyPassphrase.IsNotEmpty()).ToDictionary(h => h.Id, h => h.PrivateKeyPassphrase),
             LegacyHostCredentials = settings.Hosts.Where(h => h.LegacyCredential.IsNotEmpty()).ToDictionary(h => h.Id, h => h.LegacyCredential),
@@ -140,7 +168,9 @@ public static partial class CredentialVault
 
     internal sealed class VaultPayload
     {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? AiApiKey { get; set; }
+        public Dictionary<Guid, string>? AiApiKeys { get; set; }
         public Dictionary<string, string> HostPasswords { get; set; } = [];
         public Dictionary<string, string>? HostPrivateKeyPassphrases { get; set; }
         public Dictionary<string, string> LegacyHostCredentials { get; set; } = [];

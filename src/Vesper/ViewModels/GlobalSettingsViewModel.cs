@@ -25,14 +25,11 @@ public sealed record InterfaceFontOption(string Family, bool IsAvailable = true)
 public sealed partial class GlobalSettingsViewModel : ObservableObject
 {
     private readonly TerminalFontOption _defaultFontOption = new(string.Empty);
-    private readonly SessionManager _sessionManager;
-    private readonly OpsAgentService _agent;
     private readonly AppSettings _settings = AppSettings.Current;
 
-    internal GlobalSettingsViewModel(SessionManager sessionManager, OpsAgentService agent)
+    internal GlobalSettingsViewModel(MainViewModel main, SessionManager sessionManager)
     {
-        _sessionManager = sessionManager;
-        _agent = agent;
+        Catalog = new AiCatalogEditor(main, sessionManager);
 
         List<TerminalFontOption> terminalOptions =
         [
@@ -66,7 +63,6 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
         }
         TerminalFontOptions = terminalOptions;
         SelectedTerminalFont = selectedFont;
-        Ai = new AiSettingsEditor(_settings.Ai);
     }
 
     [ObservableProperty]
@@ -300,7 +296,8 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
         }
     }
 
-    public AiSettingsEditor Ai { get; }
+    public AiCatalogEditor Catalog { get; }
+    public AiSettingsEditor Ai => Catalog.Service;
 
     internal void RefreshLanguage()
     {
@@ -309,7 +306,7 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(TerminalFontTextSelector));
         OnPropertyChanged(nameof(TerminalColorSchemeTextSelector));
         OnPropertyChanged(nameof(TerminalContrastTextSelector));
-        Ai.RefreshLanguage();
+        Catalog.Refresh();
         Commands?.RefreshLanguage();
     }
 
@@ -385,6 +382,7 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
     [RelayCommand]
     private void SelectSection(SettingsSection section)
     {
+        Catalog.Close();
         ShowsKnownHosts = false;
         ShowsCommands = false;
         SelectedSection = section;
@@ -405,36 +403,9 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void SaveAiSettings()
+    private void OpenService(AiServiceProfile? service)
     {
-        var previous = _settings.Ai;
-        var next = Ai.GetSettings();
-        if (next.Endpoint.Length != 0 && !AiModelService.TryGetEndpoint(next.Endpoint, out _))
-        {
-            Ai.SetStatus(AppLangResourceKind.AiInvalidEndpoint);
-            return;
-        }
-        if ((next.Protocol, next.Endpoint, next.Model, next.ApiKey) == (previous.Protocol, previous.Endpoint, previous.Model, previous.ApiKey))
-        {
-            Ai.SetStatus(AppLangResourceKind.AiSettingsApplied);
-            return;
-        }
-        _settings.Ai = next;
-
-        try
-        {
-            _settings.Save();
-        }
-        catch (Exception ex)
-        {
-            _settings.Ai = previous;
-            _sessionManager.AppendLog(AppLangResources.Get(AppLangResourceKind.LogSourceSettings), AppLangResources.Format(AppLangResourceKind.SaveAiFailedLog, ex.Message), LogLevel.Error);
-            Ai.SetStatus(AppLangResourceKind.SaveAiFailed);
-            return;
-        }
-
-        _sessionManager.AppendLog("AI", AppLangResources.Format(AppLangResourceKind.AiSettingsSavedLog, next.Model, next.Endpoint), LogLevel.Success);
-        _agent.InvalidateConfiguration();
-        Ai.SetStatus(AppLangResourceKind.AiSettingsApplied);
+        Catalog.Open(service);
+        OnPropertyChanged(nameof(Ai));
     }
 }

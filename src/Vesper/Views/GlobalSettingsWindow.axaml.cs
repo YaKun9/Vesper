@@ -49,6 +49,7 @@ public partial class GlobalSettingsWindow : ArcWindow
         TerminalScrollbackPicker.ItemsSource = IncludeCurrent([2000, 5000, 10000, 50000], _settings.TerminalScrollbackLines);
         TerminalScrollbackPicker.TextSelector = static item => ((int)item!).ToString("N0", CultureInfo.CurrentCulture);
 
+        DefaultPicker.FilterPredicate = (item, query) => item is AiDefaultOption option && option.Label.ContainsIgnoreCase(query);
         LanguagePicker.SelectedValue = ArcLanguage.Current;
         LanguagePicker.SelectionChanged += (_, _) =>
         {
@@ -61,11 +62,23 @@ public partial class GlobalSettingsWindow : ArcWindow
         };
     }
 
+    internal void OpenAiSettings(bool addService = false)
+    {
+        var settings = (GlobalSettingsViewModel)DataContext!;
+        settings.SelectSectionCommand.Execute(SettingsSection.Ai);
+        if (addService)
+        {
+            settings.OpenServiceCommand.Execute(null);
+        }
+    }
+
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
         var settings = (GlobalSettingsViewModel)DataContext!;
         settings.PropertyChanged += OnSectionChanged;
+        HistorySwitch.IsChecked = settings.Catalog.SaveHistory;
+        HistorySwitch.IsCheckedChanged += OnHistoryChanged;
         _settings.TerminalAppearanceChanged += UpdateTerminalPreview;
         UpdateTerminalPreview();
 
@@ -80,6 +93,7 @@ public partial class GlobalSettingsWindow : ArcWindow
         ModelMenu.IsOpen = false;
         var settings = (GlobalSettingsViewModel)DataContext!;
         settings.PropertyChanged -= OnSectionChanged;
+        HistorySwitch.IsCheckedChanged -= OnHistoryChanged;
         settings.Ai.CancelRequests();
         _previewCore?.Dispose();
         ArcLanguage.Changed -= OnLanguageChanged;
@@ -97,9 +111,9 @@ public partial class GlobalSettingsWindow : ArcWindow
                 settings.SelectSectionCommand.Execute(SettingsSection.Terminal);
                 return;
             }
-            if (DataContext is GlobalSettingsViewModel { ShowsCommands: true } commands)
+            if (DataContext is GlobalSettingsViewModel { ShowsCommands: true } or GlobalSettingsViewModel { Catalog.Editing: true })
             {
-                commands.SelectSectionCommand.Execute(SettingsSection.Ai);
+                OpenAiSettings();
                 return;
             }
             Close();
@@ -119,6 +133,10 @@ public partial class GlobalSettingsWindow : ArcWindow
 
     private void OnSectionChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(GlobalSettingsViewModel.Ai))
+        {
+            EditorScroll.ScrollToHome();
+        }
         if (e.PropertyName is nameof(GlobalSettingsViewModel.ShowsTerminal) or nameof(GlobalSettingsViewModel.ShowsKnownHosts))
         {
             UpdateTerminalPreview();
@@ -171,17 +189,117 @@ public partial class GlobalSettingsWindow : ArcWindow
         }
     }
 
-    private async void OnFetchModels(object? sender, RoutedEventArgs e)
+    private void OnEditService(object? sender, RoutedEventArgs e)
     {
-        var editor = ((GlobalSettingsViewModel)DataContext!).Ai;
-        if (!editor.FetchModelsCommand.CanExecute(null))
+        var row = (AiServiceRow)((Control)sender!).DataContext!;
+        ((GlobalSettingsViewModel)DataContext!).OpenServiceCommand.Execute(row.Profile);
+    }
+
+    private async void OnSaveService(object? sender, RoutedEventArgs e)
+    {
+        var settings = (GlobalSettingsViewModel)DataContext!;
+        var catalog = settings.Catalog;
+        if (catalog.Prepare() is not { } next)
         {
             return;
         }
-        await editor.FetchModelsCommand.ExecuteAsync(null);
-        if (editor.Models.Length > 0 && ModelInput.IsEffectivelyVisible && IsVisible)
+        var count = catalog.Main.Conversations.CountAffected(next);
+        if (count == 0)
         {
-            // MenuSurface 会一次性展开所有行。复用斜杠菜单的有界列表，输入框仍允许手填任意模型。
+            catalog.Apply(next, 0);
+            return;
+        }
+        var save = AppLangResources.Get(AppLangResourceKind.SaveAndApply);
+        var notice = AppLangResources.Format(AppLangResourceKind.CatalogApplyWarning, count);
+        if (await Dialog.ConfirmAsync(this, save, notice, save, AppLangResources.Get(AppLangResourceKind.Cancel), isDanger: true))
+        {
+            catalog.Apply(next, count);
+        }
+    }
+
+    private async void OnDeleteService(object? sender, RoutedEventArgs e)
+    {
+        var catalog = ((GlobalSettingsViewModel)DataContext!).Catalog;
+        if (catalog.Prepare(remove: true) is not { } next)
+        {
+            return;
+        }
+        var name = _settings.Ai.Services.Single(service => service.ServiceId == catalog.Service.ServiceId).Name;
+        var action = AppLangResources.Get(AppLangResourceKind.CatalogDeleteService);
+        var notice = AppLangResources.Format(AppLangResourceKind.CatalogDeleteNotice, name);
+        if (await Dialog.ConfirmAsync(this, action, notice, action, AppLangResources.Get(AppLangResourceKind.Cancel), isDanger: true))
+        {
+            catalog.Apply(next, 0);
+        }
+    }
+
+    private async void OnManageHistory(object? sender, RoutedEventArgs e)
+    {
+        var catalog = ((GlobalSettingsViewModel)DataContext!).Catalog;
+        await ConversationLibrary.ShowAsync(this, catalog.Main);
+    }
+
+    private async void OnHistoryChanged(object? sender, RoutedEventArgs e)
+    {
+        var catalog = ((GlobalSettingsViewModel)DataContext!).Catalog;
+        var enabled = HistorySwitch.IsChecked == true;
+        if (enabled == catalog.SaveHistory)
+        {
+            return;
+        }
+        HistorySwitch.IsEnabled = false;
+        try
+        {
+            if (enabled)
+            {
+                var action = AppLangResources.Get(AppLangResourceKind.CatalogSaveHistory);
+                if (await Dialog.ConfirmAsync(this, action, AppLangResources.Get(AppLangResourceKind.CatalogSaveNotice),
+                    AppLangResources.Get(AppLangResourceKind.Save), AppLangResources.Get(AppLangResourceKind.Cancel)))
+                {
+                    catalog.SetHistory(true);
+                }
+            }
+            else if (catalog.SetHistory(false))
+            {
+                var action = AppLangResources.Get(AppLangResourceKind.CatalogClearHistory);
+                if (await Dialog.ConfirmAsync(this, action, AppLangResources.Get(AppLangResourceKind.CatalogClearNotice),
+                    AppLangResources.Get(AppLangResourceKind.Delete), AppLangResources.Get(AppLangResourceKind.CatalogKeepHistory), isDanger: true))
+                {
+                    await catalog.Main.Conversations.DeleteSavedHistoryAsync();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            catalog.Error = ex.Message;
+        }
+        finally
+        {
+            HistorySwitch.IsChecked = catalog.SaveHistory;
+            HistorySwitch.IsEnabled = true;
+        }
+    }
+
+    private async void OnShowDirectory(object? sender, RoutedEventArgs e) => await ShowDirectoryAsync(refresh: false);
+
+    private async void OnRefreshDirectory(object? sender, RoutedEventArgs e) => await ShowDirectoryAsync(refresh: true);
+
+    private async Task ShowDirectoryAsync(bool refresh)
+    {
+        var settings = (GlobalSettingsViewModel)DataContext!;
+        var editor = settings.Ai;
+        if (refresh || editor.Models.Length == 0)
+        {
+            var request = editor.FetchModelsCommand.ExecuteAsync(null);
+            await request;
+            if (request != editor.FetchModelsCommand.ExecutionTask)
+            {
+                return;
+            }
+        }
+        if (editor == settings.Ai && editor.Models.Length > 0 && ModelInput.IsEffectivelyVisible && IsVisible)
+        {
+            // MenuSurface 会一次性展开所有行。只实例化视口内的候选项，选择后仍由用户决定是否添加。
             ModelMenu.IsOpen = true;
             ModelList.SelectedIndex = 0;
             ModelList.ScrollIntoView(0);

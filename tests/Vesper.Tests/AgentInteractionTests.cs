@@ -29,13 +29,13 @@ public sealed class AgentInteractionTests
         var other = manager.CreateSession(host.Profile);
         var prompt = AgentSlashCommands.Parse("/health extra")!;
         var message = AgentChatMessage.CreateStreamingAssistant();
-        await agent.AskAsync(session, host.Ai, prompt.CreateModelPrompt(), message, TestContext.Current.CancellationToken);
+        await agent.AskAsync(manager.Conversations.For(session), host.Ai, prompt.CreateModelPrompt(), message, TestContext.Current.CancellationToken);
         message.Complete();
 
         Assert.Equal(["system_overview", "cpu_and_load", "memory_usage", "disk_usage", "failed_services"], message.ToolCalls.Select(item => item.Detail));
         Assert.Equal(5, host.Commands.Count(c => c == '\n'));
-        Assert.Null(session.PendingApproval);
-        Assert.Empty(other.ChatMessages);
+        Assert.Null(manager.Conversations.For(session).PendingApproval);
+        Assert.Empty(manager.Conversations.For(other).ChatMessages);
         Assert.Same(other, manager.ActiveSession);
     }
 
@@ -48,7 +48,7 @@ public sealed class AgentInteractionTests
         var agent = new OpsAgentService(manager);
         var session = manager.CreateSession(host.Profile);
         var message = AgentChatMessage.CreateStreamingAssistant();
-        await agent.AskAsync(session, host.Ai, "request", message, TestContext.Current.CancellationToken);
+        await agent.AskAsync(manager.Conversations.For(session), host.Ai, "request", message, TestContext.Current.CancellationToken);
         message.Complete();
 
         Assert.Empty(message.ToolCalls);
@@ -60,38 +60,42 @@ public sealed class AgentInteractionTests
     {
         using var manager = new SessionManager();
         var main = new MainViewModel(manager, new OpsAgentService(manager));
+        var previous = AppSettings.Current.DockLayout;
+        AppSettings.Current.DockLayout = null;
         var view = new MainView { DataContext = main };
         var window = new Window { Width = 1150, Height = 750, Content = view };
         try
         {
             window.Show();
-            var session = manager.ActiveSession!;
+            Dispatcher.UIThread.RunJobs();
+            var conversation = main.Conversations.Current;
             for (var i = 0; i < 100; i++)
             {
-                session.ChatMessages.Add(AgentChatMessage.CreateStatic(AgentMessageRole.User, "q"));
-                session.ChatMessages.Add(AgentChatMessage.CreateNotice("notice"));
+                conversation.ChatMessages.Add(AgentChatMessage.CreateStatic(AgentMessageRole.User, "q"));
+                conversation.ChatMessages.Add(AgentChatMessage.CreateNotice("notice"));
                 var answer = AgentChatMessage.CreateStreamingAssistant();
                 answer.AppendDelta("OK");
                 answer.Complete();
-                session.ChatMessages.Add(answer);
+                conversation.ChatMessages.Add(answer);
             }
 
             Dispatcher.UIThread.RunJobs();
             var markdowns = view.GetVisualDescendants().OfType<Markdown>().ToArray();
             Assert.InRange(markdowns.Length, 1, 25);
             Assert.All(markdowns, markdown => Assert.Equal(AgentMessageRole.Assistant, Assert.IsType<AgentChatMessage>(markdown.DataContext).Role));
-            session.ResetChat();
+            conversation.ResetChat();
             Dispatcher.UIThread.RunJobs();
             Assert.Empty(view.GetVisualDescendants().OfType<Markdown>());
         }
         finally
         {
             window.Close();
+            AppSettings.Current.DockLayout = previous;
         }
     }
 
     [AvaloniaFact]
-    public async Task UnchangedSettingsKeepApprovalButNewModelInvalidatesIt()
+    public async Task DefaultChangesKeepApprovalButServiceChangesInvalidateIt()
     {
         await using var host = await LoopbackHost.StartAsync();
         using var manager = new SessionManager();
@@ -101,17 +105,27 @@ public sealed class AgentInteractionTests
         var original = AppSettings.Current.Ai;
         try
         {
-            AppSettings.Current.Ai = host.Ai;
+            AppSettings.Current.Ai = AiCatalog.FromSettings(host.Ai);
+            AppSettings.Current.Save();
+            var main = new MainViewModel(manager, agent);
+            manager.ActivateSession(session);
+            main.Conversations.Include(main.Conversations.Current);
             var message = AgentChatMessage.CreateStreamingAssistant();
-            await agent.AskAsync(session, host.Ai, "request", message, TestContext.Current.CancellationToken);
+            await agent.AskAsync(manager.Conversations.For(session), host.Ai, "request", message, TestContext.Current.CancellationToken);
             message.Complete();
-            var pending = Assert.IsType<PendingApprovalItem>(session.PendingApproval);
-            var editor = new GlobalSettingsViewModel(manager, agent);
-            editor.SaveAiSettingsCommand.Execute(null);
-            Assert.Same(pending, session.PendingApproval);
-            editor.Ai.Model = "changed";
-            editor.SaveAiSettingsCommand.Execute(null);
-            Assert.Null(session.PendingApproval);
+            var pending = Assert.IsType<PendingApprovalItem>(manager.Conversations.For(session).PendingApproval);
+            var editor = main.CreateGlobalSettings();
+            editor.OpenServiceCommand.Execute(AppSettings.Current.Ai.Services.Single());
+            editor.Catalog.Apply(editor.Catalog.Prepare()!, 0);
+            Assert.Same(pending, manager.Conversations.For(session).PendingApproval);
+            editor.Catalog.SelectedDefault = editor.Catalog.Defaults.Single(option => option.Reference is null);
+            Assert.Same(pending, main.Conversations.Current.PendingApproval);
+            editor.OpenServiceCommand.Execute(AppSettings.Current.Ai.Services.Single());
+            editor.Ai.ApiKey = "changed";
+            var change = editor.Catalog.Prepare()!;
+            Assert.Equal(1, main.Conversations.CountAffected(change));
+            editor.Catalog.Apply(change, 1);
+            Assert.Null(manager.Conversations.For(session).PendingApproval);
             Assert.True(session.IsConnected);
             Assert.Empty(host.Commands);
         }
@@ -140,14 +154,14 @@ public sealed class AgentInteractionTests
             Assert.Equal("/service ", main.Composer.Prompt);
             main.Composer.Prompt = "/clear";
             presenter.PreeditText = "预编辑";
-            manager.ActiveSession!.ChatMessages.Add(AgentChatMessage.CreateNotice("saved"));
+            main.Conversations.Current.ChatMessages.Add(AgentChatMessage.CreateNotice("saved"));
             input.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
-            Assert.Single(manager.ActiveSession.ChatMessages);
+            Assert.Single(main.Conversations.Current.ChatMessages);
             presenter.PreeditText = string.Empty;
             main.Composer.Prompt = "/c";
             input.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
             Assert.Equal("/clear", main.Composer.Prompt);
-            Assert.Single(manager.ActiveSession.ChatMessages);
+            Assert.Single(main.Conversations.Current.ChatMessages);
 
             var original = manager.ActiveSession;
             main.Composer.Prompt = "/diagnose";
@@ -169,12 +183,12 @@ public sealed class AgentInteractionTests
                 await main.Composer.SendCommand.ExecuteAsync(null);
                 Assert.NotEmpty(main.Composer.Error);
                 Assert.Equal(invalid, main.Composer.Prompt);
-                Assert.Single(manager.ActiveSession.ChatMessages);
+                Assert.Single(main.Conversations.Current.ChatMessages);
             }
             main.Composer.Prompt = "/clear";
             await main.Composer.SendCommand.ExecuteAsync(null);
-            Assert.Empty(manager.ActiveSession.ChatMessages);
-            Assert.Null(manager.ActiveSession.AgentSession);
+            Assert.Empty(main.Conversations.Current.ChatMessages);
+            Assert.Null(main.Conversations.Current.AgentSession);
         }
         finally
         {
@@ -200,7 +214,7 @@ public sealed class AgentInteractionTests
                 stop.Cancel();
             }
         };
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => agent.AskAsync(session, host.Ai, "request", message, stop.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => agent.AskAsync(manager.Conversations.For(session), host.Ai, "request", message, stop.Token));
         message.Complete();
         Assert.Equal(2, message.ToolCalls.Count);
         Assert.Equal(AppLangResources.Get(AppLangResourceKind.TurnCanceled), message.ToolCalls[1].Status);
@@ -232,7 +246,9 @@ public sealed class AgentInteractionTests
     {
         await using var host = await LoopbackHost.StartAsync();
         using var manager = new SessionManager();
-        var editor = new GlobalSettingsViewModel(manager, new OpsAgentService(manager)) { SelectedSection = SettingsSection.Ai };
+        var editor = new MainViewModel(manager, new OpsAgentService(manager)).CreateGlobalSettings();
+        editor.SelectedSection = SettingsSection.Ai;
+        editor.OpenServiceCommand.Execute(null);
         editor.Ai.Protocol = AiProtocol.ChatCompletions;
         editor.Ai.Endpoint = host.Ai.Endpoint;
         editor.Ai.ApiKey = host.Ai.ApiKey;

@@ -22,38 +22,39 @@ public sealed class RemoteLogAnalysisTests
         var ct = timeout.Token;
         try
         {
-            AppSettings.Current.Ai = host.Ai;
+            AppSettings.Current.Ai = AiCatalog.FromSettings(host.Ai);
             var sample = "service-failed\nTOKEN=example-hidden-value\n-----BEGIN PRIVATE KEY-----\nsecret-must-not-leak\n" + new string('a', 128 * 1024) + "truncated-tail\n-----END PRIVATE KEY-----";
             await File.WriteAllTextAsync(Path.Join(host.Root.FullName, "service.log"), sample, ct);
             var browser = new RemoteFilesViewModel(session, workspace, main);
             var entry = Assert.Single(await workspace.ListAsync("/", ct));
-            Assert.False(await browser.AnalyzeAsync(entry, original));
+            var recipient = Assert.IsType<LogRecipient>(browser.CaptureRecipient());
+            Assert.False(await browser.AnalyzeAsync(entry, recipient with { Revision = recipient.Revision + 1 }));
             Assert.True(browser.HasError);
             Assert.Empty(host.LogRequest);
             await Assert.ThrowsAsync<RemoteFileException>(() => main.AnalyzeRemoteLogAsync(other, workspace, "/service.log", ct));
             Assert.Empty(host.LogRequest);
 
-            session.IsAgentBusy = true;
+            manager.Conversations.For(session).IsAgentBusy = true;
             await Assert.ThrowsAsync<InvalidOperationException>(() => main.AnalyzeRemoteLogAsync(session, workspace, "/service.log", ct));
-            session.IsAgentBusy = false;
+            manager.Conversations.For(session).IsAgentBusy = false;
             Assert.Empty(host.LogRequest);
 
             await main.AnalyzeRemoteLogAsync(session, workspace, "/service.log", ct);
-            while (session.IsAgentBusy)
+            while (manager.Conversations.For(session).IsAgentBusy)
             {
                 await Task.Delay(20, ct);
             }
-            Assert.Same(session, manager.ActiveSession);
-            Assert.Empty(other.ChatMessages);
-            Assert.Equal(2, session.ChatMessages.Count);
+            Assert.Same(other, manager.ActiveSession);
+            Assert.Empty(manager.Conversations.For(other).ChatMessages);
+            Assert.Equal(2, manager.Conversations.For(session).ChatMessages.Count);
             Assert.Contains("service-failed", host.LogRequest, StringComparison.Ordinal);
             Assert.Contains("[REDACTED_SECRET]", host.LogRequest, StringComparison.Ordinal);
             Assert.Contains("[REDACTED_PRIVATE_KEY]", host.LogRequest, StringComparison.Ordinal);
             Assert.DoesNotContain("example-hidden-value", host.LogRequest, StringComparison.Ordinal);
             Assert.DoesNotContain("secret-must-not-leak", host.LogRequest, StringComparison.Ordinal);
             Assert.DoesNotContain("truncated-tail", host.LogRequest, StringComparison.Ordinal);
-            Assert.DoesNotContain("service-failed", session.ChatMessages[0].Text, StringComparison.Ordinal);
-            Assert.Null(session.PendingApproval);
+            Assert.DoesNotContain("service-failed", manager.Conversations.For(session).ChatMessages[0].Text, StringComparison.Ordinal);
+            Assert.Null(manager.Conversations.For(session).PendingApproval);
             Assert.Empty(host.Input);
             Assert.Empty(host.Commands);
         }

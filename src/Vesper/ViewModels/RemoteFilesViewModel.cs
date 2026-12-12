@@ -1,9 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Vesper.Localization;
-using Vesper.Models;
 using Vesper.Services;
-using Vesper.Settings;
 using static Vesper.Localization.AppLangResourceKind;
 
 namespace Vesper.ViewModels;
@@ -167,9 +165,15 @@ internal sealed partial class RemoteFilesViewModel : ObservableObject
         });
     }
 
-    internal async Task<bool> AnalyzeAsync(RemoteEntry entry, AiSettings confirmedService)
+    internal LogRecipient? CaptureRecipient()
     {
-        if (!ReferenceEquals(confirmedService, AppSettings.Current.Ai))
+        var item = _main.Conversations.For(Session);
+        return item.Settings is { } settings ? new LogRecipient(item, item.Revision, item.InputConnectionId, settings) : null;
+    }
+
+    internal async Task<bool> AnalyzeAsync(RemoteEntry entry, LogRecipient confirmedService)
+    {
+        if (!confirmedService.Matches(_main.Conversations.For(Session)))
         {
             SetError(LogAnalysisSettingsChanged);
             return false;

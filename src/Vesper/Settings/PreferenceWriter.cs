@@ -23,17 +23,18 @@ internal sealed class PreferenceWriter
         _timer.Start();
     }
 
-    internal void Commit(bool includeCredentials)
+    internal void Commit(bool includeCredentials, AppSettings? candidate = null)
     {
         // 只有显式保存必须等在途替换完成。后台任务不回调 UI，提交失败仍保留未写出的偏好。
         _writing.GetAwaiter().GetResult();
+        var settings = candidate ?? _settings;
         if (includeCredentials)
         {
-            _store.SaveConfiguration(_settings);
+            _store.SaveConfiguration(settings);
         }
         else
         {
-            _store.Write(_settings.ToJson());
+            _store.Write(settings.ToJson());
         }
         _timer.Stop();
     }

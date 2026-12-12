@@ -48,25 +48,42 @@ Once connected, select the folder icon at the bottom of the terminal to open **S
 
 ### Analyze a single log file
 
-In the example above, select `/var/log/nginx/error.log` and choose **Analyze log with AI**. Verify the host, path, model, and service URL before confirming. A change to the service settings requires a new confirmation.
+In the example above, select `/var/log/nginx/error.log` and choose **Analyze log with AI**. Check the conversation, host, path, model and service URL. Switching the linked conversation or model, editing the connection settings or disconnecting during confirmation or reading cancels the analysis.
 
 Vesper reads up to the **first 128 KiB** and masks recognized secrets before sending the excerpt to the model. Recent errors at the end of a large log may fall outside that range.
 
-The result appears in the original session’s AI panel. This request includes no chat history and gives the model no access to remote tools.
+The result appears in the original conversation. This request includes no chat history, attachments or tools. The log and response are excluded from saved history and context transfers.
 
 ## AI troubleshooting
 
 You can use SSH and SFTP without setting up AI. When you use the assistant, your questions and any terminal output, command results, or files it reads may reach your chosen service. Vesper masks common secret patterns in tool output, but it may miss sensitive data. Choose a service authorized to process the host’s data.
 
-### Configure a model
+### Add a service and models
 
-1. Open **Settings → AI service** and choose the protocol. Chat Completions and Responses take a versioned base URL such as `https://ai.example.com/v1`. Messages takes the service root, such as `https://ai.example.com`.
-2. Enter your API key. Choose a model that supports tool calls. Type its ID or use the arrow in the model field to fetch the model list.
-3. **Test connection** sends a short request with the current form values and may incur a small charge. Select **Save and apply** to activate the configuration.
+1. Open **Settings → AI assistant → Add service**. Name the service and choose a protocol. Chat Completions and Responses take a versioned base URL such as `https://ai.example.com/v1`. Messages takes the service root, such as `https://ai.example.com`.
+2. Enter the API key. Type a model ID or pick one from the directory, then click `+` to add it. Add multiple models per service and set aliases, favorites, order and capabilities. Refreshing the directory keeps manual entries.
+3. **Test connection** sends one short request using the current form. You can verify image, tool and reasoning support separately. These checks use synthetic inputs and may incur charges. Save the service.
+4. Select **Default for new chats** or leave it empty and choose a model in chat. The existing service and model are imported on upgrade.
+
+### Troubleshoot separate issues on one host
+
+Open a gateway terminal and ask about frequent 502 errors. Use the new conversation icon to investigate a database issue separately. Click the conversation title to switch between them. You can search, rename, pin, archive, delete or link a conversation to another terminal. **Chat only** lets you ask questions without an SSH connection.
+
+- Click the model beside Send. Search by alias, service or model ID. Use the arrow keys and Enter to choose, or Esc to cancel. Models with configured reasoning levels show an effort selector. Changing the default only affects new conversations.
+- Finish or stop the current turn and resolve outstanding approvals before switching models. Previous messages stay visible. The new model starts with an empty context. To continue an investigation, choose **Bring context**, select messages, verify the recipient and edit the excerpt. Choose **Attach to next message**. You can remove the excerpt before sending.
+- **Close chat** unlinks a terminal and keeps the messages and draft. Closing a terminal revokes that connection’s permissions and approvals. Messages and drafts remain available. Grant access again after linking another terminal. Deleting a conversation leaves your terminal open.
+
+### Save text history
+
+Conversations are kept in memory by default. Enable **Settings → AI assistant → Save text for new chats** for encrypted local storage. To opt in for a single conversation, select it in **Manage local history** and enable **Save text history**. Titles and text may contain sensitive information.
+
+After restarting, select a saved conversation to see recent messages and load earlier pages. Images appear as placeholders. Drafts, approval commands and running tools are never restored. Check the actual result of any unfinished operation before retrying. Vesper never resubmits it. Use **Bring context** to share selected material with a new model session.
+
+When turning off the default you can keep or delete saved records. Turning off history for a single conversation removes its saved copy. Messages already loaded remain visible in the current window. Check the scope before deleting a conversation.
 
 ### Choose AI tool access
 
-Select the target tab and click the current access level below the **AI Ops Agent** input. This setting affects only AI tools. You can still use the terminal and SFTP as usual. New tabs start in Standard mode. Each tab has its own permissions, even when two tabs connect to the same host. When you switch tabs, the assistant continues in the original session. Its commands never broadcast.
+Select the target tab and click the current access level below the **AI Ops Agent** input. This setting affects only AI tools. You can still use the terminal and SFTP as usual. New conversations start in Standard mode. Each conversation has separate permissions, even on the same terminal. When you switch tabs, the assistant continues in the original session. Its commands never broadcast.
 
 | Mode | What the assistant can do |
 | --- | --- |
@@ -78,9 +95,9 @@ Send `/service nginx` to investigate the service and its logs. If the assistant 
 
 To edit a command yourself, turn off broadcasting, check that the terminal is at an empty shell prompt, then choose **Insert in terminal**. This works for single-line commands without control characters. It sends text only to the original terminal, without pressing Enter or resolving the approval request. After running a command manually, reject the corresponding request to avoid running it twice.
 
-**Full access applies only to this connection.** Connect to the host, finish the current turn and resolve pending approvals. Select **Full access**, review the host and risks, then select **Enable full access**. Misleading text in logs, files, or images could trigger actions.
+**Full access applies only to this conversation, model and connection.** Connect to the host, finish the current turn and resolve pending approvals. Select **Full access**, review the host and risks, then select **Enable full access**. Misleading text in logs, files, or images could trigger actions.
 
-Click the current access level to switch back to Standard or Read only. Lowering access stops further execution but cannot undo commands already sent to the host. Reconnecting or changing the AI service configuration resets Full access to Standard. Clearing chat leaves Full access in effect.
+Click the current access level to switch back to Standard or Read only. Lowering access stops further execution but cannot undo commands already sent to the host. Reconnecting, linking another terminal, switching models or changing the service address, protocol or key resets Full access to Standard. Clearing chat leaves Full access in effect.
 
 ### Send screenshots
 
@@ -113,7 +130,7 @@ All commands except `/clear` send a request to the model and accept extra notes 
 
 ### Custom commands
 
-1. Open **Settings → AI service → Custom commands** and select **New**. Enter `check-api` as the name. Use lowercase letters a–z, digits, and hyphens. Omit the leading `/`.
+1. Open **Settings → AI assistant → Custom commands** and select **New**. Enter `check-api` as the name. Use lowercase letters a–z, digits, and hyphens. Omit the leading `/`.
 2. Add a description and a prompt such as “Check the API service status and recent error logs. Cite the evidence for your findings.” Choose an icon, leave the command enabled, and select **Save and apply**.
 3. Send `/check-api focus on timeouts`. Chat shows your original command. The model receives the prompt with your extra notes in a separate section. Tool permissions follow the current connection.
 

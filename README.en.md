@@ -47,7 +47,7 @@ Select `+` in **SSH hosts**, enter your connection details, choose a password or
 
 - **[Manage multiple hosts](docs/guide.en.md#groups-and-broadcasting)** — Filter hosts by group, connect in batches, and switch between tabs. Turn on broadcast input to send the same keystrokes to every connected session.
 - **[Work with remote files](docs/guide.en.md#remote-files)** — Open SFTP from the folder icon below the terminal. Drop files to upload them, edit text, change permissions, or select a single log for AI analysis.
-- **[Troubleshoot with AI](docs/guide.en.md#ai-troubleshooting)** — Type `/service nginx`, paste an error screenshot, or save a frequent question as a [custom command](docs/guide.en.md#custom-commands). Choose Read only, Standard, or Full access for each tab.
+- **[Troubleshoot with AI](docs/guide.en.md#ai-troubleshooting)** — Type `/service nginx`, paste an error screenshot, or save a frequent question as a [custom command](docs/guide.en.md#custom-commands). Start separate conversations on one terminal, each with its own model and access level.
 
 ## Privacy and security
 

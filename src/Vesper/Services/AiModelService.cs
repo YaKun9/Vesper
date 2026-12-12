@@ -6,6 +6,7 @@ using System.Text.Json.Serialization;
 using Anthropic;
 using Microsoft.Extensions.AI;
 using OpenAI;
+using SkiaSharp;
 using Vesper.Localization;
 using Vesper.Models;
 
@@ -16,7 +17,7 @@ internal static class AiModelService
     // SDK 将密钥加入 HttpClient 默认请求头；仅共享连接池，各配置独占请求头。
     private static readonly SocketsHttpHandler _anthropicHandler = new() { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) };
 
-    public static IChatClient CreateClient(AiSettings settings, bool allowRetries = false)
+    public static IChatClient CreateClient(AiSettings settings)
     {
         var endpoint = GetEndpoint(settings);
         if (settings.Model.IsBlank())
@@ -24,15 +25,16 @@ internal static class AiModelService
             throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.AiEndpointAndModelRequired));
         }
 
-        return settings.Protocol switch
+        var client = settings.Protocol switch
         {
-            AiProtocol.ChatCompletions => CreateOpenAi(settings, endpoint, allowRetries).GetChatClient(settings.Model).AsIChatClient(),
+            AiProtocol.ChatCompletions => CreateOpenAi(settings, endpoint, allowRetries: false).GetChatClient(settings.Model).AsIChatClient(),
 #pragma warning disable OPENAI001 // 锁定版本的 Responses 客户端仍标记为实验 API。
-            AiProtocol.Responses => CreateOpenAi(settings, endpoint, allowRetries).GetResponsesClient().AsIChatClient(settings.Model),
+            AiProtocol.Responses => CreateOpenAi(settings, endpoint, allowRetries: false).GetResponsesClient().AsIChatClient(settings.Model),
 #pragma warning restore OPENAI001
             AiProtocol.Messages => CreateMessagesClient(settings, endpoint),
             _ => throw new ArgumentOutOfRangeException(nameof(settings)),
         };
+        return new AiRequestPolicy(client, settings.Protocol, settings.Model);
     }
 
     public static async Task<string[]> ListModelsAsync(AiSettings settings, CancellationToken ct)
@@ -47,19 +49,42 @@ internal static class AiModelService
         return [.. models.Value.Select(model => model.Id)];
     }
 
-    public static async Task TestConnectionAsync(AiSettings settings, CancellationToken ct)
+    public static Task TestConnectionAsync(AiSettings settings, CancellationToken ct) => TestCapabilitiesAsync(settings, images: false, tools: false, ct);
+
+    // 测试始终只发一次请求。使用本地构造的色块和无副作用的工具声明，不读取用户的对话、截图或终端。
+    internal static async Task TestCapabilitiesAsync(AiSettings settings, bool images, bool tools, CancellationToken ct)
     {
-        using var client = CreateClient(settings, allowRetries: true);
-        var hasText = false;
-        var finished = false;
-        await foreach (var update in client.GetStreamingResponseAsync("Reply only OK.", cancellationToken: ct))
+        using var client = CreateClient(settings);
+        var options = AiRequestPolicy.Options(settings, probe: true);
+        var message = new ChatMessage(ChatRole.User, "Reply only OK.");
+        if (images)
         {
-            hasText |= !string.IsNullOrWhiteSpace(update.Text);
-            finished |= update.FinishReason == ChatFinishReason.Stop;
+            using var bitmap = new SKBitmap(64, 64);
+            bitmap.Erase(SKColors.Blue);
+            using var png = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+            message = new ChatMessage(ChatRole.User, [new TextContent("Name the color of this square in one English word."), new DataContent(png.ToArray(), "image/png")]);
         }
-        if (!hasText || !finished)
+        if (tools)
         {
-            throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.AiIncompleteResponse));
+            message = new ChatMessage(ChatRole.User, "Call verify_tool exactly once.");
+            options.Tools = [AIFunctionFactory.Create(static () => true, "verify_tool")];
+        }
+
+        var text = new System.Text.StringBuilder();
+        var called = false;
+        await foreach (var update in client.GetStreamingResponseAsync(message, options, ct))
+        {
+            text.Append(update.Text);
+            called |= update.Contents.Any(item => item is FunctionCallContent { Name: "verify_tool" });
+        }
+        var valid = tools ? called : text.ToString().HasValue();
+        if (images)
+        {
+            valid = text.ToString().Trim().TrimEnd('.').EqualsIgnoreCase("blue");
+        }
+        if (!valid)
+        {
+            throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.AiCapabilityNotConfirmed));
         }
     }
 
@@ -121,9 +146,10 @@ internal static class AiModelService
 
     private static IChatClient CreateMessagesClient(AiSettings settings, Uri endpoint)
     {
+        var model = settings.Model;
         return CreateAnthropic(settings, endpoint).AsBuilder().ConfigureOptions(options =>
         {
-            options.ModelId = settings.Model;
+            options.ModelId = model;
             // Messages 要求 max_tokens；SDK 默认的 250 个输出 token 会截断普通排障答复。
             options.MaxOutputTokens ??= 4096;
         }).Use(

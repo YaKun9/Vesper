@@ -27,39 +27,41 @@ public sealed class DoubleApprovalTests
         var agent = new OpsAgentService(manager);
         var main = new MainViewModel(manager, agent);
         var session = manager.CreateSession(host.Profile);
+        var conversation = manager.Conversations.For(session);
         await host.ConnectAsync(session);
         var original = AppSettings.Current.Ai;
         try
         {
             host.Ai.Model = "a12-pair";
-            AppSettings.Current.Ai = host.Ai;
+            AppSettings.Current.Ai = AiCatalog.FromSettings(host.Ai);
             main.Composer.Prompt = "request";
             await main.Composer.SendCommand.ExecuteAsync(null);
-            var message = session.ChatMessages[^1];
-            var initial = Assert.IsType<PendingApprovalItem>(session.PendingApproval);
+            var message = conversation.ChatMessages[^1];
+            var initial = Assert.IsType<PendingApprovalItem>(conversation.PendingApproval);
             Assert.Equal("printf vesper-test", initial.CommandPreview);
             Assert.Equal(["printf vesper-test", "printf vesper-second"], message.ToolCalls.Select(t => t.Detail));
             var firstDecision = DecideAsync(first);
             await DecideAsync(!first);
             await firstDecision;
-            var next = Assert.IsType<PendingApprovalItem>(session.PendingApproval);
+            var next = Assert.IsType<PendingApprovalItem>(conversation.PendingApproval);
             Assert.Equal("printf vesper-second", next.CommandPreview);
-            Assert.Equal(3, session.ChatMessages.Count);
-            Assert.Equal(AgentMessageRole.Notice, session.ChatMessages[^1].Role);
+            Assert.Equal(3, conversation.ChatMessages.Count);
+            Assert.Equal(AgentMessageRole.Notice, conversation.ChatMessages[^1].Role);
             Assert.Equal(AppLangResources.Get(first ? AppLangResourceKind.ApprovalAccepted : AppLangResourceKind.ApprovalDeclined), message.ToolCalls[0].Status);
-            await Assert.ThrowsAsync<InvalidOperationException>(() => agent.ResolveApprovalAsync(session, host.Ai, initial, true, AgentChatMessage.CreateStreamingAssistant(), TestContext.Current.CancellationToken));
-            Assert.Same(next, session.PendingApproval);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => agent.ResolveApprovalAsync(conversation, host.Ai, initial, true, AgentChatMessage.CreateStreamingAssistant(), TestContext.Current.CancellationToken));
+            Assert.Same(next, conversation.PendingApproval);
             Assert.Empty(host.Commands);
             Assert.Empty(host.LogRequest);
 
             await DecideAsync(second);
-            Assert.Null(session.PendingApproval);
+            Assert.Null(conversation.PendingApproval);
             Assert.Equal(AppLangResources.Get(second ? AppLangResourceKind.ApprovalAccepted : AppLangResourceKind.ApprovalDeclined), message.ToolCalls[1].Status);
             var expected = (first ? "printf vesper-test\n" : string.Empty) + (second ? "printf vesper-second\n" : string.Empty);
             Assert.Equal(expected, host.Commands);
             Assert.Equal($"1={first},2={second}", host.LogRequest);
-            await Assert.ThrowsAsync<InvalidOperationException>(() => agent.ResolveApprovalAsync(session, host.Ai, next, true, AgentChatMessage.CreateStreamingAssistant(), TestContext.Current.CancellationToken));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => agent.ResolveApprovalAsync(conversation, host.Ai, next, true, AgentChatMessage.CreateStreamingAssistant(), TestContext.Current.CancellationToken));
             Assert.Equal(expected, host.Commands);
+            Assert.DoesNotContain(manager.Logs, entry => entry.Message.Contains(initial.CommandPreview, StringComparison.Ordinal) || entry.Message.Contains(next.CommandPreview, StringComparison.Ordinal));
 
             Task DecideAsync(bool approved) => (approved ? main.ApprovePendingCommand : main.RejectPendingCommand).ExecuteAsync(null);
         }
@@ -83,17 +85,18 @@ public sealed class DoubleApprovalTests
         var agent = new OpsAgentService(manager);
         var main = new MainViewModel(manager, agent);
         var session = manager.CreateSession(host.Profile);
+        var conversation = manager.Conversations.For(session);
         await host.ConnectAsync(session);
         var original = AppSettings.Current.Ai;
         try
         {
             host.Ai.Model = "a12-pair";
-            AppSettings.Current.Ai = host.Ai;
+            AppSettings.Current.Ai = AiCatalog.FromSettings(host.Ai);
             main.Composer.Prompt = "request";
             await main.Composer.SendCommand.ExecuteAsync(null);
-            var message = session.ChatMessages[^1];
+            var message = conversation.ChatMessages[^1];
             await main.ApprovePendingCommand.ExecuteAsync(null);
-            var next = Assert.IsType<PendingApprovalItem>(session.PendingApproval);
+            var next = Assert.IsType<PendingApprovalItem>(conversation.PendingApproval);
             switch (cause)
             {
                 case "cancel":
@@ -101,21 +104,24 @@ public sealed class DoubleApprovalTests
                     main.CancelAgentTurnCommand.Execute(null);
                     break;
                 case "token":
-                    await Assert.ThrowsAnyAsync<OperationCanceledException>(() => agent.ResolveApprovalAsync(session, host.Ai, next, true, AgentChatMessage.CreateStreamingAssistant(), new CancellationToken(true)));
+                    await Assert.ThrowsAnyAsync<OperationCanceledException>(() => agent.ResolveApprovalAsync(conversation, host.Ai, next, true, AgentChatMessage.CreateStreamingAssistant(), new CancellationToken(true)));
                     break;
                 case "clear":
                     main.Composer.Prompt = "/clear";
                     await main.Composer.SendCommand.ExecuteAsync(null);
-                    Assert.Empty(session.ChatMessages);
+                    Assert.Empty(conversation.ChatMessages);
                     break;
                 case "service":
-                    agent.InvalidateConfiguration();
+                    var previous = AppSettings.Current.Ai;
+                    var service = Assert.Single(previous.Services);
+                    AppSettings.Current.Ai = previous with { Services = [service with { Revision = service.Revision + 1 }] };
+                    manager.Conversations.ApplyCatalog(previous);
                     break;
                 case "downgrade":
                     Assert.Null(manager.CaptureFullAccess());
-                    Assert.True(session.TrySetAgentAccess(AgentAccessMode.ReadOnly));
+                    Assert.True(conversation.TrySetAgentAccess(AgentAccessMode.ReadOnly));
                     Assert.True(manager.TryGrantFullAccess(Assert.IsType<FullAccessRequest>(manager.CaptureFullAccess())));
-                    Assert.Null(session.AgentSession);
+                    Assert.Null(conversation.AgentSession);
                     break;
                 case "reconnect":
                     session.Disconnect();
@@ -123,9 +129,9 @@ public sealed class DoubleApprovalTests
                     break;
             }
             Dispatcher.UIThread.RunJobs();
-            Assert.Null(session.PendingApproval);
+            Assert.Null(conversation.PendingApproval);
             Assert.All(message.ToolCalls, item => Assert.Equal(AppLangResources.Get(AppLangResourceKind.TurnCanceled), item.Status));
-            await Assert.ThrowsAsync<InvalidOperationException>(() => agent.ResolveApprovalAsync(session, host.Ai, next, true, AgentChatMessage.CreateStreamingAssistant(), TestContext.Current.CancellationToken));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => agent.ResolveApprovalAsync(conversation, host.Ai, next, true, AgentChatMessage.CreateStreamingAssistant(), TestContext.Current.CancellationToken));
             Assert.Empty(host.LogRequest);
             Assert.Empty(host.Commands);
             if (cause == "cancel")
@@ -134,7 +140,7 @@ public sealed class DoubleApprovalTests
                 main.Composer.Prompt = "follow-up";
                 await main.Composer.SendCommand.ExecuteAsync(null);
                 Assert.Equal("1=False,2=False", host.LogRequest);
-                Assert.Null(session.PendingApproval);
+                Assert.Null(conversation.PendingApproval);
                 Assert.Empty(host.Commands);
             }
         }
@@ -153,6 +159,7 @@ public sealed class DoubleApprovalTests
         var agent = new OpsAgentService(manager);
         var main = new MainViewModel(manager, agent);
         var session = manager.CreateSession(host.Profile);
+        var conversation = manager.Conversations.For(session);
         await host.ConnectAsync(session);
         var secondSession = manager.CreateSession(other.Profile, activate: false);
         await other.ConnectAsync(secondSession);
@@ -167,7 +174,7 @@ public sealed class DoubleApprovalTests
             Dispatcher.UIThread.RunJobs();
             manager.ActivateSession(session);
             host.Ai.Model = "a12-pair";
-            AppSettings.Current.Ai = host.Ai;
+            AppSettings.Current.Ai = AiCatalog.FromSettings(host.Ai);
             main.Composer.Prompt = "request";
             await main.Composer.SendCommand.ExecuteAsync(null);
             Dispatcher.UIThread.RunJobs();
@@ -193,11 +200,11 @@ public sealed class DoubleApprovalTests
                 Dispatcher.UIThread.RunJobs();
             }
             Assert.Equal(1, accepted);
-            Assert.Equal("printf vesper-second", session.PendingApprovalCommand);
+            Assert.Equal("printf vesper-second", conversation.PendingApprovalCommand);
             Assert.Empty(host.Commands);
-            var pending = session.PendingApproval!;
+            var pending = conversation.PendingApproval!;
             manager.ActivateSession(secondSession);
-            await Assert.ThrowsAsync<InvalidOperationException>(() => agent.ResolveApprovalAsync(secondSession, host.Ai, pending, true, AgentChatMessage.CreateStreamingAssistant(), TestContext.Current.CancellationToken));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => agent.ResolveApprovalAsync(manager.Conversations.For(secondSession), host.Ai, pending, true, AgentChatMessage.CreateStreamingAssistant(), TestContext.Current.CancellationToken));
             main.InjectPendingToTerminalCommand.Execute(null);
             manager.ActivateSession(session);
             main.InjectPendingToTerminalCommand.Execute(null);
@@ -211,6 +218,7 @@ public sealed class DoubleApprovalTests
             Assert.Equal("marker", other.Input);
             Assert.Empty(host.Commands);
             Assert.Empty(other.Commands);
+            Assert.DoesNotContain(manager.Logs, entry => entry.Message.Contains(pending.CommandPreview, StringComparison.Ordinal));
         }
         finally
         {

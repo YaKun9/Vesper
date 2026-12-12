@@ -17,7 +17,7 @@ public partial class AgentAccessSelector : UserControl
         var manager = vm.SessionManager;
         if (e.Entry == ReadOnlyMode || e.Entry == StandardMode)
         {
-            manager.ActiveSession?.TrySetAgentAccess(e.Entry == ReadOnlyMode ? AgentAccessMode.ReadOnly : AgentAccessMode.Standard);
+            manager.Conversations.Current.TrySetAgentAccess(e.Entry == ReadOnlyMode ? AgentAccessMode.ReadOnly : AgentAccessMode.Standard);
             return;
         }
         if (e.Entry != FullMode || manager.CaptureFullAccess() is not { } request)

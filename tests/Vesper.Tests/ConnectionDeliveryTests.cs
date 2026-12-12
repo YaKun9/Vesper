@@ -245,15 +245,16 @@ public sealed class ConnectionDeliveryTests
         var connecting = session.ConnectAsync();
         await UntilAsync(() => session.HostKeyConfirmation.Request is not null);
         var agent = new OpsAgentService(manager);
+        var conversation = manager.Conversations.For(session);
         var answer = Vesper.Models.AgentChatMessage.CreateStreamingAssistant();
-        await agent.AskAsync(session, host.Ai, "request", answer, TestContext.Current.CancellationToken);
+        await agent.AskAsync(conversation, host.Ai, "request", answer, TestContext.Current.CancellationToken);
         answer.Complete();
-        Assert.NotNull(session.PendingApproval);
+        Assert.NotNull(conversation.PendingApproval);
         session.HostKeyConfirmation.Request!.TrustCommand.Execute(null);
         await connecting;
         Assert.True(session.IsConnected);
-        Assert.Null(session.PendingApproval);
-        Assert.Null(session.AgentSession);
+        Assert.Null(conversation.PendingApproval);
+        Assert.Null(conversation.AgentSession);
         Assert.Empty(host.Commands);
     }
 

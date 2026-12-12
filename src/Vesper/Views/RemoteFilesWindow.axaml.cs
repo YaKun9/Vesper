@@ -8,7 +8,6 @@ using TKCode.Arc;
 using TKCode.Arc.Localization;
 using Vesper.Localization;
 using Vesper.Services;
-using Vesper.Settings;
 using Vesper.ViewModels;
 using static Vesper.Localization.AppLangResourceKind;
 
@@ -187,7 +186,12 @@ public partial class RemoteFilesWindow : ArcWindow
             return;
         }
         // 文件窗口和设置窗口可以并存，发送时必须使用确认框展示的服务。
-        var service = AppSettings.Current.Ai;
+        if (ViewModel.CaptureRecipient() is not { } recipient)
+        {
+            ViewModel.SetError(ChooseChatModel);
+            return;
+        }
+        var service = recipient.Settings;
         if (!AiModelService.TryGetEndpoint(service.Endpoint, out var endpoint))
         {
             ViewModel.SetError(AiInvalidEndpoint);
@@ -198,8 +202,8 @@ public partial class RemoteFilesWindow : ArcWindow
             ViewModel.SetError(service.ApiKey.IsBlank() ? AiApiKeyRequired : AiEndpointAndModelRequired);
             return;
         }
-        var notice = AppLangResources.Format(FilesAnalysisNotice, ViewModel.Endpoint, entry.Path, endpoint.AbsoluteUri, service.Model);
-        if (await ConfirmAsync(FilesAnalyze, notice) && await ViewModel.AnalyzeAsync(entry, service) && Owner is Window owner)
+        var notice = $"{recipient.Conversation.Title} · {service.ServiceName}\n" + AppLangResources.Format(FilesAnalysisNotice, ViewModel.Endpoint, entry.Path, endpoint.AbsoluteUri, service.Model);
+        if (await ConfirmAsync(FilesAnalyze, notice) && await ViewModel.AnalyzeAsync(entry, recipient) && Owner is Window owner)
         {
             if (owner.FindDescendantOfType<MainView>() is { AgentPaneState.Shown: false } main)
             {

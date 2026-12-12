@@ -18,19 +18,20 @@ public sealed class AgentFailureTests
         using var manager = new SessionManager();
         var agent = new OpsAgentService(manager);
         var session = manager.CreateSession(host.Profile);
+        var conversation = manager.Conversations.For(session);
         var reply = AgentChatMessage.CreateStreamingAssistant();
-        await agent.AskAsync(session, host.Ai, "request", reply, TestContext.Current.CancellationToken);
+        await agent.AskAsync(conversation, host.Ai, "request", reply, TestContext.Current.CancellationToken);
         reply.Complete();
         if (model == "command-error")
         {
-            var pending = Assert.IsType<PendingApprovalItem>(session.PendingApproval);
+            var pending = Assert.IsType<PendingApprovalItem>(conversation.PendingApproval);
             reply = AgentChatMessage.CreateStreamingAssistant();
-            await agent.ResolveApprovalAsync(session, host.Ai, pending, true, reply, TestContext.Current.CancellationToken);
+            await agent.ResolveApprovalAsync(conversation, host.Ai, pending, true, reply, TestContext.Current.CancellationToken);
             reply.Complete();
         }
         Assert.Empty(host.Commands);
         Assert.Equal("safe", host.LogRequest);
-        Assert.Null(session.PendingApproval);
+        Assert.Null(conversation.PendingApproval);
     }
 
     [AvaloniaTheory]
@@ -44,18 +45,19 @@ public sealed class AgentFailureTests
         using var manager = new SessionManager();
         var main = new MainViewModel(manager, new OpsAgentService(manager));
         var session = manager.CreateSession(host.Profile);
+        var conversation = manager.Conversations.For(session);
         var original = AppSettings.Current.Ai;
         try
         {
-            AppSettings.Current.Ai = host.Ai;
+            AppSettings.Current.Ai = AiCatalog.FromSettings(host.Ai);
             main.Composer.Prompt = "request";
             await main.Composer.SendCommand.ExecuteAsync(null);
             if (model == "resume-error")
             {
-                Assert.NotNull(session.PendingApproval);
+                Assert.NotNull(conversation.PendingApproval);
                 await main.RejectPendingCommand.ExecuteAsync(null);
             }
-            var response = session.ChatMessages[^1];
+            var response = conversation.ChatMessages[^1];
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             while (!response.CanCopyResponse)
             {
@@ -82,19 +84,20 @@ public sealed class AgentFailureTests
         using var manager = new SessionManager();
         var agent = new OpsAgentService(manager);
         var session = manager.CreateSession(host.Profile);
+        var conversation = manager.Conversations.For(session);
         await host.ConnectAsync(session);
         var message = AgentChatMessage.CreateStreamingAssistant();
-        await agent.AskAsync(session, host.Ai, "request", message, TestContext.Current.CancellationToken);
+        await agent.AskAsync(conversation, host.Ai, "request", message, TestContext.Current.CancellationToken);
         message.Complete();
-        var pending = Assert.IsType<PendingApprovalItem>(session.PendingApproval);
+        var pending = Assert.IsType<PendingApprovalItem>(conversation.PendingApproval);
         session.Disconnect();
         await host.ConnectAsync(session);
-        Assert.Null(session.PendingApproval);
+        Assert.Null(conversation.PendingApproval);
 
         // 模拟旧 UI 决定重入，单靠对象引用相等无法证明目标仍是原连接。
-        session.PendingApproval = pending;
+        conversation.PendingApproval = pending;
         var reply = AgentChatMessage.CreateStreamingAssistant();
-        await Assert.ThrowsAsync<InvalidOperationException>(() => agent.ResolveApprovalAsync(session, host.Ai, pending, true, reply, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => agent.ResolveApprovalAsync(conversation, host.Ai, pending, true, reply, TestContext.Current.CancellationToken));
         reply.Complete();
         Assert.Empty(host.Commands);
     }

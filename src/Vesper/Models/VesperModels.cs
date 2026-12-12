@@ -1,10 +1,12 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Text;
 using System.Text.Json.Serialization;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using StreamMark.Avalonia;
 using Vesper.Localization;
+using Vesper.Services;
 
 namespace Vesper.Models;
 
@@ -32,6 +34,8 @@ public enum AgentMessageRole
 }
 
 // 标签、筛选行、快连与批量操作共享目标判定。用户名、配置 Id 保持大小写敏感。
+internal readonly record struct AgentDestination(Guid Conversation, Guid Binding, long Revision, long? Connection, AiModelRef? Model, long? ServiceRevision);
+
 internal readonly record struct HostTarget(string Id, string Host, int Port, string Username)
 {
     public bool Equals(HostTarget other) => Id == other.Id && Host.EqualsIgnoreCase(other.Host) && Port == other.Port && Username == other.Username;
@@ -103,6 +107,14 @@ public sealed class HostProfile
 
 public sealed class AiSettings
 {
+    public Guid ServiceId { get; init; } = Guid.NewGuid();
+    public long Revision { get; init; } = 1;
+    public string ServiceName { get; init; } = string.Empty;
+    public string DisplayName { get => field.OrDefault(Model); init; } = string.Empty;
+    public AiModelCapabilities Capabilities { get; init; } = new();
+    public string? ReasoningEffort { get; set; }
+    public AiModelRef Reference => new(ServiceId, Model);
+
     public AiProtocol Protocol
     {
         get;
@@ -161,6 +173,8 @@ public sealed partial class AgentToolCallItem : ObservableObject
 public sealed partial class AgentChatMessage : ObservableObject
 {
     private MarkdownStream? _stream;
+    // 画面平滑播放可能晚于网络完成。普通问答保留本轮完整文字，不能拿尚未播完的文档落盘。
+    private StringBuilder? _recording;
 
     private AgentChatMessage(AgentMessageRole role, string text, MarkdownStream? stream = null, string noticeDetail = "")
     {
@@ -174,8 +188,7 @@ public sealed partial class AgentChatMessage : ObservableObject
 
     public AgentMessageRole Role { get; }
     public string Text { get; private set; }
-    public string Timestamp { get; } = DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
-
+    public string Timestamp => CreatedUtc.LocalDateTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
     // 每次创建消息行时只取一次。正在显示的行持有原流；已完成的历史仅保留原文，
     // 重新进入视口时同步解析，避免虚拟化面板先按空白行测量再反复调整滚动位置。
     public MarkdownStream? Stream
@@ -231,16 +244,22 @@ public sealed partial class AgentChatMessage : ObservableObject
     [ObservableProperty]
     public partial bool CanCopyResponse { get; set; }
 
-    internal (long? Connection, long Service) Destination { get; private init; }
+    internal DateTimeOffset CreatedUtc { get; private init; } = DateTimeOffset.UtcNow;
+    internal Guid MessageId { get; private init; } = Guid.NewGuid();
+    internal bool Transferable { get; set; }
+    internal AiModelRef? SourceModel { get; set; }
+    internal string? SourceHost { get; set; }
+
+    internal AgentDestination Destination { get; private init; }
 
     public static AgentChatMessage CreateStatic(AgentMessageRole role, string text) => new(role, text);
 
     public static AgentChatMessage CreateNotice(string summary, string detail = "") => new(AgentMessageRole.Notice, summary, noticeDetail: detail);
 
-    public static AgentChatMessage CreateStreamingAssistant()
+    public static AgentChatMessage CreateStreamingAssistant(bool record = false)
     {
         var stream = TKCode.Arc.Markdown.DefaultServices.CreateStream();
-        return new(AgentMessageRole.Assistant, string.Empty, stream);
+        return new(AgentMessageRole.Assistant, string.Empty, stream) { _recording = record ? new StringBuilder() : null };
     }
 
     public string GetResponseMarkdown() => _stream is { } stream ? stream.Document.GetText(0, stream.Document.Length) : Text;
@@ -252,6 +271,7 @@ public sealed partial class AgentChatMessage : ObservableObject
     {
         if (delta.IsNotEmpty())
         {
+            _recording?.Append(delta);
             _stream!.Push(delta);
         }
     }
@@ -267,12 +287,27 @@ public sealed partial class AgentChatMessage : ObservableObject
     {
         // 网络流已经结束，立即放出平滑播放积压的尾段。流式阶段仍由 StreamMark 按显示帧合并。
         var stream = _stream!;
+        if (_recording is { } recording)
+        {
+            Text = recording.ToString();
+            _recording = null;
+        }
         stream.Complete();
         stream.Flush();
         Dispatcher.UIThread.InvokeOrPost(CompleteOnUiThread);
     }
 
-    internal static AgentChatMessage CreateQuestion(string text, AgentImage[] images, (long? Connection, long Service) destination) =>
+    internal static AgentChatMessage Restore(HistoryEntry entry) => new(entry.Role, entry.Text)
+    {
+        CreatedUtc = entry.CreatedUtc,
+        MessageId = entry.Id,
+        SourceModel = entry.ServiceId is { } service && entry.ModelId is { } model ? new AiModelRef(service, model) : null,
+        SourceHost = entry.HostId,
+        Transferable = entry.Role != AgentMessageRole.Notice,
+        CanCopyResponse = entry.Role == AgentMessageRole.Assistant,
+    };
+
+    internal static AgentChatMessage CreateQuestion(string text, AgentImage[] images, AgentDestination destination) =>
         new(AgentMessageRole.User, text) { Images = images, Destination = destination };
 
     internal void RefreshToolCallSummary() => OnPropertyChanged(nameof(ToolCallSummary));
@@ -291,7 +326,10 @@ public sealed partial class AgentChatMessage : ObservableObject
     private void StoreResponse()
     {
         _stream!.Completed -= StoreResponse;
-        Text = _stream.Document.GetText(0, _stream.Document.Length);
+        if (Text.IsEmpty())
+        {
+            Text = _stream.Document.GetText(0, _stream.Document.Length);
+        }
         _stream = null;
         CanCopyResponse = Text.Length > 0;
     }

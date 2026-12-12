@@ -8,15 +8,13 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using TKCode.Terminal.Core;
 using Vesper.Localization;
 using Vesper.Models;
-using Vesper.Settings;
-using Vesper.ViewModels;
 
 namespace Vesper.Services;
 
 public sealed partial class SessionManager : ObservableObject, IDisposable
 {
     private const int MaxLogEntries = 500;
-    private long _activationRevision;
+    private AgentConversationManager? _conversations;
     private long _broadcastRevision;
     private Task _closing = Task.CompletedTask;
 
@@ -44,9 +42,9 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool IsBroadcastEnabled { get; set; }
 
-    internal AgentDraft UnboundDraft { get; private set; } = new();
+    public AgentConversationManager Conversations => _conversations ??= new AgentConversationManager(this);
 
-    public SshSessionService CreateSession(HostProfile profile, bool activate = true) => CreateSession(profile, activate, null);
+    public SshSessionService CreateSession(HostProfile profile, bool activate = true) => OpenTerminal(profile, activate);
 
     public Task<SshSessionService> ConnectHostAsync(HostProfile profile, bool forceNewTab = false, CancellationToken ct = default) => ConnectHostAsync(profile, forceNewTab, true, null, ct);
 
@@ -130,38 +128,23 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
             CleanupSession(session);
         }
         Sessions.Clear();
-        UnboundDraft.Dispose();
+        _conversations?.Dispose();
     }
 
-    internal SshSessionService StartConversation(HostProfile profile)
-    {
-        var draft = UnboundDraft;
-        UnboundDraft = new AgentDraft();
-        return CreateSession(profile, true, draft);
-    }
+    internal FullAccessRequest? CaptureFullAccess() => Conversations.CaptureFullAccess();
 
-    internal FullAccessRequest? CaptureFullAccess()
-    {
-        if (ActiveSession is not { CanGrantFullAccess: true } session || session.InputConnectionId is not { } id)
-        {
-            return null;
-        }
-        return new FullAccessRequest(session, _activationRevision, id, AppSettings.Current.Ai);
-    }
-
-    internal bool TryGrantFullAccess(FullAccessRequest request) =>
-        request.IsCurrent(ActiveSession, _activationRevision) && request.Session.TryGrantFullAccess(request);
+    internal bool TryGrantFullAccess(FullAccessRequest request) => Conversations.TryGrantFullAccess(request);
 
     internal Task CloseAsync()
     {
         Dispose();
-        return _closing;
+        return _conversations is null ? _closing : Task.WhenAll(_closing, _conversations.FlushAsync());
     }
 
     internal async Task<SshSessionService> ConnectHostAsync(HostProfile profile, bool forceNewTab, bool activate, SemaphoreSlim? batch, CancellationToken ct)
     {
         SshSessionService session;
-        if (!forceNewTab && ActiveSession is { IsConnected: false, IsConnecting: false, IsAgentBusy: false } idle && idle.HasSameTarget(profile))
+        if (!forceNewTab && ActiveSession is { IsConnected: false, IsConnecting: false } idle && idle.HasSameTarget(profile) && _conversations?.HasActivity(idle) != true)
         {
             idle.RefreshSameTargetCredentials(profile);
             session = idle;
@@ -229,7 +212,14 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
         };
     }
 
-    partial void OnActiveSessionChanged(SshSessionService? value) => _activationRevision++;
+    partial void OnActiveSessionChanged(SshSessionService? value)
+    {
+        // 最后一扇终端关闭后继续展示原对话。选择另一扇终端才切换到它最近使用的对话。
+        if (value is not null || _conversations?.Current.Listed != true)
+        {
+            _conversations?.Follow(value);
+        }
+    }
 
     partial void OnIsBroadcastEnabledChanged(bool value)
     {
@@ -240,9 +230,9 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
             value ? LogLevel.Warning : LogLevel.Info);
     }
 
-    private SshSessionService CreateSession(HostProfile profile, bool activate, AgentDraft? draft)
+    private SshSessionService OpenTerminal(HostProfile profile, bool activate)
     {
-        var session = new SshSessionService(profile, AppendLog) { Draft = draft };
+        var session = new SshSessionService(profile, AppendLog);
         AssignDockTitle(session);
         session.PropertyChanged += OnSessionPropertyChanged;
         Sessions.Add(session);
@@ -320,6 +310,7 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
     private void CleanupSession(SshSessionService session)
     {
         session.PropertyChanged -= OnSessionPropertyChanged;
+        _conversations?.Detach(session);
         // 关页立即返回，退出时等所有已摘除的会话完成清理。
         var closing = session.DisposeAsync().AsTask();
         _closing = _closing.IsCompletedSuccessfully ? closing : Task.WhenAll(_closing, closing);
