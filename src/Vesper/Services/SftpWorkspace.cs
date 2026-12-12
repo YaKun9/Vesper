@@ -95,7 +95,22 @@ internal sealed class SftpWorkspace(SshTransport.FileChannel channel, string hom
             {
                 throw new RemoteFileException(RemoteFileFailure.AlreadyExists);
             }
-            await ReplaceAsync(source, path, null, token);
+            var temporary = await StageAsync(source, path, token);
+            try
+            {
+                // 传输期间可能出现同名文件，最终仍使用不允许覆盖的标准 SFTP RENAME。
+                if (await channel.ExistsAsync(path, token))
+                {
+                    throw new RemoteFileException(RemoteFileFailure.AlreadyExists);
+                }
+                token.ThrowIfCancellationRequested();
+                channel.Commit(temporary, path, replace: false);
+            }
+            catch
+            {
+                await channel.TryRemoveStageAsync(temporary);
+                throw;
+            }
             return true;
         }, ct, mutation: true);
     }
@@ -142,13 +157,19 @@ internal sealed class SftpWorkspace(SshTransport.FileChannel channel, string hom
                 throw new RemoteFileException(RemoteFileFailure.TooLarge);
             }
             using var source = new MemoryStream(_strictUtf8.GetBytes(payload), writable: false);
-            await ReplaceAsync(source, original.Path, original, token);
-            var saved = await ReadTextAsync(original.Path, token);
-            if (saved.Text != text || saved.HasBom != original.HasBom)
+            var temporary = await StageAsync(source, original.Path, token);
+            try
             {
-                throw new RemoteFileException(RemoteFileFailure.Changed);
+                var saved = await PrepareReplacementAsync(temporary, original, text, token);
+                token.ThrowIfCancellationRequested();
+                channel.Commit(temporary, original.Path, replace: true);
+                return saved;
             }
-            return saved;
+            catch
+            {
+                await channel.TryRemoveStageAsync(temporary);
+                throw;
+            }
         }, ct, mutation: true);
     }
 
@@ -226,7 +247,7 @@ internal sealed class SftpWorkspace(SshTransport.FileChannel channel, string hom
         return new RemoteText(this, entry, text, hasBom);
     }
 
-    private async Task ReplaceAsync(Stream source, string path, RemoteText? original, CancellationToken ct)
+    private async Task<string> StageAsync(Stream source, string path, CancellationToken ct)
     {
         var parent = Parent(path);
         if (!(await channel.StatAsync(parent, ct)).IsDirectory)
@@ -235,40 +256,31 @@ internal sealed class SftpWorkspace(SshTransport.FileChannel channel, string hom
         }
         var temporary = Join(parent, $".vesper-{Guid.NewGuid():N}.tmp");
         await channel.StageAsync(source, temporary, ct);
-        try
+        return temporary;
+    }
+
+    private async Task<RemoteText> PrepareReplacementAsync(string temporary, RemoteText original, string text, CancellationToken ct)
+    {
+        var stage = await channel.StatAsync(temporary, ct);
+        if (stage.Owner != original.Entry.Owner || stage.Group != original.Entry.Group)
         {
-            if (original is null)
-            {
-                // 上传使用标准 SFTP RENAME，不允许覆盖目标。
-                if (await channel.ExistsAsync(path, ct))
-                {
-                    throw new RemoteFileException(RemoteFileFailure.AlreadyExists);
-                }
-            }
-            else
-            {
-                var stage = await channel.StatAsync(temporary, ct);
-                if (stage.Owner != original.Entry.Owner || stage.Group != original.Entry.Group)
-                {
-                    throw new RemoteFileException(RemoteFileFailure.UnsupportedType);
-                }
-                channel.SetPermissions(temporary, short.Parse(original.Entry.Permissions, CultureInfo.InvariantCulture));
-                // SFTP 没有跨客户端 CAS。先写同目录临时文件，提交前再比对内容及元数据；
-                // 仅允许 POSIX 原子替换。不支持扩展的服务器保留原件，绝不降级为先删除再改名。
-                var latest = await ReadTextAsync(path, ct);
-                if (latest.Entry != original.Entry || latest.Text != original.Text || latest.HasBom != original.HasBom)
-                {
-                    throw new RemoteFileException(RemoteFileFailure.Changed);
-                }
-            }
-            ct.ThrowIfCancellationRequested();
-            channel.Commit(temporary, path, original is not null);
+            throw new RemoteFileException(RemoteFileFailure.UnsupportedType);
         }
-        catch
+        channel.SetPermissions(temporary, short.Parse(original.Entry.Permissions, CultureInfo.InvariantCulture));
+        // POSIX 重命名保留临时文件的内容和属性。先回读核对，提交成功后只用替换路径的快照，不再发起可取消的读取。
+        var saved = await ReadTextAsync(temporary, ct);
+        if (saved.Text != text || saved.HasBom != original.HasBom || saved.Entry.Permissions != original.Entry.Permissions)
         {
-            await channel.TryRemoveStageAsync(temporary);
-            throw;
+            throw new RemoteFileException(RemoteFileFailure.Changed);
         }
+        // SFTP 没有跨客户端 CAS，原件的内容和元数据留到最后比对。
+        var latest = await ReadTextAsync(original.Path, ct);
+        if (latest.Entry != original.Entry || latest.Text != original.Text || latest.HasBom != original.HasBom)
+        {
+            throw new RemoteFileException(RemoteFileFailure.Changed);
+        }
+        var entry = saved.Entry with { Name = original.Entry.Name, Path = original.Path };
+        return new RemoteText(this, entry, saved.Text, saved.HasBom);
     }
 
     private async Task<T> RunAsync<T>(string path, Func<CancellationToken, Task<T>> operation, CancellationToken ct, bool mutation = false)
@@ -292,7 +304,8 @@ internal sealed class SftpWorkspace(SshTransport.FileChannel channel, string hom
             {
                 // SSH.NET 目前只为 chmod 和 POSIX rename 提供同步接口，禁止在 UI 线程上执行。
                 var result = await Task.Run(() => operation(token), token).ConfigureAwait(false);
-                return IsCurrent ? result : throw new RemoteFileException(RemoteFileFailure.Disconnected);
+                // 写操作返回时服务器已确认提交。随后断线只能使窗口失效，不能撤销已完成的写入。
+                return mutation || IsCurrent ? result : throw new RemoteFileException(RemoteFileFailure.Disconnected);
             }
             finally
             {
@@ -310,9 +323,9 @@ internal sealed class SftpWorkspace(SshTransport.FileChannel channel, string hom
         {
             throw new RemoteFileException(RemoteFileFailure.Disconnected, ex);
         }
-        catch (Exception ex) when (ct.IsCancellationRequested)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            throw new OperationCanceledException(null, ex, ct);
+            throw;
         }
         catch (Exception ex) when (ex is DecoderFallbackException or EncoderFallbackException)
         {

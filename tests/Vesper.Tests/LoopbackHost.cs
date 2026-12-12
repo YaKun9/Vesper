@@ -42,6 +42,7 @@ internal sealed class LoopbackHost : IAsyncDisposable
     {
         try
         {
+            // 关闭标准输入通知回环服务退出，超时才强制终止。等子进程释放文件后再删除临时目录。
             _process.StandardInput.Close();
             try
             {

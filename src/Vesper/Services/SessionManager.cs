@@ -139,6 +139,36 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
         Sessions.Clear();
     }
 
+    internal Action<string>? CapturePasteBroadcast(SshSessionService source)
+    {
+        if (!IsBroadcastEnabled)
+        {
+            return null;
+        }
+
+        // 等待剪贴板期间可能新开标签或重连，广播只发给按键时已连接的原代际。
+        List<(SshSessionService Session, long ConnectionId)> targets = [];
+        foreach (var session in Sessions)
+        {
+            if (!ReferenceEquals(session, source) && session.InputConnectionId is { } id)
+            {
+                targets.Add((session, id));
+            }
+        }
+
+        return text =>
+        {
+            if (!IsBroadcastEnabled)
+            {
+                return;
+            }
+            foreach (var (session, id) in targets)
+            {
+                session.SendText(id, text);
+            }
+        };
+    }
+
     partial void OnIsBroadcastEnabledChanged(bool value)
     {
         AppendLog(

@@ -18,6 +18,7 @@ internal sealed partial class RemoteFilesViewModel : ObservableObject
     private CancellationTokenSource? _operation;
     private RemoteText? _document;
     private string _directory;
+    private string? _writeResult;
     private bool _closed;
 
     internal RemoteFilesViewModel(SshSessionService session, SftpWorkspace workspace, MainViewModel main)
@@ -98,6 +99,10 @@ internal sealed partial class RemoteFilesViewModel : ObservableObject
             IsExpired = true;
             Cancel();
             SetError(FilesExpired);
+            if (_writeResult is not null)
+            {
+                Status = $"{_writeResult} · {Status}";
+            }
         }
     }
 
@@ -131,7 +136,8 @@ internal sealed partial class RemoteFilesViewModel : ObservableObject
         return RunAsync(async ct =>
         {
             SetDocument(await _workspace.SaveTextAsync(document, Text, ct));
-            Status = AppLangResources.Get(FilesSaved);
+            _writeResult = AppLangResources.Get(FilesSaved);
+            Status = _writeResult;
         });
     }
 
@@ -149,8 +155,7 @@ internal sealed partial class RemoteFilesViewModel : ObservableObject
         return RunAsync(async ct =>
         {
             await _workspace.SetPermissionsAsync(entry.Path, mode, ct);
-            await LoadAsync(_directory, ct);
-            Status = AppLangResources.Get(FilesModeChanged);
+            await RefreshAfterWriteAsync(AppLangResources.Get(FilesModeChanged), null, ct);
         });
     }
 
@@ -185,16 +190,27 @@ internal sealed partial class RemoteFilesViewModel : ObservableObject
     {
         return RunAsync(async ct =>
         {
-            foreach (var path in paths)
+            var uploaded = 0;
+            try
             {
-                ct.ThrowIfCancellationRequested();
-                var name = Path.GetFileName(path);
-                Status = AppLangResources.Format(FilesUploading, name);
-                await using var source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, true);
-                await _workspace.UploadAsync(source, SftpWorkspace.Join(_directory, name), ct);
+                foreach (var path in paths)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var name = Path.GetFileName(path);
+                    Status = AppLangResources.Format(FilesUploading, name);
+                    await using var source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, true);
+                    await _workspace.UploadAsync(source, SftpWorkspace.Join(_directory, name), ct);
+                    uploaded++;
+                }
             }
-            await LoadAsync(_directory, ct);
-            Status = AppLangResources.Format(FilesUploaded, paths.Count);
+            catch (Exception ex) when (uploaded > 0)
+            {
+                HasError = true;
+                var reason = ex is OperationCanceledException ? FilesUploadStopped : FailureMessage(ex);
+                await RefreshAfterWriteAsync(AppLangResources.Format(FilesUploadPartial, uploaded, paths.Count), reason, ct);
+                return;
+            }
+            await RefreshAfterWriteAsync(AppLangResources.Format(FilesUploaded, uploaded), null, ct);
         });
     }
 
@@ -242,6 +258,26 @@ internal sealed partial class RemoteFilesViewModel : ObservableObject
     [RelayCommand]
     internal Task RefreshAsync() => NavigateAsync(_directory);
 
+    private static AppLangResourceKind FailureMessage(Exception error)
+    {
+        if (error is not RemoteFileException ex)
+        {
+            return FilesOperationFailed;
+        }
+        return ex.Failure switch
+        {
+            RemoteFileFailure.Disconnected => FilesExpired,
+            RemoteFileFailure.AlreadyExists => FilesNoOverwrite,
+            RemoteFileFailure.NotText => FilesNotText,
+            RemoteFileFailure.TooLarge => FilesTooLarge,
+            RemoteFileFailure.Changed => FilesChanged,
+            RemoteFileFailure.InvalidPermissions => FilesModeHint,
+            RemoteFileFailure.UnsupportedType => FilesUnsupported,
+            RemoteFileFailure.InvalidPath => FilesInvalidPath,
+            _ => FilesOperationFailed,
+        };
+    }
+
     [RelayCommand]
     private void Cancel() => _operation?.Cancel();
 
@@ -276,6 +312,26 @@ internal sealed partial class RemoteFilesViewModel : ObservableObject
         Selected = entries.FirstOrDefault(item => item.Path == previous);
     }
 
+    private async Task RefreshAfterWriteAsync(string result, AppLangResourceKind? reason, CancellationToken ct)
+    {
+        // 已提交的结果独立于目录刷新。后续取消、刷新失败或换代都不能把已落盘的文件报告成未写入。
+        _writeResult = result;
+        Status = reason is { } kind ? $"{result} · {AppLangResources.Get(kind)}" : result;
+        if (_closed || !_workspace.IsCurrent)
+        {
+            return;
+        }
+        try
+        {
+            await LoadAsync(_directory, ct);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or RemoteFileException)
+        {
+            HasError = true;
+            Status = $"{Status} · {AppLangResources.Get(FilesRefreshIncomplete)}";
+        }
+    }
+
     private void SetDocument(RemoteText? document)
     {
         _document = document;
@@ -298,6 +354,7 @@ internal sealed partial class RemoteFilesViewModel : ObservableObject
         }
         IsBusy = true;
         HasError = false;
+        _writeResult = null;
         Status = AppLangResources.Get(FilesWorking);
         using var operation = _operation = new CancellationTokenSource();
         try
@@ -308,24 +365,9 @@ internal sealed partial class RemoteFilesViewModel : ObservableObject
         {
             Status = AppLangResources.Get(FilesCanceled);
         }
-        catch (RemoteFileException ex)
+        catch (Exception ex)
         {
-            SetError(ex.Failure switch
-            {
-                RemoteFileFailure.Disconnected => FilesExpired,
-                RemoteFileFailure.AlreadyExists => FilesNoOverwrite,
-                RemoteFileFailure.NotText => FilesNotText,
-                RemoteFileFailure.TooLarge => FilesTooLarge,
-                RemoteFileFailure.Changed => FilesChanged,
-                RemoteFileFailure.InvalidPermissions => FilesModeHint,
-                RemoteFileFailure.UnsupportedType => FilesUnsupported,
-                RemoteFileFailure.InvalidPath => FilesInvalidPath,
-                _ => FilesOperationFailed,
-            });
-        }
-        catch (Exception)
-        {
-            SetError(FilesOperationFailed);
+            SetError(FailureMessage(ex));
         }
         finally
         {
@@ -336,4 +378,13 @@ internal sealed partial class RemoteFilesViewModel : ObservableObject
     }
 
     partial void OnSelectedChanged(RemoteEntry? value) => Permissions = value?.Permissions ?? string.Empty;
+
+    partial void OnTextChanged(string value)
+    {
+        if (_writeResult is not null && IsDirty)
+        {
+            _writeResult = null;
+            Status = string.Empty;
+        }
+    }
 }

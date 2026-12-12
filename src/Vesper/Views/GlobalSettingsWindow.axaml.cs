@@ -35,7 +35,9 @@ public partial class GlobalSettingsWindow : ArcWindow
         };
 
         InterfaceFontPicker.FilterPredicate = (item, query) =>
-            InterfaceFontPicker.TextSelector?.Invoke(item) is { } label && label.ContainsIgnoreCase(query);
+        {
+            return InterfaceFontPicker.TextSelector?.Invoke(item) is { } label && label.ContainsIgnoreCase(query);
+        };
         InterfaceFontSizePicker.TextSelector = static item => $"{(int)item!} px";
 
         var fontSizeCount = AppSettings.MaximumTerminalFontSize - AppSettings.MinimumTerminalFontSize + 1;

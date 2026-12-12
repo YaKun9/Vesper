@@ -71,7 +71,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         Title = Profile.Name;
 
         _colors = _settings.ResolveTerminalColors();
-        _transport = new SshTransport(KnownHostsStore.Current, HostKeyConfirmation.DecideAsync, EndConnectionAgentContext, ResetTerminal, ReceiveOutput, OnTransportChanged);
+        _transport = new SshTransport(KnownHostsStore.Current, () => _settings.SshKeepAliveSeconds, HostKeyConfirmation.DecideAsync, EndConnectionAgentContext, ResetTerminal, ReceiveOutput, OnTransportChanged);
         _transport.Resize(_columns, _rows, _cellWidth, _cellHeight);
         var effects = new TerminalEffectsBridge(this);
         var size = new TerminalSize(_columns, _rows, _cellWidth, _cellHeight);
@@ -204,6 +204,8 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     [NotifyPropertyChangedFor(nameof(CanDisconnect))]
     internal partial int WaitingAttempt { get; set; }
 
+    internal long? InputConnectionId => !_disposed && _transport.State is { IsConnected: true } state ? state.Id : null;
+
     internal AgentSession? AgentSession
     {
         get { lock (_agentLock) { return _agentSession; } }
@@ -233,7 +235,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         Profile.PrivateKeyPassphrase = updated.PrivateKeyPassphrase;
         Profile.LegacyCredential = updated.LegacyCredential;
         Profile.AutoReconnect = updated.AutoReconnect;
-        _transport.ConfigureReconnect(Profile.Clone(), _settings.SshKeepAliveSeconds);
+        _transport.ConfigureReconnect(Profile.Clone());
         RefreshConnectionState();
         OnPropertyChanged(nameof(HostName));
         UpdateTabTitle(null);
@@ -257,7 +259,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         }
 
         // 握手使用本次连接的配置快照，不读取后续更新的会话凭据。
-        var task = _transport.ConnectAsync(Profile.Clone(), _settings.SshKeepAliveSeconds, ct);
+        var task = _transport.ConnectAsync(Profile.Clone(), ct);
         RefreshConnectionState();
         try
         {
@@ -387,14 +389,10 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
 
     public void SendText(string text)
     {
-        var state = _transport.State;
-        if (_disposed || !state.IsConnected || text.IsEmpty())
+        if (InputConnectionId is { } id && text.IsNotEmpty())
         {
-            return;
+            SendText(id, text);
         }
-
-        var bytes = Encoding.UTF8.GetBytes(text);
-        WriteToStream(state.Id, bytes);
     }
 
     public void SendCommandToTerminal(string command)
@@ -495,6 +493,8 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         return new ValueTask(_closeTask);
     }
 
+    internal void SendText(long connectionId, string text) => WriteToStream(connectionId, Encoding.UTF8.GetBytes(text));
+
     internal SftpWorkspace? OpenFiles() => _transport.OpenFiles();
 
     internal bool HasSameTarget(HostProfile profile) => Profile.HasSameTarget(profile);
@@ -503,7 +503,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     internal void DisableAutoReconnect()
     {
         Profile.AutoReconnect = false;
-        _transport.ConfigureReconnect(Profile.Clone(), _settings.SshKeepAliveSeconds);
+        _transport.ConfigureReconnect(Profile.Clone());
         RefreshConnectionState();
     }
 

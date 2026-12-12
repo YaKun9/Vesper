@@ -619,6 +619,24 @@
                 <target>Uploaded {0} file(s)</target>
             </segment>
         </unit>
+        <unit id="FilesUploadPartial">
+            <segment>
+                <source>已上传 {0}/{1} 个文件</source>
+                <target>Uploaded {0} of {1} files</target>
+            </segment>
+        </unit>
+        <unit id="FilesUploadStopped">
+            <segment>
+                <source>已取消后续上传</source>
+                <target>Remaining uploads canceled</target>
+            </segment>
+        </unit>
+        <unit id="FilesRefreshIncomplete">
+            <segment>
+                <source>目录未更新，请手动刷新</source>
+                <target>Refresh the directory to see changes</target>
+            </segment>
+        </unit>
         <unit id="FilesDownloaded">
             <segment>
                 <source>文件已下载</source>

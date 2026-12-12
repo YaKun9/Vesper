@@ -48,7 +48,7 @@ internal enum SshTransportChange
 /// <c>_drain</c>），避免在 UI 关页路径上同步阻塞等待网络退出。
 /// </para>
 /// </remarks>
-internal sealed class SshTransport(KnownHostsStore hosts, Func<HostKeyPrompt, CancellationToken, Task<HostKeyDecision>> decide, Func<Task> connectionEnded, Action<CancellationToken> resetTerminal, Action<long, ReadOnlySpan<byte>, CancellationToken> output, Action<long, SshTransportChange, Exception?> changed)
+internal sealed class SshTransport(KnownHostsStore hosts, Func<int> getKeepAliveSeconds, Func<HostKeyPrompt, CancellationToken, Task<HostKeyDecision>> decide, Func<Task> connectionEnded, Action<CancellationToken> resetTerminal, Action<long, ReadOnlySpan<byte>, CancellationToken> output, Action<long, SshTransportChange, Exception?> changed)
 {
     private readonly Lock _lifecycleLock = new();
     private long _connectionId;
@@ -79,10 +79,12 @@ internal sealed class SshTransport(KnownHostsStore hosts, Func<HostKeyPrompt, Ca
     }
 
     // 只允许明确的网络故障。认证失败、密钥交换失败、指纹冲突、文件 I/O 及取消均到此为止。
-    internal static bool IsNetworkFailure(Exception? error) => error is SocketException or TimeoutException or SshOperationTimeoutException
-        or SshConnectionException { DisconnectReason: DisconnectReason.ConnectionLost };
+    internal static bool IsNetworkFailure(Exception? error)
+    {
+        return error is SocketException or TimeoutException or SshOperationTimeoutException or SshConnectionException { DisconnectReason: DisconnectReason.ConnectionLost };
+    }
 
-    internal Task ConnectAsync(HostProfile profile, int keepAliveSeconds, CancellationToken ct)
+    internal Task ConnectAsync(HostProfile profile, CancellationToken ct)
     {
         lock (_lifecycleLock)
         {
@@ -95,13 +97,13 @@ internal sealed class SshTransport(KnownHostsStore hosts, Func<HostKeyPrompt, Ca
             DisconnectCore();
             if (profile.AutoReconnect)
             {
-                _reconnect = new SshReconnectPlan(profile, keepAliveSeconds, TimeProvider.System);
+                _reconnect = new SshReconnectPlan(profile, TimeProvider.System);
             }
-            return StartConnection(profile, keepAliveSeconds, ct);
+            return StartConnection(profile, ct);
         }
     }
 
-    internal void ConfigureReconnect(HostProfile profile, int keepAliveSeconds)
+    internal void ConfigureReconnect(HostProfile profile)
     {
         lock (_lifecycleLock)
         {
@@ -116,11 +118,11 @@ internal sealed class SshTransport(KnownHostsStore hosts, Func<HostKeyPrompt, Ca
             }
             else if (_reconnect is not null)
             {
-                _reconnect.Update(profile, keepAliveSeconds);
+                _reconnect.Profile = profile;
             }
             else if (_stream is not null || _connectCts is not null)
             {
-                _reconnect = new SshReconnectPlan(profile, keepAliveSeconds, TimeProvider.System);
+                _reconnect = new SshReconnectPlan(profile, TimeProvider.System);
             }
         }
     }
@@ -319,12 +321,12 @@ internal sealed class SshTransport(KnownHostsStore hosts, Func<HostKeyPrompt, Ca
         }
     }
 
-    private Task StartConnection(HostProfile profile, int keepAliveSeconds, CancellationToken ct)
+    private Task StartConnection(HostProfile profile, CancellationToken ct)
     {
         var id = ++_connectionId;
         var handshake = _connectCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var previous = _drain;
-        _connectTask = Task.Run(() => ConnectCoreAsync(id, profile, keepAliveSeconds, handshake, previous), CancellationToken.None);
+        _connectTask = Task.Run(() => ConnectCoreAsync(id, profile, handshake, previous), CancellationToken.None);
         changed(id, SshTransportChange.Connecting, null);
         return _connectTask;
     }
@@ -381,7 +383,7 @@ internal sealed class SshTransport(KnownHostsStore hosts, Func<HostKeyPrompt, Ca
                 }
                 _retryDelay = null;
                 DisconnectCore();
-                attempt = StartConnection(plan.Profile, plan.KeepAliveSeconds, CancellationToken.None);
+                attempt = StartConnection(plan.Profile, CancellationToken.None);
             }
 
             // 原握手函数已上报错误。取消或拒绝信任也可能正常返回，须核对真实连接和计划身份。
@@ -405,7 +407,7 @@ internal sealed class SshTransport(KnownHostsStore hosts, Func<HostKeyPrompt, Ca
         }
     }
 
-    private async Task ConnectCoreAsync(long id, HostProfile profile, int keepAliveSeconds, CancellationTokenSource handshake, Task previous)
+    private async Task ConnectCoreAsync(long id, HostProfile profile, CancellationTokenSource handshake, Task previous)
     {
         var ct = handshake.Token;
         SshClient? client = null;
@@ -416,7 +418,8 @@ internal sealed class SshTransport(KnownHostsStore hosts, Func<HostKeyPrompt, Ca
             await previous;
             ct.ThrowIfCancellationRequested();
             var verification = new HostKeyVerification(hosts, decide, id, hosts.Lookup(profile.Host, profile.Port));
-            using var attempt = new HandshakeAttempt(this, id, verification, keepAliveSeconds);
+            // 每次连接都重新读取全局保活间隔，本次 SSH 和 SFTP 握手共用同一个值。
+            using var attempt = new HandshakeAttempt(this, id, verification, getKeepAliveSeconds());
             client = await attempt.OpenPrimaryAsync(profile, ct);
             ct.ThrowIfCancellationRequested();
             (uint Columns, uint Rows, uint Width, uint Height) size;

@@ -171,18 +171,21 @@ public partial class TerminalSessionView : UserControl
         var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
         var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
 
-        // Ctrl+Shift+V 粘贴到远端终端（开启广播时同步粘贴到所有已连接会话）
+        // 先消费快捷键并固定连接，剪贴板返回时原标签解绑或连接换代则取消整次粘贴。
         if (ctrl && shift && e.Key == Key.V)
         {
-            if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+            e.Handled = true;
+            var source = _session;
+            if (source.InputConnectionId is { } id && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
             {
+                var broadcast = _sessionManager?.CapturePasteBroadcast(source);
                 var pasted = await clipboard.TryGetTextAsync();
-                if (pasted.IsNotEmpty())
+                if (pasted.IsNotEmpty() && ReferenceEquals(_session, source) && source.InputConnectionId == id)
                 {
-                    RouteText(pasted);
+                    source.SendText(id, pasted);
+                    broadcast?.Invoke(pasted);
                 }
             }
-            e.Handled = true;
             return;
         }
 

@@ -197,7 +197,7 @@ public partial class RemoteFilesWindow : ArcWindow
             ViewModel.SetError(service.ApiKey.IsBlank() ? AiApiKeyRequired : AiEndpointAndModelRequired);
             return;
         }
-        var notice = AppLangResources.Format(FilesAnalysisNotice, ViewModel.Endpoint, entry.Path, endpoint.GetLeftPart(UriPartial.Authority), service.Model);
+        var notice = AppLangResources.Format(FilesAnalysisNotice, ViewModel.Endpoint, entry.Path, endpoint.AbsoluteUri, service.Model);
         if (await ConfirmAsync(FilesAnalyze, notice) && await ViewModel.AnalyzeAsync(entry, service) && Owner is Window owner)
         {
             if (owner.FindDescendantOfType<MainView>() is { AgentPaneState.Shown: false } main)

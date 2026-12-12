@@ -27,7 +27,7 @@ public sealed class ReconnectTests
     public void RapidDropsShareTheLimitAndStableConnectionsResetIt()
     {
         var clock = new ReconnectClock();
-        var plan = new SshReconnectPlan(new HostProfile(), 30, clock);
+        var plan = new SshReconnectPlan(new HostProfile(), clock);
         foreach (var seconds in new[] { 2, 4, 8 })
         {
             plan.Connected();

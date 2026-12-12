@@ -10,12 +10,7 @@ public sealed class HostGroupTests
     [AvaloniaFact]
     public void UngroupedLegacyHostsCanMoveWithoutLosingCredentialsOrTags()
     {
-        var store = new MemorySettingsStore
-        {
-            Json = """
-                {"Hosts":[{"Name":"database","Tag":"Production"},{"Name":"other","Group":"Staging"}]}
-                """,
-        };
+        var store = new MemorySettingsStore { Json = """{"Hosts":[{"Name":"database","Tag":"Production"},{"Name":"other","Group":"Staging"}]}""" };
         var settings = AppSettings.Load(store);
         var db = settings.Hosts[0];
         db.Password = "private-password";
@@ -27,9 +22,7 @@ public sealed class HostGroupTests
             settings.Save();
             return true;
         })
-        {
-            IsBatchMode = true,
-        };
+        { IsBatchMode = true };
         list.SelectedGroup = list.Groups.Single(group => group.Name == string.Empty);
         var row = Assert.Single(list.Rows);
         Assert.Same(db, row.Profile);
@@ -68,9 +61,7 @@ public sealed class HostGroupTests
             proposed = updated;
             return false;
         })
-        {
-            IsBatchMode = true,
-        };
+        { IsBatchMode = true };
         list.ToggleVisibleCommand.Execute(null);
         Assert.Equal(3, list.SelectionCount);
         list.SelectedGroup = list.Groups.Single(group => group.Name == "Europe");

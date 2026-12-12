@@ -124,13 +124,14 @@ public sealed partial class MainViewModel : ObservableObject
 
         if (original is not null)
         {
-            foreach (var session in SessionManager.Sessions.Where(s => s.HasSameTarget(original)))
+            // 改回曾用的端点时，仍打开的旧标签也要同步本次保存的凭据和重连设置。
+            foreach (var session in SessionManager.Sessions)
             {
                 if (session.HasSameTarget(host))
                 {
                     session.RefreshSameTargetCredentials(host);
                 }
-                else
+                else if (session.HasSameTarget(original))
                 {
                     session.DisableAutoReconnect();
                 }

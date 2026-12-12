@@ -116,9 +116,9 @@ public sealed partial class HostListViewModel : ObservableObject
         var group = SelectedGroup?.Name;
         var search = Search.Trim();
         Rows = [.. _hosts.Where(h =>
-            (group is null || h.Group.EqualsIgnoreCase(group)) &&
-            (h.Name.ContainsIgnoreCase(search) || h.Tag.ContainsIgnoreCase(search) || h.Host.ContainsIgnoreCase(search) || h.Group.ContainsIgnoreCase(search)))
-            .Select(h => new HostListRow(h, IsBatchMode, UpdateSelection))];
+        {
+            return (group is null || h.Group.EqualsIgnoreCase(group)) && (h.Name.ContainsIgnoreCase(search) || h.Tag.ContainsIgnoreCase(search) || h.Host.ContainsIgnoreCase(search) || h.Group.ContainsIgnoreCase(search));
+        }).Select(h => new HostListRow(h, IsBatchMode, UpdateSelection))];
         UpdateSelection();
     }
 
@@ -240,6 +240,8 @@ public sealed partial class HostListViewModel : ObservableObject
         Log(AppLangResourceKind.HostsDisconnected, matches.Length, LogLevel.Info);
     }
 
-    private void Log(AppLangResourceKind message, int count, LogLevel level) =>
+    private void Log(AppLangResourceKind message, int count, LogLevel level)
+    {
         _sessions.AppendLog(AppLangResources.Get(AppLangResourceKind.LogSourceHosts), AppLangResources.Format(message, count), level);
+    }
 }

@@ -22,8 +22,7 @@ public sealed class RemoteLogAnalysisTests
         try
         {
             AppSettings.Current.Ai = host.Ai;
-            var sample = "service-failed\nTOKEN=example-hidden-value\n-----BEGIN PRIVATE KEY-----\nsecret-must-not-leak\n" +
-                new string('a', 128 * 1024) + "truncated-tail\n-----END PRIVATE KEY-----";
+            var sample = "service-failed\nTOKEN=example-hidden-value\n-----BEGIN PRIVATE KEY-----\nsecret-must-not-leak\n" + new string('a', 128 * 1024) + "truncated-tail\n-----END PRIVATE KEY-----";
             await File.WriteAllTextAsync(Path.Join(host.Root.FullName, "service.log"), sample, ct);
             var browser = new RemoteFilesViewModel(session, workspace, main);
             var entry = Assert.Single(await workspace.ListAsync("/", ct));
