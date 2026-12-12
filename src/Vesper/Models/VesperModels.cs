@@ -114,6 +114,14 @@ public sealed class AiSettings
 public sealed record LogEntry(string Timestamp, string Source, string Message, LogLevel Level = LogLevel.Info)
 {
     public string Header => $"[{Timestamp}] [{Source}]";
+
+    public bool IsSuccess => Level == LogLevel.Success;
+
+    public bool IsWarning => Level == LogLevel.Warning;
+
+    public bool IsError => Level == LogLevel.Error;
+
+    public bool IsAgent => Level == LogLevel.Agent;
 }
 
 public sealed partial class AgentToolCallItem : ObservableObject

@@ -12,7 +12,7 @@
              x:Class="Vesper.Views.MainView">
 
     <arc:DockLayout x:Name="Dock"
-                    Margin="4"
+                    Margin="1"
                     DocumentsSource="{Binding SessionManager.Sessions}">
             <arc:DockLayout.DocumentTemplate>
                 <DataTemplate x:DataType="services:SshSessionService">
@@ -40,161 +40,204 @@
                 <arc:DockGroup Size="20" MinSize="190">
                     <arc:DockPane x:Name="HostsPane" Id="hosts" Title="{loc:AppLangResource SshHosts}"
                                   Icon="{x:Static arc:ArcIcons.Server}" PreferredSide="Left" PreferredSize="230">
-                        <DockPanel Margin="6">
-                            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="6" Margin="0,0,0,6">
-                                <arc:Input Classes="field-value" Label="{loc:AppLangResource SearchHosts}"
-                                           IsLabelVisible="False"
-                                           AutomationProperties.Name="{loc:AppLangResource SearchHosts}"
-                                           Size="Small"
-                                           Placeholder="{loc:AppLangResource SearchHosts}"
-                                           ToolTip.Tip="{loc:AppLangResource SearchHostsHint}"
-                                           Text="{Binding HostList.Search}" />
-                                <arc:Button Grid.Column="1"
-                                            Variant="Secondary"
-                                            Size="Small"
-                                            Width="{arc:ArcDesignTokenResource ControlSizeSM}"
-                                            Padding="0"
-                                            VerticalAlignment="Center"
-                                            AutomationProperties.Name="{loc:AppLangResource AddHost}"
-                                            ToolTip.Tip="{loc:AppLangResource AddHost}"
-                                            Click="OnOpenHostEditor">
-                                    <lucide:LucideIcon Kind="Plus" Size="14" />
+                        <DockPanel Margin="6,2,6,5">
+                            <DockPanel.Styles>
+                                <Style Selector="arc|Button.host-tool">
+                                    <Setter Property="Variant" Value="Ghost" />
+                                    <Setter Property="Size" Value="Small" />
+                                    <Setter Property="Padding" Value="0" />
+                                    <Setter Property="Width" Value="26" />
+                                    <Setter Property="Height" Value="26" />
+                                    <Setter Property="MinHeight" Value="0" />
+                                    <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource TextSecondary}" />
+                                </Style>
+                                <Style Selector="arc|Button.host-tool:pointerover, arc|Button.host-tool.active">
+                                    <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource Foreground}" />
+                                </Style>
+                                <Style Selector="arc|Button.host-tool.active">
+                                    <Setter Property="Background" Value="{arc:ArcDesignTokenResource AccentSubtle}" />
+                                </Style>
+                                <Style Selector="arc|Input.host-search:not(:focus-within) /template/ arc|FieldFrame">
+                                    <Setter Property="Background" Value="{arc:ArcDesignTokenResource SurfaceMuted}" />
+                                    <Setter Property="BorderBrush" Value="Transparent" />
+                                </Style>
+                                <!-- 侧栏最窄时仍需留出英文分组名和两枚操作图标的空间。 -->
+                                <Style Selector="arc|Select.host-filter /template/ arc|ArcGlyph#PART_Chevron">
+                                    <Setter Property="Margin" Value="4,0,0,0" />
+                                    <Setter Property="Width" Value="14" />
+                                </Style>
+                                <Style Selector="Border.host-row">
+                                    <Setter Property="Background" Value="Transparent" />
+                                </Style>
+                                <Style Selector="Border.host-row:pointerover, Border.host-row:focus-within">
+                                    <Setter Property="Background" Value="{arc:ArcDesignTokenResource SurfaceMuted}" />
+                                </Style>
+                                <Style Selector="Border.host-row.active, Border.host-row.selected">
+                                    <Setter Property="Background" Value="{arc:ArcDesignTokenResource AccentSubtle}" />
+                                </Style>
+                                <Style Selector="StackPanel.host-actions">
+                                    <Setter Property="IsVisible" Value="False" />
+                                </Style>
+                                <Style Selector="Border.host-row:pointerover StackPanel.host-actions:not(.batch), Border.host-row:focus-within StackPanel.host-actions:not(.batch), Border.host-row.active StackPanel.host-actions">
+                                    <Setter Property="IsVisible" Value="True" />
+                                </Style>
+                                <Style Selector="StackPanel.host-actions arc|Button.host-tool">
+                                    <Setter Property="Width" Value="23" />
+                                    <Setter Property="Height" Value="22" />
+                                </Style>
+                                <Style Selector="TextBlock.host-detail">
+                                    <Setter Property="FontSize" Value="{arc:ArcDesignTokenResource TypeSM}" />
+                                    <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource TextSecondary}" />
+                                    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                    <Setter Property="VerticalAlignment" Value="Center" />
+                                </Style>
+                                <Style Selector="Ellipse.host-status-dot">
+                                    <Setter Property="Fill" Value="{arc:ArcDesignTokenResource TextMuted}" />
+                                    <Setter Property="Opacity" Value="0.4" />
+                                </Style>
+                                <Style Selector="Ellipse.host-status-dot.online">
+                                    <Setter Property="Fill" Value="{arc:ArcDesignTokenResource Success}" />
+                                    <Setter Property="Opacity" Value="1" />
+                                </Style>
+                                <Style Selector="Ellipse.host-status-dot.pending">
+                                    <Setter Property="Fill" Value="{arc:ArcDesignTokenResource Warning}" />
+                                    <Setter Property="Opacity" Value="1" />
+                                </Style>
+                            </DockPanel.Styles>
+
+                            <arc:Input DockPanel.Dock="Top" Size="Small" Margin="2,1,2,3" Classes="field-value host-search"
+                                       AutomationProperties.Name="{loc:AppLangResource SearchHosts}"
+                                       Placeholder="{loc:AppLangResource SearchHosts}"
+                                       ToolTip.Tip="{loc:AppLangResource SearchHostsHint}"
+                                       Text="{Binding HostList.Search, Mode=TwoWay}">
+                                <arc:Input.Prefix>
+                                    <lucide:LucideIcon Kind="Search" Size="14" Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
+                                </arc:Input.Prefix>
+                            </arc:Input>
+
+                            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,3">
+                                <arc:Select Classes="field-value host-filter" Variant="Ghost" Size="Small" MinWidth="0"
+                                            HorizontalAlignment="Left" VerticalAlignment="Center"
+                                            Foreground="{arc:ArcDesignTokenResource TextSecondary}"
+                                            ItemsSource="{Binding HostList.Groups}"
+                                            SelectedItem="{Binding HostList.SelectedGroup, Mode=TwoWay}"
+                                            Placeholder="{loc:AppLangResource HostsAllGroups}"
+                                            ToolTip.Tip="{Binding HostList.SelectedGroup.Label}"
+                                            AutomationProperties.Name="{loc:AppLangResource HostGroup}" />
+                                <arc:Button Grid.Column="1" Classes="host-tool" Classes.active="{Binding HostList.IsBatchMode}"
+                                            Command="{Binding HostList.ToggleBatchCommand}"
+                                            ToolTip.Tip="{Binding HostList.BatchLabel}" AutomationProperties.Name="{Binding HostList.BatchLabel}">
+                                    <Panel>
+                                        <lucide:LucideIcon Kind="ListChecks" Size="16" IsVisible="{Binding !HostList.IsBatchMode}" />
+                                        <lucide:LucideIcon Kind="X" Size="15" IsVisible="{Binding HostList.IsBatchMode}" />
+                                    </Panel>
+                                </arc:Button>
+                                <arc:Button Grid.Column="2" Classes="host-tool" Click="OnOpenHostEditor"
+                                            ToolTip.Tip="{loc:AppLangResource AddHost}" AutomationProperties.Name="{loc:AppLangResource AddHost}">
+                                    <lucide:LucideIcon Kind="Plus" Size="16" />
                                 </arc:Button>
                             </Grid>
 
-                            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6" Spacing="6">
-                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                                    <arc:Select Size="Small" Classes="field-value"
-                                                ItemsSource="{Binding HostList.Groups}"
-                                                SelectedItem="{Binding HostList.SelectedGroup, Mode=TwoWay}"
-                                                Placeholder="{loc:AppLangResource HostsAllGroups}"
-                                                AutomationProperties.Name="{loc:AppLangResource HostGroup}" />
-                                    <arc:Button Grid.Column="1" Variant="Secondary" Size="Small"
-                                                Command="{Binding HostList.ToggleBatchCommand}"
-                                                Content="{Binding HostList.BatchLabel}" />
-                                </Grid>
-                                <StackPanel IsVisible="{Binding HostList.IsBatchMode}" Spacing="4">
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
-                                        <TextBlock Text="{Binding HostList.SelectionLabel}"
-                                                   TextTrimming="CharacterEllipsis"
-                                                   VerticalAlignment="Center" />
-                                        <arc:Button Grid.Column="1" Variant="Text" Size="Small" Padding="4,0"
-                                                    IsEnabled="{Binding !HostList.IsEmpty}"
+                            <Border DockPanel.Dock="Bottom" IsVisible="{Binding HostList.IsBatchMode}" Padding="2,4,2,1"
+                                    BorderThickness="0,1,0,0" BorderBrush="{arc:ArcDesignTokenResource BorderSubtle}">
+                                <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto,Auto" RowSpacing="3" ColumnSpacing="2">
+                                    <DockPanel>
+                                        <arc:Button Classes="host-tool" IsEnabled="{Binding !HostList.IsEmpty}"
                                                     Command="{Binding HostList.ToggleVisibleCommand}"
-                                                    Content="{Binding HostList.SelectLabel}" />
+                                                    ToolTip.Tip="{Binding HostList.SelectLabel}" AutomationProperties.Name="{Binding HostList.SelectLabel}">
+                                            <lucide:LucideIcon Kind="CheckCheck" Size="15" />
+                                        </arc:Button>
+                                        <TextBlock Margin="3,0" Classes="host-detail"
+                                                   Text="{Binding HostList.SelectionLabel}" ToolTip.Tip="{Binding HostList.SelectionLabel}" />
+                                    </DockPanel>
+                                    <arc:Button Grid.Column="1" Classes="host-tool" IsEnabled="{Binding HostList.HasSelection}"
+                                                Command="{Binding HostList.ConnectSelectedCommand}"
+                                                AutomationProperties.Name="{loc:AppLangResource HostsBatchConnect}"
+                                                ToolTip.Tip="{loc:AppLangResource HostsBatchConnect}">
+                                        <lucide:LucideIcon Kind="Plug" Size="15" />
+                                    </arc:Button>
+                                    <arc:Button Grid.Column="2" Classes="host-tool" IsEnabled="{Binding HostList.HasSelection}"
+                                                Command="{Binding HostList.DisconnectSelectedCommand}"
+                                                AutomationProperties.Name="{loc:AppLangResource HostsBatchDisconnect}"
+                                                ToolTip.Tip="{loc:AppLangResource HostsBatchDisconnect}">
+                                        <lucide:LucideIcon Kind="Unplug" Size="15" />
+                                    </arc:Button>
+                                    <Grid Grid.Row="1" Grid.ColumnSpan="3" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="2"
+                                          IsEnabled="{Binding HostList.HasSelection}">
+                                        <arc:Input Size="Small" Classes="field-value" Text="{Binding HostList.Destination}"
+                                                   Placeholder="{loc:AppLangResource HostsDestination}"
+                                                   AutomationProperties.Name="{loc:AppLangResource HostsDestination}" />
+                                        <arc:Button Grid.Column="1" Classes="host-tool" IsEnabled="{Binding HostList.HasDestination}"
+                                                    Command="{Binding HostList.MoveSelectedCommand}" ToolTip.Tip="{loc:AppLangResource HostsMove}"
+                                                    AutomationProperties.Name="{loc:AppLangResource HostsMove}">
+                                            <lucide:LucideIcon Kind="FolderInput" Size="15" />
+                                        </arc:Button>
+                                        <arc:Button Grid.Column="2" Classes="host-tool" Command="{Binding HostList.UngroupSelectedCommand}"
+                                                    ToolTip.Tip="{loc:AppLangResource HostsUngroup}" AutomationProperties.Name="{loc:AppLangResource HostsUngroup}">
+                                            <lucide:LucideIcon Kind="FolderMinus" Size="15" />
+                                        </arc:Button>
                                     </Grid>
-                                    <StackPanel IsEnabled="{Binding HostList.HasSelection}" Spacing="4">
-                                        <Grid ColumnDefinitions="*,*" ColumnSpacing="4">
-                                            <arc:Button Variant="Secondary" Size="Small" Padding="2,0"
-                                                        Content="{loc:AppLangResource Connect}"
-                                                        ToolTip.Tip="{loc:AppLangResource HostsBatchConnect}"
-                                                        AutomationProperties.Name="{loc:AppLangResource HostsBatchConnect}"
-                                                        Command="{Binding HostList.ConnectSelectedCommand}" />
-                                            <arc:Button Grid.Column="1" Variant="Secondary" Size="Small" Padding="2,0"
-                                                        Content="{loc:AppLangResource Disconnect}"
-                                                        ToolTip.Tip="{loc:AppLangResource HostsBatchDisconnect}"
-                                                        AutomationProperties.Name="{loc:AppLangResource HostsBatchDisconnect}"
-                                                        Command="{Binding HostList.DisconnectSelectedCommand}" />
-                                        </Grid>
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
-                                            <arc:Input Size="Small" Classes="field-value"
-                                                       Placeholder="{loc:AppLangResource HostsDestination}"
-                                                       AutomationProperties.Name="{loc:AppLangResource HostsDestination}"
-                                                       Text="{Binding HostList.Destination}" />
-                                            <arc:Button Grid.Column="1" Variant="Secondary" Size="Small"
-                                                        IsEnabled="{Binding HostList.HasDestination}"
-                                                        Content="{loc:AppLangResource HostsMove}"
-                                                        Command="{Binding HostList.MoveSelectedCommand}" />
-                                        </Grid>
-                                        <arc:Button Variant="Text" Size="Small" HorizontalAlignment="Left" Padding="2,0"
-                                                    Content="{loc:AppLangResource HostsUngroup}"
-                                                    Command="{Binding HostList.UngroupSelectedCommand}" />
-                                    </StackPanel>
-                                </StackPanel>
-                                <TextBlock IsVisible="{Binding HostList.IsEmpty}" TextWrapping="Wrap"
-                                           Foreground="{arc:ArcDesignTokenResource TextSecondary}"
-                                           Text="{loc:AppLangResource HostsEmpty}" />
-                            </StackPanel>
+                                </Grid>
+                            </Border>
 
-                            <ScrollViewer>
+                            <TextBlock DockPanel.Dock="Top" Margin="6,4" Classes="host-detail" TextWrapping="Wrap"
+                                       IsVisible="{Binding HostList.IsEmpty}" Text="{loc:AppLangResource HostsEmpty}" />
+                            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                                 <ItemsControl ItemsSource="{Binding HostList.Rows}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="vm:HostListRow">
-                                            <Border Margin="0,0,0,4"
-                                                    Padding="8,5"
-                                                    CornerRadius="6"
-                                                    Background="{arc:ArcDesignTokenResource SurfaceMuted}"
-                                                    BorderThickness="1"
-                                                    BorderBrush="{arc:ArcDesignTokenResource BorderSubtle}">
-                                                <Grid ColumnDefinitions="Auto,*,Auto">
-                                                    <arc:Checkbox IsVisible="{Binding IsBatchMode}" Margin="0,0,6,0"
-                                                                  VerticalAlignment="Center"
-                                                                  IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                            <Border Classes="host-row" Classes.active="{Binding IsActive}" Classes.selected="{Binding IsSelected}"
+                                                    Margin="0,0,0,1" CornerRadius="{arc:ArcDesignTokenResource RadiusControl}">
+                                                <Grid ColumnDefinitions="Auto,*">
+                                                    <Button Grid.ColumnSpan="2" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                                            Focusable="{Binding !IsBatchMode}" Cursor="Hand"
+                                                            AutomationProperties.Name="{Binding Profile.Name}"
+                                                            Command="{Binding #RootView.((vm:MainViewModel)DataContext).SelectHostCommand, FallbackValue={x:Null}}"
+                                                            CommandParameter="{Binding}">
+                                                        <Button.Template>
+                                                            <ControlTemplate TargetType="Button">
+                                                                <Border Background="Transparent" />
+                                                            </ControlTemplate>
+                                                        </Button.Template>
+                                                        <ToolTip.Tip>
+                                                            <MultiBinding StringFormat="{}{0} · {1}&#10;{2}">
+                                                                <Binding Path="Profile.Name" />
+                                                                <Binding Path="Details" />
+                                                                <Binding Path="Profile.EndpointSummary" />
+                                                            </MultiBinding>
+                                                        </ToolTip.Tip>
+                                                    </Button>
+                                                    <arc:Checkbox IsVisible="{Binding IsBatchMode}" Margin="7,4,0,4"
+                                                                  VerticalAlignment="Center" IsChecked="{Binding IsSelected, Mode=TwoWay}"
                                                                   AutomationProperties.Name="{Binding Profile.Name}" />
-                                                    <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
-                                                        <Grid ColumnSpacing="4">
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="5*" />
-                                                                <ColumnDefinition Width="3*" MaxWidth="46" />
-                                                            </Grid.ColumnDefinitions>
-                                                            <TextBlock Text="{Binding Profile.Name}"
-                                                                       FontWeight="SemiBold"
-                                                                       FontSize="{arc:ArcDesignTokenResource TypeBase}"
-                                                                       TextTrimming="CharacterEllipsis"
-                                                                       ToolTip.Tip="{Binding Profile.Name}"
-                                                                       VerticalAlignment="Center" />
-                                                            <arc:Badge Grid.Column="1"
-                                                                       Size="Small"
-                                                                       Tone="Neutral"
-                                                                       HorizontalAlignment="Right"
-                                                                       CornerRadius="{arc:ArcDesignTokenResource
-                                                                           RadiusControl}"
-                                                                       ToolTip.Tip="{Binding Profile.Tag}">
-                                                                <TextBlock Text="{Binding Profile.Tag}"
-                                                                           TextTrimming="CharacterEllipsis" />
-                                                            </arc:Badge>
-                                                        </Grid>
-                                                        <TextBlock Text="{Binding Profile.EndpointSummary}"
-                                                                   FontFamily="{arc:ArcDesignTokenResource
-                                                                       MonoFontFamily}"
-                                                                   FontSize="{arc:ArcDesignTokenResource TypeBase}"
-                                                                   Foreground="{arc:ArcDesignTokenResource
-                                                                       TextSecondary}"
-                                                                   TextTrimming="CharacterEllipsis"
-                                                                   ToolTip.Tip="{Binding Profile.EndpointSummary}" />
-                                                        <TextBlock Text="{Binding Profile.Group}"
-                                                                   IsVisible="{Binding HasGroup}"
-                                                                   ToolTip.Tip="{Binding Profile.Group}"
-                                                                   Foreground="{arc:ArcDesignTokenResource TextSecondary}"
-                                                                   TextTrimming="CharacterEllipsis" />
-                                                    </StackPanel>
-                                                    <StackPanel Grid.Column="2" IsVisible="{Binding !IsBatchMode}" Margin="4,0,0,0"
-                                                                Orientation="Horizontal"
-                                                                VerticalAlignment="Center"
-                                                                Spacing="2">
-                                                        <arc:Button Variant="Ghost"
-                                                                    Size="Small"
-                                                                    Width="24"
-                                                                    Padding="0"
-                                                                    AutomationProperties.Name="{loc:AppLangResource EditHost}"
-                                                                    ToolTip.Tip="{loc:AppLangResource EditHost}"
-                                                                    Click="OnOpenHostEditor"
-                                                                    CommandParameter="{Binding Profile}">
-                                                            <lucide:LucideIcon Kind="Pencil" Size="14" />
-                                                        </arc:Button>
-                                                        <arc:Button Variant="Ghost"
-                                                                    Size="Small"
-                                                                    Width="24"
-                                                                    Padding="0"
-                                                                    AutomationProperties.Name="{loc:AppLangResource ConnectHost}"
-                                                                    ToolTip.Tip="{loc:AppLangResource ConnectHost}"
-                                                                    Command="{Binding
-                                                                        #RootView.((vm:MainViewModel)DataContext).QuickConnectHostCommand,
-                                                                        FallbackValue={x:Null}}"
-                                                                    CommandParameter="{Binding Profile}">
-                                                            <lucide:LucideIcon Kind="Plug" Size="14" />
-                                                        </arc:Button>
-                                                    </StackPanel>
+                                                    <Grid Grid.Column="1" RowDefinitions="Auto,Auto" Margin="7,4">
+                                                        <DockPanel MinHeight="22">
+                                                            <StackPanel DockPanel.Dock="Right" Classes="host-actions" Orientation="Horizontal"
+                                                                        Classes.batch="{Binding IsBatchMode}" Spacing="1" VerticalAlignment="Center">
+                                                                <arc:Button Classes="host-tool" Click="OnOpenHostEditor" CommandParameter="{Binding Profile}"
+                                                                            AutomationProperties.Name="{loc:AppLangResource EditHost}"
+                                                                            ToolTip.Tip="{loc:AppLangResource EditHost}">
+                                                                    <lucide:LucideIcon Kind="Pencil" Size="14" />
+                                                                </arc:Button>
+                                                                <arc:Button Classes="host-tool" CommandParameter="{Binding Profile}"
+                                                                            Command="{Binding #RootView.((vm:MainViewModel)DataContext).QuickConnectHostCommand, FallbackValue={x:Null}}"
+                                                                            AutomationProperties.Name="{loc:AppLangResource ConnectHost}"
+                                                                            ToolTip.Tip="{loc:AppLangResource ConnectHost}">
+                                                                    <lucide:LucideIcon Kind="Plug" Size="14" />
+                                                                </arc:Button>
+                                                            </StackPanel>
+                                                            <Ellipse DockPanel.Dock="Left" Classes="host-status-dot"
+                                                                     Classes.online="{Binding IsConnected}" Classes.pending="{Binding IsConnectionPending}"
+                                                                     Width="6" Height="6" Margin="0,0,6,0" VerticalAlignment="Center" IsHitTestVisible="False" />
+                                                            <TextBlock DockPanel.Dock="Left" Text="{Binding Profile.Name}" FontWeight="Medium" FontSize="{arc:ArcDesignTokenResource TypeBase}"
+                                                                       TextTrimming="CharacterEllipsis" IsHitTestVisible="False" VerticalAlignment="Center" />
+                                                            <TextBlock Margin="6,0,2,0" Classes="host-detail"
+                                                                       Text="{Binding Details}" IsHitTestVisible="False" />
+                                                        </DockPanel>
+                                                        <TextBlock Grid.Row="1" Classes="host-detail" Text="{Binding Profile.EndpointSummary}"
+                                                                   FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}"
+                                                                   IsHitTestVisible="False" />
+                                                    </Grid>
                                                 </Grid>
                                             </Border>
                                         </DataTemplate>
@@ -213,45 +256,110 @@
                         <arc:DockPane x:Name="LogsPane" Id="logs" Title="{loc:AppLangResource OpsLogs}"
                                       Icon="{x:Static arc:ArcIcons.List}" PreferredSide="Bottom" PreferredSize="180">
                             <DockPanel Margin="8,6">
+                                <DockPanel.Styles>
+                                    <Style Selector="Border.log-row">
+                                        <Setter Property="Background" Value="Transparent" />
+                                        <Setter Property="BorderBrush" Value="{arc:ArcDesignTokenResource BorderSubtle}" />
+                                        <Setter Property="BorderThickness" Value="0,0,0,1" />
+                                    </Style>
+                                    <Style Selector="Border.log-row.warning">
+                                        <Setter Property="Background" Value="{arc:ArcDesignTokenResource WarningSubtle}" />
+                                    </Style>
+                                    <Style Selector="Border.log-row.error">
+                                        <Setter Property="Background" Value="{arc:ArcDesignTokenResource DangerSubtle}" />
+                                    </Style>
+                                    <Style Selector="Border.log-accent">
+                                        <Setter Property="Background" Value="{arc:ArcDesignTokenResource BorderSubtle}" />
+                                    </Style>
+                                    <Style Selector="Border.log-accent.success">
+                                        <Setter Property="Background" Value="{arc:ArcDesignTokenResource Success}" />
+                                    </Style>
+                                    <Style Selector="Border.log-accent.warning">
+                                        <Setter Property="Background" Value="{arc:ArcDesignTokenResource Warning}" />
+                                    </Style>
+                                    <Style Selector="Border.log-accent.error">
+                                        <Setter Property="Background" Value="{arc:ArcDesignTokenResource Danger}" />
+                                    </Style>
+                                    <Style Selector="Border.log-accent.agent">
+                                        <Setter Property="Background" Value="{arc:ArcDesignTokenResource Accent}" />
+                                    </Style>
+                                    <Style Selector="TextBlock.log-header">
+                                        <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource TextSecondary}" />
+                                    </Style>
+                                    <Style Selector="TextBlock.log-header.success">
+                                        <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource Success}" />
+                                    </Style>
+                                    <Style Selector="TextBlock.log-header.warning">
+                                        <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource Warning}" />
+                                    </Style>
+                                    <Style Selector="TextBlock.log-header.error">
+                                        <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource Danger}" />
+                                    </Style>
+                                    <Style Selector="TextBlock.log-header.agent">
+                                        <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource Accent}" />
+                                    </Style>
+                                </DockPanel.Styles>
                                 <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
                                     <TextBlock Text="{loc:AppLangResource RecentEvents}"
                                                VerticalAlignment="Center"
-                                               FontSize="{arc:ArcDesignTokenResource TypeXS}"
+                                               FontSize="{arc:ArcDesignTokenResource TypeSM}"
                                                Foreground="{arc:ArcDesignTokenResource TextMuted}" />
                                     <arc:Button Grid.Column="1"
                                                 Content="{loc:AppLangResource ClearLogs}"
                                                 Variant="Ghost"
                                                 Size="Small"
+                                                IsEnabled="{Binding !!SessionManager.Logs.Count}"
                                                 Command="{Binding ClearLogsCommand}" />
                                 </Grid>
 
-                                <ScrollViewer x:Name="LogsScrollViewer">
-                                    <ItemsControl ItemsSource="{Binding SessionManager.Logs}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="models:LogEntry">
-                                                <Border Padding="6,2"
-                                                        Margin="0,0,0,2"
-                                                        CornerRadius="4"
-                                                        Background="{arc:ArcDesignTokenResource SurfaceMuted}">
-                                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                                                        <TextBlock Text="{Binding Header}"
-                                                                   FontFamily="{arc:ArcDesignTokenResource
-                                                                       MonoFontFamily}"
-                                                                   FontSize="{arc:ArcDesignTokenResource TypeXS}"
-                                                                   Foreground="{arc:ArcDesignTokenResource
-                                                                       TextSecondary}" />
-                                                        <TextBlock Grid.Column="1"
-                                                                   Text="{Binding Message}"
-                                                                   FontSize="{arc:ArcDesignTokenResource TypeBase}"
-                                                                   TextWrapping="Wrap"
-                                                                   Foreground="{arc:ArcDesignTokenResource
-                                                                       Foreground}" />
-                                                    </Grid>
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </ScrollViewer>
+                                <Panel>
+                                    <TextBlock Text="{loc:AppLangResource LogsEmpty}"
+                                               IsVisible="{Binding !SessionManager.Logs.Count}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"
+                                               FontSize="{arc:ArcDesignTokenResource TypeSM}"
+                                               Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
+                                    <ScrollViewer x:Name="LogsScrollViewer"
+                                                  IsVisible="{Binding !!SessionManager.Logs.Count}">
+                                        <ItemsControl ItemsSource="{Binding SessionManager.Logs}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="models:LogEntry">
+                                                    <Border Classes="log-row"
+                                                            Classes.warning="{Binding IsWarning}"
+                                                            Classes.error="{Binding IsError}"
+                                                            Padding="4,4,6,4"
+                                                            CornerRadius="{arc:ArcDesignTokenResource RadiusControl}">
+                                                        <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
+                                                            <Border Classes="log-accent"
+                                                                    Classes.success="{Binding IsSuccess}"
+                                                                    Classes.warning="{Binding IsWarning}"
+                                                                    Classes.error="{Binding IsError}"
+                                                                    Classes.agent="{Binding IsAgent}"
+                                                                    Width="2"
+                                                                    Margin="0,2"
+                                                                    CornerRadius="1" />
+                                                            <TextBlock Grid.Column="1"
+                                                                       Classes="log-header"
+                                                                       Classes.success="{Binding IsSuccess}"
+                                                                       Classes.warning="{Binding IsWarning}"
+                                                                       Classes.error="{Binding IsError}"
+                                                                       Classes.agent="{Binding IsAgent}"
+                                                                       Text="{Binding Header}"
+                                                                       FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}"
+                                                                       FontSize="{arc:ArcDesignTokenResource TypeSM}"
+                                                                       VerticalAlignment="Top" />
+                                                            <TextBlock Grid.Column="2"
+                                                                       Text="{Binding Message}"
+                                                                       FontSize="{arc:ArcDesignTokenResource TypeBase}"
+                                                                       TextWrapping="Wrap"
+                                                                       Foreground="{arc:ArcDesignTokenResource Foreground}" />
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Panel>
                             </DockPanel>
                         </arc:DockPane>
                     </arc:DockGroup>
@@ -317,15 +425,17 @@
                                     <lucide:LucideIcon Kind="Server" Size="13"
                                                        Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
                                     <TextBlock Grid.Column="1"
-                                               Text="{Binding SessionManager.ActiveSession.HostName}"
+                                               Text="{Binding SessionManager.ActiveSession.DockTitle}"
                                                FontSize="{arc:ArcDesignTokenResource TypeBase}"
                                                Foreground="{arc:ArcDesignTokenResource TextSecondary}"
                                                TextTrimming="CharacterEllipsis"
-                                               ToolTip.Tip="{Binding SessionManager.ActiveSession.HostName}" />
+                                               ToolTip.Tip="{Binding SessionManager.ActiveSession.EndpointSummary}" />
                                 </Grid>
                                 <arc:Button Grid.Column="1"
                                             Classes="agent-icon-button"
                                             Variant="Ghost"
+                                            IsVisible="{Binding SessionManager.ActiveSession.HasChatMessages,
+                                                FallbackValue=False}"
                                             AutomationProperties.Name="{loc:AppLangResource ResetChatHint}"
                                             ToolTip.Tip="{loc:AppLangResource ResetChatHint}"
                                             Command="{Binding RunAgentSlashCommand}"
@@ -345,7 +455,7 @@
                                                 Spacing="12">
                                         <Border Width="40"
                                                 Height="40"
-                                                CornerRadius="10"
+                                                CornerRadius="{arc:ArcDesignTokenResource RadiusPanel}"
                                                 HorizontalAlignment="Center"
                                                 Background="{arc:ArcDesignTokenResource AccentSubtle}">
                                             <lucide:LucideIcon Kind="Server" Size="19"
@@ -353,9 +463,10 @@
                                                                VerticalAlignment="Center" />
                                         </Border>
                                         <StackPanel Spacing="4">
-                                            <TextBlock Text="{Binding SessionManager.ActiveSession.HostName}"
+                                            <TextBlock Text="{Binding SessionManager.ActiveSession.DockTitle}"
+                                                       ToolTip.Tip="{Binding SessionManager.ActiveSession.EndpointSummary}"
                                                        FontSize="{arc:ArcDesignTokenResource TypeLG}"
-                                                       FontWeight="SemiBold"
+                                                       FontWeight="Medium"
                                                        TextAlignment="Center"
                                                        TextWrapping="Wrap"
                                                        TextTrimming="CharacterEllipsis"
@@ -404,7 +515,7 @@
                                                             HorizontalAlignment="Right"
                                                             Margin="24,0,0,0"
                                                             Padding="10,7"
-                                                            CornerRadius="8"
+                                                            CornerRadius="{arc:ArcDesignTokenResource RadiusPanel}"
                                                             Background="{arc:ArcDesignTokenResource AccentSubtle}"
                                                             ToolTip.Tip="{Binding Timestamp}">
                                                         <SelectableTextBlock Text="{Binding Text}" FontSize="{arc:ArcDesignTokenResource TypeBase}"
@@ -412,7 +523,7 @@
                                                     </Border>
                                                     <Border IsVisible="{Binding IsNotice}"
                                                             Padding="4,3"
-                                                            CornerRadius="6"
+                                                            CornerRadius="{arc:ArcDesignTokenResource RadiusControl}"
                                                             Background="{arc:ArcDesignTokenResource SurfaceMuted}">
                                                         <StackPanel Spacing="6">
                                                             <Grid IsVisible="{Binding !HasNoticeDetail}"
@@ -433,7 +544,7 @@
                                                                     Padding="4,3"
                                                                     Background="Transparent"
                                                                     BorderThickness="0"
-                                                                    CornerRadius="4"
+                                                                    CornerRadius="{arc:ArcDesignTokenResource RadiusControl}"
                                                                     Cursor="Hand"
                                                                     HorizontalAlignment="Stretch"
                                                                     HorizontalContentAlignment="Stretch"
@@ -470,7 +581,7 @@
                                                             <Border IsVisible="{Binding IsNoticeExpanded}"
                                                                     Margin="4,0,4,3"
                                                                     Padding="8,6"
-                                                                    CornerRadius="5"
+                                                                    CornerRadius="{arc:ArcDesignTokenResource RadiusControl}"
                                                                     Background="{arc:ArcDesignTokenResource Surface}">
                                                                 <ScrollViewer MaxHeight="200"
                                                                               HorizontalScrollBarVisibility="Auto">
@@ -494,7 +605,7 @@
                                                                                        Classes.expanded="{Binding IsToolCallsExpanded}"
                                                                                        Size="13" />
                                                                     <TextBlock Text="{Binding ToolCallSummary}"
-                                                                               FontSize="{arc:ArcDesignTokenResource TypeXS}"
+                                                                               FontSize="{arc:ArcDesignTokenResource TypeSM}"
                                                                                TextTrimming="CharacterEllipsis" />
                                                                 </StackPanel>
                                                             </arc:Button>
@@ -528,7 +639,7 @@
                                                             <lucide:LucideIcon Kind="Ellipsis" Size="14"
                                                                                Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
                                                             <TextBlock Text="{loc:AppLangResource AgentGenerating}"
-                                                                       FontSize="{arc:ArcDesignTokenResource TypeXS}"
+                                                                       FontSize="{arc:ArcDesignTokenResource TypeSM}"
                                                                        Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
                                                         </StackPanel>
                                                         <arc:Button IsVisible="{Binding CanCopyResponse}"
@@ -543,7 +654,7 @@
                                                                 <lucide:LucideIcon Classes="copy-icon" Size="13" />
                                                                 <TextBlock Classes="copy-confirmation"
                                                                            Text="{loc:AppLangResource ResponseCopied}"
-                                                                           FontSize="{arc:ArcDesignTokenResource TypeXS}" />
+                                                                           FontSize="{arc:ArcDesignTokenResource TypeSM}" />
                                                             </StackPanel>
                                                         </arc:Button>
                                                     </StackPanel>
@@ -574,7 +685,7 @@
                                     IsVisible="{Binding SessionManager.ActiveSession.HasPendingApproval,
                                         FallbackValue=False}"
                                     Padding="9"
-                                    CornerRadius="8"
+                                    CornerRadius="{arc:ArcDesignTokenResource RadiusPanel}"
                                     BorderThickness="1">
                                 <StackPanel Spacing="8">
                                     <ScrollViewer MaxHeight="144"
@@ -586,7 +697,7 @@
                                                        FontSize="{arc:ArcDesignTokenResource TypeBase}"
                                                        TextWrapping="Wrap" />
                                             <Border Padding="8,6"
-                                                    CornerRadius="6"
+                                                    CornerRadius="{arc:ArcDesignTokenResource RadiusControl}"
                                                     Background="{arc:ArcDesignTokenResource Surface}">
                                                 <SelectableTextBlock Text="{Binding SessionManager.ActiveSession.PendingApprovalCommand}"
                                                                      FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}"
@@ -595,7 +706,7 @@
                                             </Border>
                                             <StackPanel Spacing="3">
                                                 <TextBlock Text="{loc:AppLangResource ApprovalReasonHeading}"
-                                                           FontSize="{arc:ArcDesignTokenResource TypeXS}"
+                                                           FontSize="{arc:ArcDesignTokenResource TypeSM}"
                                                            FontWeight="SemiBold"
                                                            Foreground="{arc:ArcDesignTokenResource TextSecondary}"
                                                            TextWrapping="Wrap" />
@@ -647,7 +758,7 @@
                                     Classes="agent-composer"
                                     Background="{arc:ArcDesignTokenResource Surface}"
                                     BorderThickness="1"
-                                    CornerRadius="8"
+                                    CornerRadius="{arc:ArcDesignTokenResource RadiusPanel}"
                                     Padding="4">
                                 <StackPanel Spacing="2">
                                     <TextBox x:Name="AgentPromptInput" Classes="field-value"
@@ -710,7 +821,7 @@
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
                                         <arc:Button Variant="Secondary"
                                                     Size="Small"
-                                                    Height="26"
+                                                    Height="{arc:ArcDesignTokenResource ControlSizeSM}"
                                                     Padding="8,0"
                                                     HorizontalAlignment="Left"
                                                     VerticalAlignment="Bottom"
@@ -754,7 +865,7 @@
                                    ShouldUseOverlayLayer="True">
                                 <Border Width="{Binding #AgentComposer.Bounds.Width}"
                                         Padding="4"
-                                        CornerRadius="8"
+                                        CornerRadius="{arc:ArcDesignTokenResource RadiusPanel}"
                                         BorderThickness="1"
                                         BorderBrush="{arc:ArcDesignTokenResource BorderSubtle}"
                                         Background="{arc:ArcDesignTokenResource Surface}">
@@ -781,7 +892,7 @@
                                                                           Content="{TemplateBinding Content}"
                                                                           ContentTemplate="{TemplateBinding ContentTemplate}"
                                                                           Background="{TemplateBinding Background}"
-                                                                          CornerRadius="6" />
+                                                                          CornerRadius="{arc:ArcDesignTokenResource RadiusControl}" />
                                                     </ControlTemplate>
                                                 </Setter>
                                                 <Style Selector="^:pointerover">
@@ -817,7 +928,7 @@
                                                                    Text="{Binding ParameterHint}"
                                                                    IsVisible="{Binding ParameterHint,
                                                                        Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                                                   FontSize="{arc:ArcDesignTokenResource TypeXS}"
+                                                                   FontSize="{arc:ArcDesignTokenResource TypeSM}"
                                                                    Foreground="{arc:ArcDesignTokenResource TextSecondary}"
                                                                    VerticalAlignment="Center" />
                                                         <TextBlock Grid.Column="2"

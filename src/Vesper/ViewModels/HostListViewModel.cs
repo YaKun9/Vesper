@@ -18,7 +18,16 @@ public sealed partial class HostListRow(HostProfile profile, bool batchMode, Act
 
     public bool IsBatchMode { get; } = batchMode;
 
-    public bool HasGroup => Profile.Group.Length > 0;
+    public string Details => Profile.Group.IsEmpty() ? Profile.Tag : $"{Profile.Tag} · {Profile.Group}";
+
+    [ObservableProperty]
+    public partial bool IsActive { get; internal set; }
+
+    [ObservableProperty]
+    public partial bool IsConnected { get; internal set; }
+
+    [ObservableProperty]
+    public partial bool IsConnectionPending { get; internal set; }
 
     [ObservableProperty]
     public partial bool IsSelected { get; set; }
@@ -38,6 +47,7 @@ public sealed partial class HostListViewModel : ObservableObject
     {
         _sessions = sessions;
         _persist = persist;
+        _sessions.SessionStatesChanged += RefreshConnectionStates;
         Reload(hosts);
     }
 
@@ -100,6 +110,45 @@ public sealed partial class HostListViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectionLabel));
     }
 
+    internal void RefreshActiveHost()
+    {
+        var active = _sessions.ActiveSession;
+        foreach (var row in Rows)
+        {
+            row.IsActive = !IsBatchMode && active?.HasSameTarget(row.Profile) == true;
+        }
+    }
+
+    internal void RefreshConnectionStates()
+    {
+        foreach (var row in Rows)
+        {
+            var connected = false;
+            var pending = false;
+            foreach (var session in _sessions.Sessions)
+            {
+                if (!session.HasSameTarget(row.Profile))
+                {
+                    continue;
+                }
+
+                if (session.IsConnected)
+                {
+                    connected = true;
+                    break;
+                }
+
+                if (session.IsConnectionPending)
+                {
+                    pending = true;
+                }
+            }
+
+            row.IsConnected = connected;
+            row.IsConnectionPending = !connected && pending;
+        }
+    }
+
     partial void OnSelectedGroupChanged(HostGroupFilter? value) => Filter();
 
     partial void OnSearchChanged(string value) => Filter();
@@ -119,6 +168,8 @@ public sealed partial class HostListViewModel : ObservableObject
         {
             return (group is null || h.Group.EqualsIgnoreCase(group)) && (h.Name.ContainsIgnoreCase(search) || h.Tag.ContainsIgnoreCase(search) || h.Host.ContainsIgnoreCase(search) || h.Group.ContainsIgnoreCase(search));
         }).Select(h => new HostListRow(h, IsBatchMode, UpdateSelection))];
+        RefreshActiveHost();
+        RefreshConnectionStates();
         UpdateSelection();
     }
 

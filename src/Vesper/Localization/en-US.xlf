@@ -123,14 +123,14 @@
         </unit>
         <unit id="HostsBatch">
             <segment>
-                <source>批量</source>
-                <target>Select</target>
+                <source>多选主机</source>
+                <target>Select hosts</target>
             </segment>
         </unit>
         <unit id="HostsBatchDone">
             <segment>
-                <source>完成</source>
-                <target>Done</target>
+                <source>退出多选</source>
+                <target>Exit selection mode</target>
             </segment>
         </unit>
         <unit id="HostsSelectionCount">
@@ -141,14 +141,14 @@
         </unit>
         <unit id="HostsSelectVisible">
             <segment>
-                <source>全选当前</source>
-                <target>Select all</target>
+                <source>全选当前列表</source>
+                <target>Select all visible hosts</target>
             </segment>
         </unit>
         <unit id="HostsClearSelection">
             <segment>
                 <source>取消全选</source>
-                <target>Clear</target>
+                <target>Clear selection</target>
             </segment>
         </unit>
         <unit id="HostsBatchConnect">
@@ -171,14 +171,14 @@
         </unit>
         <unit id="HostsMove">
             <segment>
-                <source>移组</source>
-                <target>Move</target>
+                <source>移至目标分组</source>
+                <target>Move to group</target>
             </segment>
         </unit>
         <unit id="HostsUngroup">
             <segment>
                 <source>移出分组</source>
-                <target>Ungroup</target>
+                <target>Remove from group</target>
             </segment>
         </unit>
         <unit id="HostsMoved">
@@ -227,6 +227,12 @@
             <segment>
                 <source>实时事件流（自动保留最近 500 条）</source>
                 <target>Live events (last 500)</target>
+            </segment>
+        </unit>
+        <unit id="LogsEmpty">
+            <segment>
+                <source>暂无运行日志。</source>
+                <target>No recent events yet.</target>
             </segment>
         </unit>
         <unit id="ClearLogs">
@@ -421,12 +427,6 @@
                 <target>Reconnect</target>
             </segment>
         </unit>
-        <unit id="ConnectOrReconnect">
-            <segment>
-                <source>连接 / 重连</source>
-                <target>Connect or reconnect</target>
-            </segment>
-        </unit>
         <unit id="Disconnect">
             <segment>
                 <source>断开</source>
@@ -437,6 +437,18 @@
             <segment>
                 <source>清屏</source>
                 <target>Clear screen</target>
+            </segment>
+        </unit>
+        <unit id="StopConnection">
+            <segment>
+                <source>停止</source>
+                <target>Stop</target>
+            </segment>
+        </unit>
+        <unit id="SessionActions">
+            <segment>
+                <source>会话操作</source>
+                <target>Session actions</target>
             </segment>
         </unit>
         <unit id="FilesTitle">
@@ -769,16 +781,28 @@
                 <target>Port</target>
             </segment>
         </unit>
+        <unit id="ChooseHostGroup">
+            <segment>
+                <source>选择已有分组</source>
+                <target>Choose an existing group</target>
+            </segment>
+        </unit>
+        <unit id="HostActions">
+            <segment>
+                <source>更多主机操作</source>
+                <target>More host actions</target>
+            </segment>
+        </unit>
         <unit id="AutoReconnect">
             <segment>
-                <source>网络中断后自动重连</source>
-                <target>Reconnect after a network interruption</target>
+                <source>断线自动重连</source>
+                <target>Reconnect automatically</target>
             </segment>
         </unit>
         <unit id="AutoReconnectDescription">
             <segment>
-                <source>最多重试 3 次。点击「断开」可停止重试。</source>
-                <target>Up to 3 retries. Choose Disconnect to stop.</target>
+                <source>最多重试 3 次，点「停止」可取消。</source>
+                <target>Up to 3 retries. Choose Stop to cancel.</target>
             </segment>
         </unit>
         <unit id="AutoReconnectWaiting">
@@ -813,20 +837,32 @@
         </unit>
         <unit id="HostPassword">
             <segment>
-                <source>登录密码（可选）</source>
-                <target>Password (optional)</target>
+                <source>登录密码</source>
+                <target>Password</target>
+            </segment>
+        </unit>
+        <unit id="OptionalField">
+            <segment>
+                <source>可选</source>
+                <target>Optional</target>
             </segment>
         </unit>
         <unit id="PrivateKeyPath">
             <segment>
-                <source>私钥路径（可选）</source>
-                <target>Private key path (optional)</target>
+                <source>私钥路径</source>
+                <target>Private key path</target>
             </segment>
         </unit>
         <unit id="PrivateKeyPassphrase">
             <segment>
-                <source>私钥口令（仅本地解锁，可选）</source>
-                <target>Private key passphrase (local unlock only, optional)</target>
+                <source>私钥口令</source>
+                <target>Private key passphrase</target>
+            </segment>
+        </unit>
+        <unit id="PrivateKeyPassphraseHint">
+            <segment>
+                <source>可选，仅用于本机解锁</source>
+                <target>Optional, only used to unlock the key locally</target>
             </segment>
         </unit>
         <unit id="LegacyCredentialPrompt">
@@ -879,8 +915,8 @@
         </unit>
         <unit id="Delete">
             <segment>
-                <source>删除</source>
-                <target>Delete</target>
+                <source>删除主机</source>
+                <target>Delete host</target>
             </segment>
         </unit>
         <unit id="Cancel">
@@ -897,7 +933,7 @@
         </unit>
         <unit id="ConnectInNewTab">
             <segment>
-                <source>新标签连接</source>
+                <source>在新标签页连接</source>
                 <target>Connect in new tab</target>
             </segment>
         </unit>
@@ -941,6 +977,12 @@
             <segment>
                 <source>设置主题、界面语言和文字外观。</source>
                 <target>Choose the theme, language, and interface typography.</target>
+            </segment>
+        </unit>
+        <unit id="TerminalSettingsDescription">
+            <segment>
+                <source>设置终端配色、字体排版、回滚行数和 SSH 连接参数。</source>
+                <target>Configure terminal colors, font typography, scrollback, and SSH connection options.</target>
             </segment>
         </unit>
         <unit id="ThemeAppearance">
@@ -1293,8 +1335,8 @@
         </unit>
         <unit id="TerminalWelcomeHint">
             <segment>
-                <source>点击「连接 / 重连」连接这台主机。</source>
-                <target>Select “Connect or reconnect” to connect to this host.</target>
+                <source>点击下方「连接」开始会话。</source>
+                <target>Choose Connect below.</target>
             </segment>
         </unit>
         <unit id="WorkspaceReady">
@@ -1885,6 +1927,30 @@
             <segment>
                 <source>已知主机</source>
                 <target>Known hosts</target>
+            </segment>
+        </unit>
+        <unit id="KnownHostsCount">
+            <segment>
+                <source>{0} 台</source>
+                <target>{0}</target>
+            </segment>
+        </unit>
+        <unit id="BackToTerminalSettings">
+            <segment>
+                <source>返回终端设置</source>
+                <target>Back to terminal settings</target>
+            </segment>
+        </unit>
+        <unit id="RevokeHostTrust">
+            <segment>
+                <source>撤销信任</source>
+                <target>Revoke trust</target>
+            </segment>
+        </unit>
+        <unit id="RevokeHostTrustNotice">
+            <segment>
+                <source>撤销对 {0} 的信任？主机配置会保留，下次连接时需要重新核对指纹。</source>
+                <target>Revoke trust for {0}? Your host settings will be kept. Verify the fingerprint again the next time you connect.</target>
             </segment>
         </unit>
         <unit id="NoKnownHosts">

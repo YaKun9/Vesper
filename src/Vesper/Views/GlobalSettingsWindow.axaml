@@ -16,17 +16,15 @@
                Height="560"
                CanResize="False"
                CanMinimize="False"
-               WindowDecorations="BorderOnly"
+               UnavailableCaptionButtons="Hide"
                WindowStartupLocation="CenterOwner">
-    <arc:ArcWindow.TitleBar>
-        <arc:TitleBar CaptionButtons="Drawn" ShowMinimizeButton="False" ShowMaximizeButton="False" />
-    </arc:ArcWindow.TitleBar>
 
     <arc:ArcWindow.Styles>
         <Style Selector="arc|Button.settings-nav">
             <Setter Property="Variant" Value="Ghost" />
             <Setter Property="Size" Value="Small" />
-            <Setter Property="Height" Value="34" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="Padding" Value="10,0" />
             <Setter Property="HorizontalContentAlignment" Value="Left" />
         </Style>
@@ -38,8 +36,8 @@
             <Setter Property="Background" Value="{arc:ArcDesignTokenResource SurfaceMuted}" />
             <Setter Property="BorderBrush" Value="{arc:ArcDesignTokenResource BorderSubtle}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="14" />
+            <Setter Property="CornerRadius" Value="{arc:ArcDesignTokenResource RadiusPanel}" />
+            <Setter Property="Padding" Value="12" />
         </Style>
         <Style Selector="Border.settings-divider">
             <Setter Property="Height" Value="1" />
@@ -47,11 +45,12 @@
         </Style>
         <Style Selector="TextBlock.page-title">
             <Setter Property="FontSize" Value="{arc:ArcDesignTokenResource TypeXL}" />
-            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontWeight" Value="Medium" />
         </Style>
         <Style Selector="TextBlock.setting-title">
             <Setter Property="FontSize" Value="{arc:ArcDesignTokenResource TypeBase}" />
-            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
         <Style Selector="TextBlock.setting-description">
             <Setter Property="FontSize" Value="{arc:ArcDesignTokenResource TypeSM}" />
@@ -75,7 +74,7 @@
                 <TextBlock Margin="10,0,0,8"
                            Text="{loc:AppLangResource Settings}"
                            Classes="setting-description"
-                           FontWeight="SemiBold" />
+                           FontWeight="Medium" />
                 <arc:Button Classes="settings-nav"
                             Classes.selected="{Binding ShowsAppearance}"
                             AutomationProperties.Name="{loc:AppLangResource Appearance}"
@@ -119,16 +118,16 @@
             </StackPanel>
         </Border>
 
-        <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding !ShowsKnownHosts}">
             <StackPanel Margin="24,20">
-                <StackPanel Spacing="16" IsVisible="{Binding ShowsAppearance}">
+                <StackPanel Spacing="12" IsVisible="{Binding ShowsAppearance}">
                     <StackPanel Spacing="4">
                         <TextBlock Text="{loc:AppLangResource Appearance}" Classes="page-title" />
                         <TextBlock Text="{loc:AppLangResource AppearanceDescription}" Classes="setting-description" />
                     </StackPanel>
 
                     <Border Classes="settings-card">
-                        <StackPanel Spacing="12">
+                        <StackPanel Spacing="8">
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                                 <TextBlock Text="{loc:AppLangResource ThemeAppearance}"
                                            Classes="setting-title"
@@ -150,7 +149,7 @@
 
                             <Border Classes="settings-divider" />
 
-                            <Grid ColumnDefinitions="*,220" ColumnSpacing="16">
+                            <Grid ColumnDefinitions="*,236" ColumnSpacing="16">
                                 <TextBlock Text="{loc:AppLangResource InterfaceLanguage}"
                                            Classes="setting-title"
                                            VerticalAlignment="Center" />
@@ -167,7 +166,7 @@
                             </Grid>
 
                             <Border Classes="settings-divider" />
-                            <Grid ColumnDefinitions="*,220" ColumnSpacing="16">
+                            <Grid ColumnDefinitions="*,236" ColumnSpacing="16">
                                 <TextBlock Text="{loc:AppLangResource InterfaceFont}" Classes="setting-title" VerticalAlignment="Center" />
                                 <arc:Combobox Classes="field-value font-picker" x:Name="InterfaceFontPicker" MinWidth="0" Grid.Column="1" Size="Small" MaxDropDownHeight="200"
                                               ItemsSource="{Binding InterfaceFontOptions}" TextSelector="{Binding InterfaceFontTextSelector}"
@@ -176,7 +175,7 @@
                             </Grid>
 
                             <Border Classes="settings-divider" />
-                            <Grid ColumnDefinitions="*,220" ColumnSpacing="16">
+                            <Grid ColumnDefinitions="*,236" ColumnSpacing="16">
                                 <TextBlock Text="{loc:AppLangResource InterfaceFontSize}" Classes="setting-title" VerticalAlignment="Center" />
                                 <arc:Select Classes="field-value technical-value" x:Name="InterfaceFontSizePicker" Grid.Column="1" Size="Small"
                                             ItemsSource="{Binding InterfaceFontSizes}" SelectedItem="{Binding InterfaceFontSize, Mode=TwoWay}"
@@ -187,7 +186,10 @@
                 </StackPanel>
 
                 <StackPanel Spacing="12" IsVisible="{Binding ShowsTerminal}">
-                    <TextBlock Text="{loc:AppLangResource Terminal}" Classes="page-title" />
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{loc:AppLangResource Terminal}" Classes="page-title" />
+                        <TextBlock Text="{loc:AppLangResource TerminalSettingsDescription}" Classes="setting-description" />
+                    </StackPanel>
 
                     <StackPanel Spacing="4">
                         <TextBlock Text="{loc:AppLangResource TerminalPreview}" Classes="setting-description" />
@@ -205,7 +207,7 @@
 
                     <Border Classes="settings-card">
                         <StackPanel Spacing="8">
-                            <Grid ColumnDefinitions="*,220" ColumnSpacing="16">
+                            <Grid ColumnDefinitions="*,236" ColumnSpacing="16">
                                 <TextBlock Text="{loc:AppLangResource ColorScheme}"
                                            Classes="setting-title"
                                            VerticalAlignment="Center" />
@@ -219,7 +221,9 @@
                                             VerticalAlignment="Center" />
                             </Grid>
 
-                            <Grid ColumnDefinitions="*,220" ColumnSpacing="16">
+                            <Border Classes="settings-divider" />
+
+                            <Grid ColumnDefinitions="*,236" ColumnSpacing="16">
                                 <TextBlock Text="{loc:AppLangResource Font}"
                                            Classes="setting-title"
                                            VerticalAlignment="Center" />
@@ -237,7 +241,9 @@
                                               VerticalAlignment="Center" />
                             </Grid>
 
-                            <Grid ColumnDefinitions="*,220" ColumnSpacing="16">
+                            <Border Classes="settings-divider" />
+
+                            <Grid ColumnDefinitions="*,236" ColumnSpacing="16">
                                 <TextBlock Text="{loc:AppLangResource FontSize}"
                                            Classes="setting-title"
                                            VerticalAlignment="Center" />
@@ -249,7 +255,9 @@
                                             VerticalAlignment="Center" />
                             </Grid>
 
-                            <Grid ColumnDefinitions="*,220" ColumnSpacing="16">
+                            <Border Classes="settings-divider" />
+
+                            <Grid ColumnDefinitions="*,236" ColumnSpacing="16">
                                 <TextBlock Text="{loc:AppLangResource LineHeight}"
                                            Classes="setting-title"
                                            VerticalAlignment="Center" />
@@ -261,7 +269,9 @@
                                             VerticalAlignment="Center" />
                             </Grid>
 
-                            <Grid ColumnDefinitions="*,220" ColumnSpacing="16">
+                            <Border Classes="settings-divider" />
+
+                            <Grid ColumnDefinitions="*,236" ColumnSpacing="16">
                                 <TextBlock Text="{loc:AppLangResource MinimumContrast}"
                                            Classes="setting-title"
                                            VerticalAlignment="Center" />
@@ -278,7 +288,7 @@
 
                     <Border Classes="settings-card">
                         <StackPanel Spacing="8">
-                            <Grid ColumnDefinitions="*,220" ColumnSpacing="16">
+                            <Grid ColumnDefinitions="*,236" ColumnSpacing="16">
                                 <TextBlock Text="{loc:AppLangResource CursorBlink}"
                                            Classes="setting-title"
                                            VerticalAlignment="Center" />
@@ -297,7 +307,9 @@
                                 </arc:Select>
                             </Grid>
 
-                            <Grid ColumnDefinitions="*,220" ColumnSpacing="16">
+                            <Border Classes="settings-divider" />
+
+                            <Grid ColumnDefinitions="*,236" ColumnSpacing="16">
                                 <StackPanel Spacing="3" VerticalAlignment="Center">
                                     <TextBlock Text="{loc:AppLangResource ScrollbackLines}" Classes="setting-title" />
                                     <TextBlock Text="{loc:AppLangResource ScrollbackNewSessions}"
@@ -316,15 +328,16 @@
                     <StackPanel Spacing="4">
                         <TextBlock Text="{loc:AppLangResource SshSettings}" Classes="setting-description" />
                         <Border Classes="settings-card">
-                            <StackPanel Spacing="12">
-                                <Grid ColumnDefinitions="*,220" ColumnSpacing="16">
+                            <StackPanel Spacing="8">
+                                <Grid ColumnDefinitions="*,236" ColumnSpacing="16">
                                     <StackPanel Spacing="3" VerticalAlignment="Center">
                                         <TextBlock Text="{loc:AppLangResource KeepAliveSeconds}" Classes="setting-title" />
                                         <TextBlock Text="{loc:AppLangResource KeepAliveDescription}" Classes="setting-description" />
                                     </StackPanel>
+                                    <!-- NumberField 只有指定 Width 才会拉伸内部步进框。 -->
                                     <arc:NumberField Classes="field-value technical-value" Grid.Column="1"
                                                      Size="Small"
-                                                     Width="180"
+                                                     Width="236"
                                                      Minimum="0"
                                                      Maximum="600"
                                                      Step="1"
@@ -336,55 +349,34 @@
 
                                 <Border Classes="settings-divider" />
 
-                                <StackPanel Spacing="3">
-                                    <TextBlock Text="{loc:AppLangResource KnownHosts}" Classes="setting-title" />
-                                    <TextBlock Text="{loc:AppLangResource NoKnownHosts}"
-                                               Classes="setting-description">
-                                        <TextBlock.IsVisible>
-                                            <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                                <Binding Path="!KnownHosts.Count" />
-                                                <Binding Path="!SshError" />
-                                            </MultiBinding>
-                                        </TextBlock.IsVisible>
-                                    </TextBlock>
-                                    <ItemsControl ItemsSource="{Binding KnownHosts}" IsVisible="{Binding !!KnownHosts.Count}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="services:KnownHostEntry">
-                                                <StackPanel Margin="0,8,0,0" Spacing="3">
-                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-                                                        <StackPanel VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding Endpoint}" TextWrapping="Wrap" />
-                                                            <TextBlock Text="{Binding Algorithm}" Classes="setting-description" />
-                                                        </StackPanel>
-                                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                                            <arc:Button Click="OnCopyFingerprint" Content="{loc:AppLangResource CopyFingerprint}" Variant="Secondary" Size="Small" />
-                                                            <arc:Button Click="OnRevokeHost" Content="{loc:AppLangResource Delete}" Variant="Ghost" Size="Small" />
-                                                        </StackPanel>
-                                                    </Grid>
-                                                    <SelectableTextBlock Text="{Binding FingerprintSha256}"
-                                                                         FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}"
-                                                                         FontSize="{arc:ArcDesignTokenResource TypeBase}"
-                                                                         Foreground="{arc:ArcDesignTokenResource TextSecondary}"
-                                                                         TextWrapping="Wrap" />
-                                                </StackPanel>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </StackPanel>
-                                <TextBlock Text="{Binding SshError}" TextWrapping="Wrap" IsVisible="{Binding !!SshError}" />
+                                <!-- 按钮模板会把内容居中，整行交互和左右对齐的内容分层。 -->
+                                <Grid>
+                                    <arc:Button Variant="Ghost" Size="Small" Margin="-6,0" Padding="0"
+                                                HorizontalAlignment="Stretch" Command="{Binding OpenKnownHostsCommand}"
+                                                AutomationProperties.Name="{loc:AppLangResource KnownHosts}" />
+                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" IsHitTestVisible="False">
+                                        <TextBlock Text="{loc:AppLangResource KnownHosts}" Classes="setting-title" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{Binding KnownHostsCountLabel}" VerticalAlignment="Center"
+                                                   Foreground="{arc:ArcDesignTokenResource TextSecondary}" FontWeight="Normal" />
+                                        <lucide:LucideIcon Grid.Column="2" Kind="ChevronRight" Size="14" VerticalAlignment="Center"
+                                                           Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
+                                    </Grid>
+                                </Grid>
+                                <TextBlock Text="{Binding SshError}" Classes="setting-description" IsVisible="{Binding !!SshError}"
+                                           Foreground="{arc:ArcDesignTokenResource Danger}" />
                             </StackPanel>
                         </Border>
                     </StackPanel>
                 </StackPanel>
 
-                <StackPanel Spacing="16" IsVisible="{Binding ShowsAi}">
+                <StackPanel Spacing="12" IsVisible="{Binding ShowsAi}">
                     <StackPanel Spacing="4">
                         <TextBlock Text="{loc:AppLangResource AiService}" Classes="page-title" />
                         <TextBlock Text="{loc:AppLangResource AiServiceDescription}" Classes="setting-description" />
                     </StackPanel>
 
                     <Border Classes="settings-card">
-                        <StackPanel Spacing="12">
+                        <StackPanel Spacing="8">
                             <Grid ColumnDefinitions="*,236" ColumnSpacing="16">
                                 <StackPanel Spacing="3">
                                     <TextBlock Text="{loc:AppLangResource AiEndpoint}" Classes="setting-title" />
@@ -471,7 +463,7 @@
                     </Grid>
                 </StackPanel>
 
-                <StackPanel Spacing="16" IsVisible="{Binding ShowsWorkspace}">
+                <StackPanel Spacing="12" IsVisible="{Binding ShowsWorkspace}">
                     <StackPanel Spacing="4">
                         <TextBlock Text="{loc:AppLangResource Workspace}" Classes="page-title" />
                         <TextBlock Text="{loc:AppLangResource WorkspaceDescription}" Classes="setting-description" />
@@ -495,5 +487,64 @@
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>
+
+        <Grid Grid.Column="1" RowDefinitions="Auto,*" IsVisible="{Binding ShowsKnownHosts}">
+            <StackPanel Margin="24,20,24,10" Spacing="8">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <arc:Button Variant="Ghost" Size="Small" Padding="0" Width="{arc:ArcDesignTokenResource ControlSizeSM}"
+                                Command="{Binding SelectSectionCommand}" CommandParameter="{x:Static vm:SettingsSection.Terminal}"
+                                AutomationProperties.Name="{loc:AppLangResource BackToTerminalSettings}"
+                                ToolTip.Tip="{loc:AppLangResource BackToTerminalSettings}">
+                        <lucide:LucideIcon Kind="ChevronLeft" Size="16" />
+                    </arc:Button>
+                    <TextBlock Text="{loc:AppLangResource KnownHosts}" Classes="page-title" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock Text="{Binding SshError}" Classes="setting-description" IsVisible="{Binding !!SshError}"
+                           Foreground="{arc:ArcDesignTokenResource Danger}" />
+                <TextBlock Text="{loc:AppLangResource NoKnownHosts}" Classes="setting-description">
+                    <TextBlock.IsVisible>
+                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                            <Binding Path="!KnownHosts.Count" />
+                            <Binding Path="!SshError" />
+                        </MultiBinding>
+                    </TextBlock.IsVisible>
+                </TextBlock>
+            </StackPanel>
+            <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+                <Border Classes="settings-card" Margin="24,0,24,20" Padding="12,4" IsVisible="{Binding !!KnownHosts.Count}">
+                    <ItemsControl ItemsSource="{Binding KnownHosts}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="services:KnownHostEntry">
+                            <Border BorderThickness="0,0,0,1" BorderBrush="{arc:ArcDesignTokenResource BorderSubtle}" Padding="0,8,0,10">
+                                <StackPanel Spacing="4">
+                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                                        <WrapPanel ItemSpacing="8" LineSpacing="2" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Endpoint}" Classes="setting-title" FontWeight="Normal"
+                                                       FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding Algorithm}" Classes="setting-description" VerticalAlignment="Center" />
+                                        </WrapPanel>
+                                        <arc:CopyButton Grid.Column="1" Variant="Plain" IsIconOnly="True"
+                                                        Width="{arc:ArcDesignTokenResource ControlSizeSM}" Height="{arc:ArcDesignTokenResource ControlSizeSM}"
+                                                        Value="{Binding FingerprintSha256}" Label="{loc:AppLangResource CopyFingerprint}"
+                                                        ToolTip.Tip="{loc:AppLangResource CopyFingerprint}" />
+                                        <arc:Button Grid.Column="2" Click="OnRevokeHost" Variant="Ghost" Size="Small" Padding="0"
+                                                    Width="{arc:ArcDesignTokenResource ControlSizeSM}" VerticalAlignment="Center"
+                                                    AutomationProperties.Name="{loc:AppLangResource RevokeHostTrust}"
+                                                    ToolTip.Tip="{loc:AppLangResource RevokeHostTrust}">
+                                            <lucide:LucideIcon Kind="ShieldOff" Size="16" />
+                                        </arc:Button>
+                                    </Grid>
+                                    <SelectableTextBlock Text="{Binding FingerprintSha256}" TextWrapping="Wrap"
+                                                         FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}"
+                                                         FontSize="{arc:ArcDesignTokenResource TypeSM}"
+                                                         Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Border>
+            </ScrollViewer>
+        </Grid>
     </Grid>
 </arc:ArcWindow>

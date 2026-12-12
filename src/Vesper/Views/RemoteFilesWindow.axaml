@@ -35,6 +35,14 @@
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
+        <Style Selector="Border.drop-target">
+            <Setter Property="BorderBrush" Value="{arc:ArcDesignTokenResource BorderSubtle}" />
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Border.drop-target.drag-over">
+            <Setter Property="BorderBrush" Value="{arc:ArcDesignTokenResource Accent}" />
+            <Setter Property="Background" Value="{arc:ArcDesignTokenResource AccentSubtle}" />
+        </Style>
     </arc:ArcWindow.Styles>
     <Grid Margin="16,12" RowDefinitions="Auto,*,Auto" RowSpacing="10">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
@@ -68,14 +76,14 @@
                     </StackPanel>
                 </arc:Button>
             </Grid>
-            <Border x:Name="DropTarget" Grid.Row="1" BorderThickness="1" BorderBrush="{arc:ArcDesignTokenResource BorderSubtle}"
+            <Border x:Name="DropTarget" Grid.Row="1" Classes="drop-target" BorderThickness="1"
                     CornerRadius="{arc:ArcDesignTokenResource RadiusPanel}" ClipToBounds="True"
-                    DragDrop.AllowDrop="True" Background="Transparent" IsEnabled="{Binding HasCurrentAddress}">
+                    DragDrop.AllowDrop="True" IsEnabled="{Binding HasCurrentAddress}">
                 <Grid RowDefinitions="Auto,*">
                     <Border Background="{arc:ArcDesignTokenResource SurfaceMuted}" Padding="12,8">
                         <Grid ColumnDefinitions="*,124,162,72" ColumnSpacing="10">
                             <TextBlock Classes="hint" Text="{loc:AppLangResource FilesName}" />
-                            <TextBlock Grid.Column="1" Classes="hint" Text="{loc:AppLangResource FilesSize}" />
+                            <TextBlock Grid.Column="1" Classes="hint" HorizontalAlignment="Right" Text="{loc:AppLangResource FilesSize}" />
                             <TextBlock Grid.Column="2" Classes="hint" Text="{loc:AppLangResource FilesModified}" />
                             <TextBlock Grid.Column="3" Classes="hint" Text="{loc:AppLangResource FilesPermissions}" />
                         </Grid>
@@ -98,7 +106,8 @@
                                     <ControlTemplate>
                                         <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
                                                           ContentTemplate="{TemplateBinding ContentTemplate}"
-                                                          Background="{TemplateBinding Background}" CornerRadius="5" />
+                                                          Background="{TemplateBinding Background}"
+                                                          CornerRadius="{arc:ArcDesignTokenResource RadiusControl}" />
                                     </ControlTemplate>
                                 </Setter>
                                 <Style Selector="^:pointerover">
@@ -114,14 +123,16 @@
                                 <Grid Margin="10,6" ColumnDefinitions="*,124,162,72" ColumnSpacing="10">
                                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                                         <Panel Width="16">
-                                            <lucide:LucideIcon Kind="Folder" Size="16" IsVisible="{Binding IsDirectory}" />
+                                            <lucide:LucideIcon Kind="Folder" Size="16" IsVisible="{Binding IsDirectory}"
+                                                               Foreground="{arc:ArcDesignTokenResource Accent}" />
                                             <lucide:LucideIcon Kind="FileText" Size="16" IsVisible="{Binding IsFile}" />
-                                            <lucide:LucideIcon Kind="Link" Size="15" IsVisible="{Binding IsLink}" />
+                                            <lucide:LucideIcon Kind="Link" Size="15" IsVisible="{Binding IsLink}"
+                                                               Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
                                         </Panel>
                                         <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center"
                                                    ToolTip.Tip="{Binding Path}" TextTrimming="CharacterEllipsis" />
                                     </Grid>
-                                    <TextBlock Grid.Column="1" Classes="hint mono" IsVisible="{Binding IsFile}"
+                                    <TextBlock Grid.Column="1" Classes="hint mono" HorizontalAlignment="Right" IsVisible="{Binding IsFile}"
                                                Text="{Binding Size, StringFormat='{}{0:N0} B'}" />
                                     <TextBlock Grid.Column="2" Classes="hint mono" Text="{Binding ModifiedUtc, StringFormat='{}{0:yyyy-MM-dd HH:mm}Z'}" />
                                     <TextBlock Grid.Column="3" Classes="hint mono" Text="{Binding Permissions}" />
@@ -137,8 +148,15 @@
                 <arc:Button Click="OnOpen" Content="{loc:AppLangResource FilesOpen}" IsEnabled="{Binding CanOpen}"
                             ToolTip.Tip="{loc:AppLangResource FilesOpenHint}" />
                 <arc:Button Click="OnDownload" Content="{loc:AppLangResource FilesDownload}" IsEnabled="{Binding CanRead}" />
-                <arc:Button Click="OnAnalyze" Content="{loc:AppLangResource FilesAnalyze}" IsEnabled="{Binding CanRead}" />
-                <StackPanel IsEnabled="{Binding CanManage}" Orientation="Horizontal" Spacing="6" Margin="10,0,0,0">
+                <arc:Button Click="OnAnalyze" IsEnabled="{Binding CanRead}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <lucide:LucideIcon Kind="Sparkles" Size="14" />
+                        <TextBlock Text="{loc:AppLangResource FilesAnalyze}" />
+                    </StackPanel>
+                </arc:Button>
+                <Border Width="1" Height="16" Margin="2,0" VerticalAlignment="Center"
+                        Background="{arc:ArcDesignTokenResource BorderSubtle}" />
+                <StackPanel IsEnabled="{Binding CanManage}" Orientation="Horizontal" Spacing="6">
                     <arc:Input Size="Small" Width="82" Classes="field-value technical-value" Text="{Binding Permissions, Mode=TwoWay}"
                                Placeholder="644" ToolTip.Tip="{loc:AppLangResource FilesModeHint}"
                                AutomationProperties.Name="{loc:AppLangResource FilesModeHint}" />

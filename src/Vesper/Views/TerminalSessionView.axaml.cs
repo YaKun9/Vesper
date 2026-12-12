@@ -47,6 +47,25 @@ public partial class TerminalSessionView : UserControl
         base.OnDetachedFromVisualTree(e);
     }
 
+    private void OnSessionAction(object? sender, TKCode.Arc.MenuEntryClickedEventArgs e)
+    {
+        // 菜单打开期间可能刚好断线，不能用原来的操作中断正在进行的重试。
+        if (_session is not { IsConnected: true } session)
+        {
+            return;
+        }
+
+        if (ReferenceEquals(e.Entry, ReconnectAction))
+        {
+            session.ConnectCommand.Execute(null);
+        }
+        else if (ReferenceEquals(e.Entry, DisconnectAction))
+        {
+            session.DisconnectCommand.Execute(null);
+        }
+        Terminal.Focus();
+    }
+
     private async void OnOpenFiles(object? sender, RoutedEventArgs e)
     {
         if (_session is not { } session || TopLevel.GetTopLevel(this) is not Window owner)

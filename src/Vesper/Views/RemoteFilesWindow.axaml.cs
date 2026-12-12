@@ -23,6 +23,7 @@ public partial class RemoteFilesWindow : ArcWindow
     {
         InitializeComponent();
         DragDrop.AddDragOverHandler(DropTarget, OnDragOver);
+        DragDrop.AddDragLeaveHandler(DropTarget, OnDragLeave);
         DragDrop.AddDropHandler(DropTarget, OnDrop);
     }
 
@@ -259,12 +260,17 @@ public partial class RemoteFilesWindow : ArcWindow
 
     private void OnDragOver(object? sender, DragEventArgs e)
     {
-        e.DragEffects = CanDrop(e) ? DragDropEffects.Copy : DragDropEffects.None;
+        var canDrop = CanDrop(e);
+        DropTarget.Classes.Set("drag-over", canDrop);
+        e.DragEffects = canDrop ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
 
+    private void OnDragLeave(object? sender, DragEventArgs e) => DropTarget.Classes.Set("drag-over", false);
+
     private async void OnDrop(object? sender, DragEventArgs e)
     {
+        DropTarget.Classes.Set("drag-over", false);
         e.Handled = true;
         e.DragEffects = DragDropEffects.None;
         try

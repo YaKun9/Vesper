@@ -26,15 +26,22 @@ public static class AppSetup
                     .WithTheme(theme =>
                     {
                         InterfaceTypography.Configure(theme, AppSettings.Current);
-                        theme.Appearance(AppSettings.Current.Appearance)
+                        theme.Compact()
+                            .Appearance(AppSettings.Current.Appearance)
                             .Token(MarkdownTokens.Identity, nameof(MarkdownTokenKind.BlockGap), "8")
                             .Token(nameof(ArcDesignTokenKind.ControlSizeSM), "28")
                             .Token(nameof(ArcDesignTokenKind.ControlSizeMD), "32")
                             .Token(nameof(ArcDesignTokenKind.RadiusControl), "6")
                             .Token(nameof(ArcDesignTokenKind.RadiusPanel), "8")
                             .Token(nameof(ArcDesignTokenKind.RadiusSurface), "8")
+                            .Token(DockLayoutTokens.Identity, nameof(DockLayoutTokenKind.Padding), "3")
+                            .Token(DockLayoutTokens.Identity, nameof(DockLayoutTokenKind.Gap), "4")
+                            .Token(DockTabTokens.Identity, nameof(DockTabTokenKind.Height), "26")
+                            .Token(DockTabTokens.Identity, nameof(DockTabTokenKind.InlinePadding), "7,0")
+                            .Token(DockTabTokens.Identity, nameof(DockTabTokenKind.ItemGap), "5")
+                            .Token(SelectTokens.Identity, nameof(SelectTokenKind.GhostTriggerPadding), "5,0,1,0")
                             .Token(ButtonTokens.Identity, nameof(ButtonTokenKind.InlinePaddingSM), "8,0")
-                            .Token(ButtonTokens.Identity, nameof(ButtonTokenKind.FocusRingRadius), "10")
+                            .Token(ButtonTokens.Identity, nameof(ButtonTokenKind.FocusRingRadius), "6")
                             .Token(BadgeTokens.Identity, nameof(BadgeTokenKind.PillHeightSM), "18")
                             .Token(BadgeTokens.Identity, nameof(BadgeTokenKind.InlinePaddingSM), "4,0")
                             // 保持 3px 轨道内边距，并让两种滑块宽度都准确抵达轨道右端。

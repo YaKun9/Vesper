@@ -16,8 +16,9 @@
                WindowStartupLocation="CenterScreen">
     <arc:ArcWindow.Styles>
         <Style Selector="arc|Button.titlebar-icon-button">
-            <Setter Property="Width" Value="28" />
-            <Setter Property="Height" Value="28" />
+            <Setter Property="Width" Value="26" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="MinHeight" Value="0" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="Variant" Value="Ghost" />
             <Setter Property="Size" Value="Small" />
@@ -41,9 +42,9 @@
     </arc:ArcWindow.Styles>
 
     <arc:ArcWindow.TitleBar>
-        <arc:TitleBar Title="" Height="38">
+        <arc:TitleBar Title="" Height="36">
             <arc:TitleBar.LeftContent>
-                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                     <arc:Button x:Name="HostsActivity"
                                 Classes="titlebar-icon-button"
                                 AutomationProperties.Name="{loc:AppLangResource SshHosts}"
@@ -57,33 +58,14 @@
                                 Command="{Binding NewSessionTabCommand}">
                         <lucide:LucideIcon Kind="Plus" Size="15" />
                     </arc:Button>
-                    <StackPanel Orientation="Horizontal"
-                                Spacing="6"
-                                Margin="8,0,0,0"
-                                VerticalAlignment="Center">
-                        <TextBlock Text="{loc:AppLangResource AppTitle}"
-                                   FontSize="{arc:ArcDesignTokenResource TypeSM}"
-                                   Foreground="{arc:ArcDesignTokenResource TextSecondary}"
-                                   VerticalAlignment="Center" />
-                        <TextBlock Text="/"
-                                   FontSize="{arc:ArcDesignTokenResource TypeSM}"
-                                   Foreground="{arc:ArcDesignTokenResource TextMuted}"
-                                   VerticalAlignment="Center"
-                                   IsVisible="{Binding SessionManager.ActiveSession, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                        <TextBlock Text="{Binding SessionManager.ActiveSession.HostName, FallbackValue=''}"
-                                   FontSize="{arc:ArcDesignTokenResource TypeBase}"
-                                   FontWeight="Medium"
-                                   Foreground="{arc:ArcDesignTokenResource Foreground}"
-                                   MaxWidth="220"
-                                   TextTrimming="CharacterEllipsis"
-                                   VerticalAlignment="Center"
-                                   IsVisible="{Binding SessionManager.ActiveSession, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                    </StackPanel>
+                    <TextBlock Text="{loc:AppLangResource AppTitle}" Margin="8,0,0,0"
+                               FontSize="{arc:ArcDesignTokenResource TypeBase}" FontWeight="Medium"
+                               VerticalAlignment="Center" />
                 </StackPanel>
             </arc:TitleBar.LeftContent>
             <arc:TitleBar.RightContent>
                 <StackPanel Orientation="Horizontal"
-                            Spacing="4"
+                            Spacing="2"
                             Margin="0,0,6,0"
                             VerticalAlignment="Center">
                     <arc:Button Classes="titlebar-icon-button"

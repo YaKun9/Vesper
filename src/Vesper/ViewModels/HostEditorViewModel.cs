@@ -20,6 +20,7 @@ public sealed partial class HostEditorViewModel : ObservableObject
         Name = draft.Name;
         Tag = draft.Tag;
         Group = draft.Group;
+        GroupNames = [.. main.HostList.Groups.Where(group => group.Name.HasValue()).Select(group => group.Name!)];
         Host = draft.Host;
         Port = draft.Port.ToString(CultureInfo.CurrentCulture);
         Username = draft.Username;
@@ -38,6 +39,8 @@ public sealed partial class HostEditorViewModel : ObservableObject
 
     [ObservableProperty]
     public partial string Group { get; set; }
+
+    public IReadOnlyList<string> GroupNames { get; }
 
     [ObservableProperty]
     public partial string Host { get; set; }

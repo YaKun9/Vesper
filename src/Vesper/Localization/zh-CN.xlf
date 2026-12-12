@@ -103,12 +103,12 @@
         </unit>
         <unit id="HostsBatch">
             <segment>
-                <source>批量</source>
+                <source>多选主机</source>
             </segment>
         </unit>
         <unit id="HostsBatchDone">
             <segment>
-                <source>完成</source>
+                <source>退出多选</source>
             </segment>
         </unit>
         <unit id="HostsSelectionCount">
@@ -118,7 +118,7 @@
         </unit>
         <unit id="HostsSelectVisible">
             <segment>
-                <source>全选当前</source>
+                <source>全选当前列表</source>
             </segment>
         </unit>
         <unit id="HostsClearSelection">
@@ -143,7 +143,7 @@
         </unit>
         <unit id="HostsMove">
             <segment>
-                <source>移组</source>
+                <source>移至目标分组</source>
             </segment>
         </unit>
         <unit id="HostsUngroup">
@@ -189,6 +189,11 @@
         <unit id="RecentEvents">
             <segment>
                 <source>实时事件流（自动保留最近 500 条）</source>
+            </segment>
+        </unit>
+        <unit id="LogsEmpty">
+            <segment>
+                <source>暂无运行日志。</source>
             </segment>
         </unit>
         <unit id="ClearLogs">
@@ -351,11 +356,6 @@
                 <source>重连</source>
             </segment>
         </unit>
-        <unit id="ConnectOrReconnect">
-            <segment>
-                <source>连接 / 重连</source>
-            </segment>
-        </unit>
         <unit id="Disconnect">
             <segment>
                 <source>断开</source>
@@ -364,6 +364,16 @@
         <unit id="ClearTerminal">
             <segment>
                 <source>清屏</source>
+            </segment>
+        </unit>
+        <unit id="StopConnection">
+            <segment>
+                <source>停止</source>
+            </segment>
+        </unit>
+        <unit id="SessionActions">
+            <segment>
+                <source>会话操作</source>
             </segment>
         </unit>
         <unit id="FilesTitle">
@@ -641,14 +651,24 @@
                 <source>端口</source>
             </segment>
         </unit>
+        <unit id="ChooseHostGroup">
+            <segment>
+                <source>选择已有分组</source>
+            </segment>
+        </unit>
+        <unit id="HostActions">
+            <segment>
+                <source>更多主机操作</source>
+            </segment>
+        </unit>
         <unit id="AutoReconnect">
             <segment>
-                <source>网络中断后自动重连</source>
+                <source>断线自动重连</source>
             </segment>
         </unit>
         <unit id="AutoReconnectDescription">
             <segment>
-                <source>最多重试 3 次。点击「断开」可停止重试。</source>
+                <source>最多重试 3 次，点「停止」可取消。</source>
             </segment>
         </unit>
         <unit id="AutoReconnectWaiting">
@@ -678,17 +698,27 @@
         </unit>
         <unit id="HostPassword">
             <segment>
-                <source>登录密码（可选）</source>
+                <source>登录密码</source>
+            </segment>
+        </unit>
+        <unit id="OptionalField">
+            <segment>
+                <source>可选</source>
             </segment>
         </unit>
         <unit id="PrivateKeyPath">
             <segment>
-                <source>私钥路径（可选）</source>
+                <source>私钥路径</source>
             </segment>
         </unit>
         <unit id="PrivateKeyPassphrase">
             <segment>
-                <source>私钥口令（仅本地解锁，可选）</source>
+                <source>私钥口令</source>
+            </segment>
+        </unit>
+        <unit id="PrivateKeyPassphraseHint">
+            <segment>
+                <source>可选，仅用于本机解锁</source>
             </segment>
         </unit>
         <unit id="LegacyCredentialPrompt">
@@ -733,7 +763,7 @@
         </unit>
         <unit id="Delete">
             <segment>
-                <source>删除</source>
+                <source>删除主机</source>
             </segment>
         </unit>
         <unit id="Cancel">
@@ -748,7 +778,7 @@
         </unit>
         <unit id="ConnectInNewTab">
             <segment>
-                <source>新标签连接</source>
+                <source>在新标签页连接</source>
             </segment>
         </unit>
         <unit id="Connect">
@@ -784,6 +814,11 @@
         <unit id="AppearanceDescription">
             <segment>
                 <source>设置主题、界面语言和文字外观。</source>
+            </segment>
+        </unit>
+        <unit id="TerminalSettingsDescription">
+            <segment>
+                <source>设置终端配色、字体排版、回滚行数和 SSH 连接参数。</source>
             </segment>
         </unit>
         <unit id="ThemeAppearance">
@@ -1078,7 +1113,7 @@
         </unit>
         <unit id="TerminalWelcomeHint">
             <segment>
-                <source>点击「连接 / 重连」连接这台主机。</source>
+                <source>点击下方「连接」开始会话。</source>
             </segment>
         </unit>
         <unit id="WorkspaceReady">
@@ -1568,6 +1603,26 @@
         <unit id="KnownHosts">
             <segment>
                 <source>已知主机</source>
+            </segment>
+        </unit>
+        <unit id="KnownHostsCount">
+            <segment>
+                <source>{0} 台</source>
+            </segment>
+        </unit>
+        <unit id="BackToTerminalSettings">
+            <segment>
+                <source>返回终端设置</source>
+            </segment>
+        </unit>
+        <unit id="RevokeHostTrust">
+            <segment>
+                <source>撤销信任</source>
+            </segment>
+        </unit>
+        <unit id="RevokeHostTrustNotice">
+            <segment>
+                <source>撤销对 {0} 的信任？主机配置会保留，下次连接时需要重新核对指纹。</source>
             </segment>
         </unit>
         <unit id="NoKnownHosts">

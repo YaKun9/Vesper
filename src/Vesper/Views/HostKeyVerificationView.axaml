@@ -2,25 +2,53 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
              xmlns:loc="using:Vesper.Localization"
+             xmlns:lucide="https://github.com/AIDotNet/TKCode.Arc/lucide"
              xmlns:vm="using:Vesper.ViewModels"
              x:Class="Vesper.Views.HostKeyVerificationView"
              x:DataType="vm:HostKeyRequest">
-    <Border Padding="14" Background="{arc:ArcDesignTokenResource SurfaceMuted}">
-        <StackPanel Spacing="6">
-            <TextBlock IsVisible="{Binding !IsReplacement}" Text="{loc:AppLangResource VerifyHostKey}" FontWeight="SemiBold" TextWrapping="Wrap" />
-            <TextBlock IsVisible="{Binding IsReplacement}" Text="{loc:AppLangResource WarnHostKey}" FontWeight="Bold" TextWrapping="Wrap" />
-            <TextBlock Text="{Binding Endpoint}" FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}" FontSize="{arc:ArcDesignTokenResource TypeBase}" TextWrapping="Wrap" />
-            <TextBlock Text="{Binding Algorithm}" FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}" FontSize="{arc:ArcDesignTokenResource TypeBase}" />
-            <StackPanel IsVisible="{Binding IsReplacement}">
-                <TextBlock Text="{loc:AppLangResource PreviousFingerprint}" />
-                <SelectableTextBlock Text="{Binding PreviousFingerprint}" FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}" FontSize="{arc:ArcDesignTokenResource TypeBase}" TextWrapping="Wrap" />
-                <TextBlock Text="{loc:AppLangResource ReceivedFingerprint}" />
-            </StackPanel>
-            <SelectableTextBlock Text="{Binding Fingerprint}" FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}" FontSize="{arc:ArcDesignTokenResource TypeBase}" TextWrapping="Wrap" />
-            <WrapPanel>
-                <arc:Button Content="{loc:AppLangResource Cancel}" Command="{Binding CancelCommand}" Margin="0,0,8,0" Variant="Primary" />
-                <arc:Button IsVisible="{Binding !IsReplacement}" Content="{loc:AppLangResource TrustHostKey}" Command="{Binding TrustCommand}" Variant="Secondary" />
-                <arc:Button IsVisible="{Binding IsReplacement}" Content="{loc:AppLangResource ReplaceHostKey}" Command="{Binding TrustCommand}" Variant="Danger" />
+    <UserControl.Styles>
+        <Style Selector="Border.host-key-banner">
+            <Setter Property="Background" Value="{arc:ArcDesignTokenResource WarningSubtle}" />
+            <Setter Property="BorderBrush" Value="{arc:ArcDesignTokenResource Warning}" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+        </Style>
+        <Style Selector="Border.host-key-banner.replacement">
+            <Setter Property="Background" Value="{arc:ArcDesignTokenResource DangerSubtle}" />
+            <Setter Property="BorderBrush" Value="{arc:ArcDesignTokenResource Danger}" />
+        </Style>
+        <Style Selector="lucide|LucideIcon.host-key-icon">
+            <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource Warning}" />
+        </Style>
+        <Style Selector="Border.host-key-banner.replacement lucide|LucideIcon.host-key-icon">
+            <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource Danger}" />
+        </Style>
+    </UserControl.Styles>
+    <Border Classes="host-key-banner" Classes.replacement="{Binding IsReplacement}" Padding="14,12">
+        <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                <lucide:LucideIcon Classes="host-key-icon" Kind="ShieldAlert" Size="16" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" IsVisible="{Binding !IsReplacement}" Text="{loc:AppLangResource VerifyHostKey}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" IsVisible="{Binding IsReplacement}" Text="{loc:AppLangResource WarnHostKey}" FontWeight="Bold" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </Grid>
+            <Border Padding="10,8" CornerRadius="{arc:ArcDesignTokenResource RadiusControl}" Background="{arc:ArcDesignTokenResource Surface}">
+                <StackPanel Spacing="4">
+                    <WrapPanel ItemSpacing="10" LineSpacing="2">
+                        <TextBlock Text="{Binding Endpoint}" FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}" FontSize="{arc:ArcDesignTokenResource TypeBase}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Algorithm}" FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}" FontSize="{arc:ArcDesignTokenResource TypeSM}" Foreground="{arc:ArcDesignTokenResource TextSecondary}" VerticalAlignment="Center" />
+                    </WrapPanel>
+                    <StackPanel IsVisible="{Binding IsReplacement}" Spacing="2" Margin="0,2,0,0">
+                        <TextBlock Text="{loc:AppLangResource PreviousFingerprint}" FontSize="{arc:ArcDesignTokenResource TypeSM}" Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
+                        <SelectableTextBlock Text="{Binding PreviousFingerprint}" FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}" FontSize="{arc:ArcDesignTokenResource TypeSM}" TextWrapping="Wrap" />
+                        <TextBlock Text="{loc:AppLangResource ReceivedFingerprint}" FontSize="{arc:ArcDesignTokenResource TypeSM}" Foreground="{arc:ArcDesignTokenResource Danger}" Margin="0,4,0,0" />
+                    </StackPanel>
+                    <SelectableTextBlock Text="{Binding Fingerprint}" FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}" FontSize="{arc:ArcDesignTokenResource TypeSM}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+            <WrapPanel ItemSpacing="8" LineSpacing="6">
+                <arc:Button IsVisible="{Binding !IsReplacement}" Content="{loc:AppLangResource TrustHostKey}" Command="{Binding TrustCommand}" Size="Small" Variant="Primary" />
+                <arc:Button IsVisible="{Binding !IsReplacement}" Content="{loc:AppLangResource Cancel}" Command="{Binding CancelCommand}" Size="Small" Variant="Secondary" />
+                <arc:Button IsVisible="{Binding IsReplacement}" Content="{loc:AppLangResource Cancel}" Command="{Binding CancelCommand}" Size="Small" Variant="Primary" />
+                <arc:Button IsVisible="{Binding IsReplacement}" Content="{loc:AppLangResource ReplaceHostKey}" Command="{Binding TrustCommand}" Size="Small" Variant="Danger" />
             </WrapPanel>
         </StackPanel>
     </Border>

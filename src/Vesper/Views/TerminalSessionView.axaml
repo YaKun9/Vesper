@@ -8,71 +8,104 @@
              xmlns:services="using:Vesper.Services"
              x:DataType="services:SshSessionService"
              x:Class="Vesper.Views.TerminalSessionView">
+    <UserControl.Styles>
+        <Style Selector="Ellipse.connection-dot">
+            <Setter Property="Fill" Value="{arc:ArcDesignTokenResource TextMuted}" />
+        </Style>
+        <Style Selector="Ellipse.connection-dot.online">
+            <Setter Property="Fill" Value="{arc:ArcDesignTokenResource Success}" />
+        </Style>
+        <Style Selector="Ellipse.connection-dot.pending">
+            <Setter Property="Fill" Value="{arc:ArcDesignTokenResource Warning}" />
+        </Style>
+        <Style Selector="TextBlock.session-info">
+            <Setter Property="FontSize" Value="{arc:ArcDesignTokenResource TypeSM}" />
+            <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource TextSecondary}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <Style Selector="arc|Button.session-action">
+            <Setter Property="Size" Value="Small" />
+            <Setter Property="Variant" Value="Ghost" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Padding" Value="5,0" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Focusable" Value="False" />
+        </Style>
+        <Style Selector="arc|Button.session-action.icon">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Width" Value="26" />
+        </Style>
+    </UserControl.Styles>
+
     <DockPanel>
-        <Border DockPanel.Dock="Top"
-                Padding="8,3"
-                Background="{arc:ArcDesignTokenResource SurfaceMuted}"
-                BorderThickness="0,0,0,1"
-                BorderBrush="{arc:ArcDesignTokenResource BorderSubtle}">
-            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
-                <arc:Badge Size="Small"
-                           CornerRadius="{arc:ArcDesignTokenResource RadiusControl}"
-                           Tone="{Binding ConnectionBadgeTone}"
-                           Content="{Binding ConnectionStateText}"
-                           VerticalAlignment="Center" />
-
-                <TextBlock Grid.Column="1"
-                           Text="{Binding EndpointSummary}"
-                           VerticalAlignment="Center"
-                           FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}"
-                           FontSize="{arc:ArcDesignTokenResource TypeBase}"
-                           Foreground="{arc:ArcDesignTokenResource TextSecondary}"
-                           TextTrimming="CharacterEllipsis"
-                           ToolTip.Tip="{Binding EndpointSummary}" />
-
-                <arc:Button Grid.Column="2"
-                            Content="{loc:AppLangResource Reconnect}"
-                            ToolTip.Tip="{loc:AppLangResource ConnectOrReconnect}"
-                            Variant="Ghost"
-                            Size="Small"
-                            Focusable="False"
-                            IsEnabled="{Binding CanConnect}"
-                            Command="{Binding ConnectCommand}" />
-                <arc:Button Grid.Column="3"
-                            Content="{loc:AppLangResource Disconnect}"
-                            Variant="Ghost"
-                            Size="Small"
-                            Focusable="False"
-                            IsEnabled="{Binding CanDisconnect}"
-                            Command="{Binding DisconnectCommand}" />
-                <arc:Button Grid.Column="4"
-                            Content="{loc:AppLangResource ClearTerminal}"
-                            Variant="Ghost"
-                            Size="Small"
-                            Focusable="False"
-                            Command="{Binding ClearTerminalCommand}" />
-                <arc:Button Grid.Column="5"
-                            AutomationProperties.Name="{loc:AppLangResource FilesTitle}"
-                            ToolTip.Tip="{loc:AppLangResource FilesTitle}"
-                            Variant="Ghost"
-                            Size="Small"
-                            Width="{arc:ArcDesignTokenResource ControlSizeSM}"
-                            Padding="0"
-                            IsEnabled="{Binding IsConnected}"
-                            Click="OnOpenFiles">
-                    <lucide:LucideIcon Kind="FolderOpen" Size="16" />
-                </arc:Button>
-            </Grid>
-        </Border>
-
         <ContentControl DockPanel.Dock="Top" Content="{Binding HostKeyConfirmation.Request}" IsVisible="{Binding !!HostKeyConfirmation.Request}">
             <ContentControl.ContentTemplate>
                 <DataTemplate><views:HostKeyVerificationView /></DataTemplate>
             </ContentControl.ContentTemplate>
         </ContentControl>
 
-        <term:TerminalView x:Name="Terminal"
-                           Padding="4"
-                           Focusable="True" />
+        <Border DockPanel.Dock="Bottom" Padding="10,1,5,1" BorderThickness="0,1,0,0"
+                BorderBrush="{arc:ArcDesignTokenResource BorderSubtle}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="6" Background="Transparent" ClipToBounds="True">
+                    <ToolTip.Tip>
+                        <MultiBinding StringFormat="{}{0}&#10;{1} · {2}">
+                            <Binding Path="Title" />
+                            <Binding Path="ConnectionStateText" />
+                            <Binding Path="EndpointSummary" />
+                        </MultiBinding>
+                    </ToolTip.Tip>
+                    <Ellipse Classes="connection-dot" Classes.online="{Binding IsConnected}" Classes.pending="{Binding IsConnectionPending}"
+                             Width="6" Height="6" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Classes="session-info" Text="{Binding ConnectionStateText}" />
+                    <TextBlock Grid.Column="2" Classes="session-info" Text="{Binding EndpointSummary}" Margin="4,0,0,0"
+                               FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}" />
+                </Grid>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                    <arc:Button Classes="session-action" Content="{loc:AppLangResource Connect}"
+                                IsVisible="{Binding !CanDisconnect}" IsEnabled="{Binding CanConnect}"
+                                Command="{Binding ConnectCommand}" />
+                    <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding IsConnectionPending}">
+                        <arc:Button Classes="session-action icon" IsVisible="{Binding CanConnect}" Command="{Binding ConnectCommand}"
+                                    AutomationProperties.Name="{loc:AppLangResource Reconnect}" ToolTip.Tip="{loc:AppLangResource Reconnect}">
+                            <lucide:LucideIcon Kind="RefreshCw" Size="14" />
+                        </arc:Button>
+                        <arc:Button Classes="session-action" Content="{loc:AppLangResource StopConnection}" Command="{Binding DisconnectCommand}" />
+                    </StackPanel>
+                    <arc:Button Classes="session-action icon" Click="OnOpenFiles" IsVisible="{Binding IsConnected}"
+                                AutomationProperties.Name="{loc:AppLangResource FilesTitle}" ToolTip.Tip="{loc:AppLangResource FilesTitle}">
+                        <lucide:LucideIcon Kind="FolderOpen" Size="15" />
+                    </arc:Button>
+                    <arc:Button Classes="session-action icon" Command="{Binding ClearTerminalCommand}"
+                                AutomationProperties.Name="{loc:AppLangResource ClearTerminal}" ToolTip.Tip="{loc:AppLangResource ClearTerminal}">
+                        <lucide:LucideIcon Kind="Eraser" Size="14" />
+                    </arc:Button>
+                    <arc:DropdownMenu IsVisible="{Binding IsConnected}" Side="Top" Alignment="End" ItemClicked="OnSessionAction">
+                        <arc:DropdownMenu.Trigger>
+                            <arc:Button Classes="session-action icon" Focusable="True"
+                                        AutomationProperties.Name="{loc:AppLangResource SessionActions}" ToolTip.Tip="{loc:AppLangResource SessionActions}">
+                                <lucide:LucideIcon Kind="Ellipsis" Size="16" />
+                            </arc:Button>
+                        </arc:DropdownMenu.Trigger>
+                        <arc:MenuEntry x:Name="ReconnectAction" Header="{loc:AppLangResource Reconnect}">
+                            <arc:MenuEntry.Icon>
+                                <lucide:LucideIcon Kind="RefreshCw" Size="15" />
+                            </arc:MenuEntry.Icon>
+                        </arc:MenuEntry>
+                        <arc:MenuEntry x:Name="DisconnectAction" Header="{loc:AppLangResource Disconnect}">
+                            <arc:MenuEntry.Icon>
+                                <lucide:LucideIcon Kind="Unplug" Size="15" />
+                            </arc:MenuEntry.Icon>
+                        </arc:MenuEntry>
+                    </arc:DropdownMenu>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <term:TerminalView x:Name="Terminal" Padding="4" Focusable="True" />
     </DockPanel>
 </UserControl>

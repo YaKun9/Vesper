@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Globalization;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -22,6 +23,9 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
     /// <summary>请求视图层将指定的会话 DockPane 激活并置前。</summary>
     public event Action<SshSessionService>? ActivationRequested;
 
+    /// <summary>会话集合或任一会话的连接状态变化时触发。</summary>
+    public event Action? SessionStatesChanged;
+
     /// <summary>所有打开的终端会话标签页（双向绑定至 DockLayout.DocumentsSource）。</summary>
     public ObservableCollection<SshSessionService> Sessions { get; } = [];
 
@@ -37,6 +41,8 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
     public SshSessionService CreateSession(HostProfile profile, bool activate = true)
     {
         var session = new SshSessionService(profile, AppendLog);
+        AssignDockTitle(session);
+        session.PropertyChanged += OnSessionPropertyChanged;
         Sessions.Add(session);
 
         if (activate || ActiveSession is null)
@@ -139,6 +145,25 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
         Sessions.Clear();
     }
 
+    internal void ActivateHost(HostProfile profile)
+    {
+        if (ActiveSession is { } active && active.HasSameTarget(profile))
+        {
+            ActivateSession(active);
+            return;
+        }
+
+        // 同一主机有多个标签时，优先返回已连接或正在连接的会话。
+        var session = Sessions.LastOrDefault(s => s.CanDisconnect && s.HasSameTarget(profile)) ?? Sessions.LastOrDefault(s => s.HasSameTarget(profile));
+        if (session is null)
+        {
+            CreateSession(profile);
+            return;
+        }
+
+        ActivateSession(session);
+    }
+
     internal Action<string>? CapturePasteBroadcast(SshSessionService source)
     {
         if (!IsBroadcastEnabled)
@@ -186,6 +211,31 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
         }
     }
 
+    private void OnSessionPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SshSessionService.HostName))
+        {
+            AssignDockTitle((SshSessionService)sender!);
+        }
+        else if (e.PropertyName is nameof(SshSessionService.IsConnected) or nameof(SshSessionService.IsConnectionPending))
+        {
+            SessionStatesChanged?.Invoke();
+        }
+    }
+
+    private void AssignDockTitle(SshSessionService session)
+    {
+        // 只为新建或改名的标签分配序号，关闭其他标签不会改变现有标题。
+        var titles = Sessions.Where(other => !ReferenceEquals(other, session)).Select(other => other.DockTitle).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var title = session.HostName;
+        var number = 1;
+        while (titles.Contains(title))
+        {
+            title = $"{session.HostName} · {++number}";
+        }
+        session.DockTitle = title;
+    }
+
     private void OnSessionsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         if (e.OldItems is not null)
@@ -203,10 +253,13 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
         {
             ActiveSession = Sessions.LastOrDefault();
         }
+
+        SessionStatesChanged?.Invoke();
     }
 
     private void CleanupSession(SshSessionService session)
     {
+        session.PropertyChanged -= OnSessionPropertyChanged;
         session.Dispose();
 
         if (ReferenceEquals(ActiveSession, session))

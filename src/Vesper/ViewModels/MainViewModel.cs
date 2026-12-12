@@ -211,6 +211,7 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
+        HostList.RefreshActiveHost();
         _observedAgentSession?.PropertyChanged -= OnAgentSessionPropertyChanged;
         _observedAgentSession = SessionManager.ActiveSession;
         _observedAgentSession?.PropertyChanged += OnAgentSessionPropertyChanged;
@@ -232,6 +233,19 @@ public sealed partial class MainViewModel : ObservableObject
         CancelAgentTurnCommand.NotifyCanExecuteChanged();
         ApprovePendingCommand.NotifyCanExecuteChanged();
         RejectPendingCommand.NotifyCanExecuteChanged();
+    }
+
+    [RelayCommand]
+    private void SelectHost(HostListRow row)
+    {
+        if (row.IsBatchMode)
+        {
+            row.IsSelected = !row.IsSelected;
+            return;
+        }
+
+        _selectedHost = row.Profile;
+        SessionManager.ActivateHost(row.Profile);
     }
 
     [RelayCommand]

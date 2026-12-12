@@ -78,15 +78,17 @@ Use `win-x64` on x64 Windows or `osx-arm64` on Apple silicon Macs.
 1. In **SSH hosts**, select **Add host** (`+`). Enter the address, port, and username. Enter your SSH login password or select a private key file and enter its passphrase if the key is encrypted. Select **Connect**.
 2. On the first connection, compare the fingerprint shown in the terminal tab with one obtained through a trusted channel. If they match, select **Trust and connect**. If a known host presents a different key later, Vesper blocks the connection unless you explicitly accept the replacement.
 
+Click a host row to switch to its terminal. If the host has no open tab, Vesper opens a disconnected one. Click the plug icon on the row or **Connect** at the bottom of the terminal to connect.
+
 ### Groups and reconnection
 
-Set a group in the host editor or leave it blank for **Ungrouped**. Existing hosts keep their tags. Use **Select** in the host pane to move, connect, or disconnect multiple hosts. Select all applies to visible results. Changing the filter or search clears the selection. Each host still requires its own trust decision. Disconnecting affects all matching tabs and leaves the tabs open. Bulk actions do not turn on broadcasting.
+Set a group in the host editor or leave it blank for **Ungrouped**. Existing hosts keep their tags. Click the **Select hosts** icon next to the group filter, then use the controls at the bottom of the host pane to move, connect, or disconnect multiple hosts. Select all applies to visible results. Changing the filter or search clears the selection. Each host still requires its own trust decision. Disconnecting affects all matching tabs and leaves the tabs open. Bulk actions do not turn on broadcasting.
 
-Enable **Reconnect after a network interruption** per host. It is off by default. After an established connection drops, Vesper waits 2, 4, then 8 seconds between attempts. The retry budget resets after 30 seconds of stability. Select **Disconnect** or close the tab to stop. Reconnecting verifies the host again, discards old approvals, and never replays input.
+Enable **Reconnect automatically** per host. It is off by default. After an established connection drops, Vesper waits 2, 4, then 8 seconds between attempts. The retry budget resets after 30 seconds of stability. Select **Stop** or close the tab to stop retrying. Reconnecting verifies the host again, discards old approvals, and never replays input.
 
 ### Manage remote files
 
-Use the folder icon in the terminal toolbar. A file window stays with the connection that opened it, even when you switch tabs. Reopen it after reconnecting. The terminal remains usable if the server does not support SFTP.
+Use the folder icon in the status bar at the bottom of the terminal. A file window stays with the connection that opened it, even when you switch tabs. Reopen it after reconnecting. The terminal remains usable if the server does not support SFTP.
 
 - Enter an absolute path or double-click a directory. Upload local files with the picker or drag them onto the list. Select a regular file to download it. Transfers refuse to overwrite existing files.
 - Edit UTF-8 text files up to 1 MiB. Verify the host and path before saving. Vesper rechecks contents and metadata and replaces the original through a temporary file in the same directory. This requires POSIX rename support and matching file owner and group. Replacement changes the inode and does not preserve extended attributes, ACLs, or hard links. Avoid concurrent edits from other clients.

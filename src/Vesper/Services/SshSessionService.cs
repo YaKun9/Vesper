@@ -69,6 +69,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         Profile = profile.Clone();
         _logger = logger;
         Title = Profile.Name;
+        DockTitle = Profile.Name;
 
         _colors = _settings.ResolveTerminalColors();
         _transport = new SshTransport(KnownHostsStore.Current, () => _settings.SshKeepAliveSeconds, HostKeyConfirmation.DecideAsync, EndConnectionAgentContext, ResetTerminal, ReceiveOutput, OnTransportChanged);
@@ -92,29 +93,30 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     public string DockId => $"doc:ssh-{SessionId}";
     public string HostName => Profile.Name;
 
+    // 远端标题会随 shell 路径变化，仅在状态栏提示里显示，避免标签宽度随命令跳动。
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DockTitle))]
     public partial string Title { get; set; }
 
-    public string DockTitle => Title;
+    [ObservableProperty]
+    public partial string DockTitle { get; internal set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ConnectionStateText))]
-    [NotifyPropertyChangedFor(nameof(ConnectionBadgeTone))]
     [NotifyPropertyChangedFor(nameof(CanConnect))]
     [NotifyPropertyChangedFor(nameof(CanDisconnect))]
     public partial bool IsConnected { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ConnectionStateText))]
-    [NotifyPropertyChangedFor(nameof(ConnectionBadgeTone))]
+    [NotifyPropertyChangedFor(nameof(IsConnectionPending))]
     [NotifyPropertyChangedFor(nameof(CanConnect))]
     [NotifyPropertyChangedFor(nameof(CanDisconnect))]
     public partial bool IsConnecting { get; set; }
 
     public bool CanConnect => !IsConnecting && !_disposed;
 
-    public bool CanDisconnect => IsConnected || IsConnecting || WaitingAttempt > 0;
+    public bool IsConnectionPending => IsConnecting || WaitingAttempt > 0;
+    public bool CanDisconnect => IsConnected || IsConnectionPending;
     public string EndpointSummary => Profile.EndpointSummary;
 
     public string ConnectionStateText
@@ -133,19 +135,6 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
 
             var kind = IsConnected ? AppLangResourceKind.Connected : AppLangResourceKind.Disconnected;
             return AppLangResources.Get(kind);
-        }
-    }
-
-    public BadgeTone ConnectionBadgeTone
-    {
-        get
-        {
-            if (IsConnecting || WaitingAttempt > 0)
-            {
-                return BadgeTone.Warning;
-            }
-
-            return IsConnected ? BadgeTone.Success : BadgeTone.Neutral;
         }
     }
 
@@ -200,7 +189,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     public bool CanInjectPendingApproval => PendingApproval is { } item && !item.CommandPreview.Any(char.IsControl);
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ConnectionStateText))]
-    [NotifyPropertyChangedFor(nameof(ConnectionBadgeTone))]
+    [NotifyPropertyChangedFor(nameof(IsConnectionPending))]
     [NotifyPropertyChangedFor(nameof(CanDisconnect))]
     internal partial int WaitingAttempt { get; set; }
 
@@ -228,6 +217,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
             throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.CannotRetargetSession));
         }
 
+        var renamed = !Profile.Name.EqualsOrdinal(updated.Name);
         Profile.Name = updated.Name;
         Profile.Tag = updated.Tag;
         Profile.Password = updated.Password;
@@ -237,8 +227,12 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         Profile.AutoReconnect = updated.AutoReconnect;
         _transport.ConfigureReconnect(Profile.Clone());
         RefreshConnectionState();
-        OnPropertyChanged(nameof(HostName));
-        UpdateTabTitle(null);
+        if (renamed)
+        {
+            DockTitle = HostName;
+            OnPropertyChanged(nameof(HostName));
+        }
+        UpdateTerminalTitle(null);
     }
 
     public FrameSnapshot? CaptureFrame(bool force = false)
@@ -714,7 +708,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
             switch (change)
             {
                 case SshTransportChange.Connecting:
-                    UpdateTabTitle(null);
+                    UpdateTerminalTitle(null);
                     Log(AppLangResources.Format(AppLangResourceKind.ConnectingToHost, Profile.EndpointSummary), LogLevel.Info);
                     if (state.IsConnecting)
                     {
@@ -726,7 +720,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
                     Log(AppLangResources.Format(AppLangResourceKind.ConnectedToHost, Profile.Name, Profile.EndpointSummary), LogLevel.Success);
                     break;
                 case SshTransportChange.Disconnected:
-                    UpdateTabTitle(null);
+                    UpdateTerminalTitle(null);
                     var disconnected = AppLangResources.Format(AppLangResourceKind.DisconnectedFromEndpoint, Profile.EndpointSummary);
                     WriteLocalAnsi($"\r\n\x1b[33m[Vesper] {disconnected}\x1b[0m\r\n");
                     break;
@@ -780,7 +774,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         WriteLocalAnsi($"\r\n\x1b[31m[Vesper] {failure}\x1b[0m\r\n");
     }
 
-    private void UpdateTabTitle(string? remoteOscTitle)
+    private void UpdateTerminalTitle(string? remoteOscTitle)
     {
         Title = remoteOscTitle.IsBlank() ? Profile.Name : $"{Profile.Name} · {remoteOscTitle.Trim()}";
     }
@@ -831,7 +825,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
 
         public void Bell() { }
 
-        public void TitleChanged(string title) => PostForCurrentStream(() => owner.UpdateTabTitle(title));
+        public void TitleChanged(string title) => PostForCurrentStream(() => owner.UpdateTerminalTitle(title));
 
         public void WorkingDirectoryChanged(string raw) { }
 

@@ -72,7 +72,13 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
     public bool ShowsTerminal => SelectedSection == SettingsSection.Terminal;
 
     [ObservableProperty]
+    public partial bool ShowsKnownHosts { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(KnownHostsCountLabel))]
     public partial IReadOnlyList<KnownHostEntry> KnownHosts { get; private set; } = [];
+
+    public string KnownHostsCountLabel => AppLangResources.Format(AppLangResourceKind.KnownHostsCount, KnownHosts.Count);
 
     [ObservableProperty]
     public partial string? SshError { get; private set; }
@@ -284,6 +290,7 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
 
     internal void RefreshLanguage()
     {
+        OnPropertyChanged(nameof(KnownHostsCountLabel));
         OnPropertyChanged(nameof(InterfaceFontTextSelector));
         OnPropertyChanged(nameof(TerminalFontTextSelector));
         OnPropertyChanged(nameof(TerminalColorSchemeTextSelector));
@@ -366,7 +373,18 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void SelectSection(SettingsSection section) => SelectedSection = section;
+    private void SelectSection(SettingsSection section)
+    {
+        ShowsKnownHosts = false;
+        SelectedSection = section;
+    }
+
+    [RelayCommand]
+    private void OpenKnownHosts()
+    {
+        RefreshKnownHosts();
+        ShowsKnownHosts = true;
+    }
 
     [RelayCommand]
     private void SaveAiSettings()

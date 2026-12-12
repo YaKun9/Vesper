@@ -1,12 +1,12 @@
 using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Styling;
 using TKCode.Arc;
 using TKCode.Arc.Localization;
 using TKCode.Terminal.Core;
+using Vesper.Localization;
 using Vesper.Services;
 using Vesper.Settings;
 using Vesper.ViewModels;
@@ -92,6 +92,11 @@ public partial class GlobalSettingsWindow : ArcWindow
         if (e is { Key: Key.Escape, Handled: false })
         {
             e.Handled = true;
+            if (DataContext is GlobalSettingsViewModel { ShowsKnownHosts: true } settings)
+            {
+                settings.SelectSectionCommand.Execute(SettingsSection.Terminal);
+                return;
+            }
             Close();
         }
     }
@@ -159,19 +164,17 @@ public partial class GlobalSettingsWindow : ArcWindow
         }
     }
 
-    private async void OnCopyFingerprint(object? sender, RoutedEventArgs e)
-    {
-        if (sender is Control { DataContext: KnownHostEntry entry } && Clipboard is { } clipboard)
-        {
-            await clipboard.SetTextAsync(entry.FingerprintSha256!);
-        }
-    }
-
     private async void OnRevokeHost(object? sender, RoutedEventArgs e)
     {
         if (sender is Control { DataContext: KnownHostEntry entry })
         {
-            await ((GlobalSettingsViewModel)DataContext!).RevokeHostAsync(entry);
+            var action = AppLangResources.Get(AppLangResourceKind.RevokeHostTrust);
+            var notice = AppLangResources.Format(AppLangResourceKind.RevokeHostTrustNotice, entry.Endpoint);
+            if (await Dialog.ConfirmAsync(this, action, notice, action, AppLangResources.Get(AppLangResourceKind.Cancel), isDanger: true))
+            {
+                // 确认期间记录可能已被替换，仍按用户看到的公钥和修订号撤销信任。
+                await ((GlobalSettingsViewModel)DataContext!).RevokeHostAsync(entry);
+            }
         }
     }
 

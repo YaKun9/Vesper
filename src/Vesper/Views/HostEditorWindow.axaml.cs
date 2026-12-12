@@ -32,6 +32,8 @@ public partial class HostEditorWindow : ArcWindow
 
     private void OnLanguageChanged(object? sender, LanguageChangedEventArgs e) => ViewModel.RefreshLanguage();
 
+    private void OnSelectGroup(object? sender, MenuEntryClickedEventArgs e) => ViewModel.Group = (string)e.Item!;
+
     private async void OnSelectPrivateKeyFile(object? sender, RoutedEventArgs e)
     {
         var button = (Button)sender!;
@@ -99,7 +101,7 @@ public partial class HostEditorWindow : ArcWindow
         }
     }
 
-    private void OnDelete(object? sender, RoutedEventArgs e)
+    private void OnDelete(object? sender, MenuEntryClickedEventArgs e)
     {
         if (ViewModel.Delete())
         {
@@ -109,7 +111,7 @@ public partial class HostEditorWindow : ArcWindow
 
     private void OnConnect(object? sender, RoutedEventArgs e) => Connect(forceNewTab: false);
 
-    private void OnConnectInNewTab(object? sender, RoutedEventArgs e) => Connect(forceNewTab: true);
+    private void OnConnectInNewTab(object? sender, MenuEntryClickedEventArgs e) => Connect(forceNewTab: true);
 
     private void Connect(bool forceNewTab)
     {
