@@ -3,18 +3,31 @@
 </h1>
 
 <p align="center">
-  <strong>An SSH workspace for Linux hosts, with built-in SFTP and an optional AI assistant</strong><br />
-  Windows · macOS · Linux
+  <strong>An SSH workspace for Linux hosts, with built-in SFTP and an optional AI assistant</strong>
+</p>
+
+<p align="center">
+  <img src="src/Vesper/Assets/vesper-app-icon.png" alt="" width="28" align="middle" />
+  <em>Vesper means “evening star.” A little company for late nights at the terminal.</em>
+</p>
+
+<p align="center">
+  <a href="https://github.com/YaKun9/Vesper/actions/workflows/ci.yml"><img src="https://github.com/YaKun9/Vesper/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://dotnet.microsoft.com/download/dotnet/11.0"><img src="https://img.shields.io/badge/.NET-11-512BD4?logo=dotnet&amp;logoColor=white" alt=".NET 11" /></a>
+  <a href="https://avaloniaui.net/"><img src="https://img.shields.io/badge/Avalonia-12-8B44AC" alt="Avalonia 12" /></a>
+  <a href="docs/development.en.md#publish-a-native-aot-build"><img src="https://img.shields.io/badge/Native_AOT-Enabled-0EA5E9" alt="Native AOT enabled" /></a>
+  <a href="docs/development.en.md#publish-a-native-aot-build"><img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-3F729B" alt="Windows, macOS and Linux" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-22A06B" alt="MIT License" /></a>
 </p>
 
 <p align="center">
   <a href="README.md">简体中文</a> · <strong>English</strong> &nbsp; | &nbsp;
-  <a href="#quick-start">Quick start</a> · <a href="docs/guide.en.md">User guide</a> · <a href="docs/development.en.md">Build and test</a>
+  <a href="#quick-start">Quick start</a> · <a href="docs/guide.en.md">User guide</a> · <a href="docs/development.en.md">Developer guide</a>
 </p>
 
-Ask the assistant to check Nginx on `edge-01`, then switch to `api-01` to compare logs. **The assistant stays on `edge-01`.** When it proposes reloading the service, you can review the host and the full command before deciding whether to run it.
-
 ![Vesper in dark mode with sample hosts. Nginx passes its configuration check in the terminal. The assistant is waiting for approval to reload the service on edge-01.](docs/images/workspace-en.png)
+
+Ask the assistant to check Nginx on `edge-01`, then switch to `api-01` to compare logs. **The assistant stays on `edge-01`.** When it proposes reloading the service, you can review the host and the full command before deciding whether to run it.
 
 ## Quick start
 
@@ -41,16 +54,3 @@ Select `+` in **SSH hosts**, enter your connection details, choose a password or
 Vesper collects no telemetry and never uploads crash reports automatically. It encrypts saved passwords, private key passphrases, and API keys locally. For private key files, it stores only the path.
 
 When you use AI, your questions and relevant terminal output, command results, or file contents go directly to the model service you configure. Vesper masks recognized secrets in tool results but can miss sensitive data. Choose a service authorized to receive your hosts’ data.
-
----
-
-<p align="center">
-  <img src="src/Vesper/Assets/vesper-app-icon.png" alt="" width="52" /><br />
-  <em>Vesper means “evening star.” A little company for late nights at the terminal.</em>
-</p>
-
-<p align="center">
-  <a href="docs/development.en.md">.NET 11 · Avalonia · Native AOT</a> &nbsp; · &nbsp;
-  <a href="https://github.com/YaKun9/Vesper/actions/workflows/ci.yml">CI</a> &nbsp; · &nbsp;
-  <a href="LICENSE">MIT License</a>
-</p>

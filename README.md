@@ -3,18 +3,31 @@
 </h1>
 
 <p align="center">
-  <strong>管理多台 Linux 主机的 SSH 工作台，内置 SFTP 和可选的 AI 排障助手</strong><br />
-  Windows · macOS · Linux
+  <strong>管理多台 Linux 主机的 SSH 工作台，内置 SFTP 和可选的 AI 排障助手</strong>
+</p>
+
+<p align="center">
+  <img src="src/Vesper/Assets/vesper-app-icon.png" alt="" width="28" align="middle" />
+  <em>Vesper 取意「晚星」。你在深夜守着服务器，愿这颗晚星也陪着你。</em>
+</p>
+
+<p align="center">
+  <a href="https://github.com/YaKun9/Vesper/actions/workflows/ci.yml"><img src="https://github.com/YaKun9/Vesper/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://dotnet.microsoft.com/download/dotnet/11.0"><img src="https://img.shields.io/badge/.NET-11-512BD4?logo=dotnet&amp;logoColor=white" alt=".NET 11" /></a>
+  <a href="https://avaloniaui.net/"><img src="https://img.shields.io/badge/Avalonia-12-8B44AC" alt="Avalonia 12" /></a>
+  <a href="docs/development.md#发布-native-aot-版本"><img src="https://img.shields.io/badge/Native_AOT-Enabled-0EA5E9" alt="已启用 Native AOT" /></a>
+  <a href="docs/development.md#发布-native-aot-版本"><img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-3F729B" alt="支持 Windows、macOS 和 Linux" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-22A06B" alt="MIT 许可证" /></a>
 </p>
 
 <p align="center">
   <strong>简体中文</strong> · <a href="README.en.md">English</a> &nbsp; | &nbsp;
-  <a href="#快速开始">快速开始</a> · <a href="docs/guide.md">使用指南</a> · <a href="docs/development.md">构建与测试</a>
+  <a href="#快速开始">快速开始</a> · <a href="docs/guide.md">使用指南</a> · <a href="docs/development.md">开发指南</a>
 </p>
 
-你让助手在 `edge-01` 上检查 Nginx，自己切到 `api-01` 对照日志。**助手仍在原来的会话里排查。** 当它提议重载服务时，你能先核对目标主机和完整命令，再决定是否执行。
-
 ![Vesper 深色工作区示例。终端显示 Nginx 配置检查通过，右侧助手正在等待批准重载 edge-01 上的服务。](docs/images/workspace-zh.png)
+
+你让助手在 `edge-01` 上检查 Nginx，自己切到 `api-01` 对照日志。**助手仍在原来的会话里排查。** 当它提议重载服务时，你能先核对目标主机和完整命令，再决定是否执行。
 
 ## 快速开始
 
@@ -41,16 +54,3 @@ dotnet run --project src/Vesper
 Vesper 不收集遥测数据，也不会自动上传崩溃报告。登录密码、私钥口令和 API 密钥在本机加密保存。对于私钥文件，Vesper 只记录路径。
 
 使用 AI 时，问题和排障所需的终端输出、命令结果或文件内容会直接发往你配置的模型服务。Vesper 会遮盖工具结果中能识别的敏感信息，仍可能有遗漏。请确认该服务有权接收主机数据。
-
----
-
-<p align="center">
-  <img src="src/Vesper/Assets/vesper-app-icon.png" alt="" width="52" /><br />
-  <em>Vesper 取意「晚星」。你在深夜守着服务器，愿这颗晚星也陪着你。</em>
-</p>
-
-<p align="center">
-  <a href="docs/development.md">.NET 11 · Avalonia · Native AOT</a> &nbsp; · &nbsp;
-  <a href="https://github.com/YaKun9/Vesper/actions/workflows/ci.yml">CI</a> &nbsp; · &nbsp;
-  <a href="LICENSE">MIT 许可证</a>
-</p>
