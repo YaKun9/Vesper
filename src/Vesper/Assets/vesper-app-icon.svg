@@ -1,38 +1,38 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
   <defs>
     <linearGradient id="tile" x2="0" y2="100%">
-      <stop stop-color="#FFFFFF"/>
-      <stop offset="1" stop-color="#F4F7FB"/>
+      <stop stop-color="#0E1525"/>
+      <stop offset="1" stop-color="#090E1A"/>
     </linearGradient>
     <linearGradient id="ear" x1="320" y1="225" x2="860" y2="730"
                     gradientUnits="userSpaceOnUse">
-      <stop stop-color="#345DF7"/>
-      <stop offset="1" stop-color="#264EE8"/>
+      <stop stop-color="#669AC2"/>
+      <stop offset="1" stop-color="#3F729B"/>
     </linearGradient>
     <linearGradient id="fur" x1="465" y1="474" x2="777" y2="944"
                     gradientUnits="userSpaceOnUse">
-      <stop stop-color="#3B63F6"/>
-      <stop offset=".56" stop-color="#345DF7"/>
-      <stop offset="1" stop-color="#264EE8"/>
+      <stop stop-color="#669AC2"/>
+      <stop offset=".56" stop-color="#4B80AA"/>
+      <stop offset="1" stop-color="#3F729B"/>
     </linearGradient>
     <linearGradient id="tail" x1="394" y1="791" x2="549" y2="1103"
                     gradientUnits="userSpaceOnUse">
-      <stop stop-color="#345DF7"/>
-      <stop offset="1" stop-color="#2350DF"/>
+      <stop stop-color="#669AC2"/>
+      <stop offset="1" stop-color="#3F729B"/>
     </linearGradient>
     <linearGradient id="fold" x1="478" y1="742" x2="557" y2="888"
                     gradientUnits="userSpaceOnUse">
-      <stop stop-color="#183DB7" stop-opacity=".16"/>
-      <stop offset=".52" stop-color="#183DB7" stop-opacity=".35"/>
-      <stop offset="1" stop-color="#183DB7" stop-opacity="0"/>
+      <stop stop-color="#1E3A5F" stop-opacity=".16"/>
+      <stop offset=".52" stop-color="#1E3A5F" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#1E3A5F" stop-opacity="0"/>
     </linearGradient>
     <filter id="tile-shadow" x="-10%" y="-10%" width="120%" height="125%">
-      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#0F172A" flood-opacity=".22"/>
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#090E1A" flood-opacity=".22"/>
     </filter>
   </defs>
 
   <g transform="translate(512 512) scale(.89) translate(-512 -512)">
-  <path fill="url(#tile)" stroke="#E2E8F0" stroke-width="1.5" filter="url(#tile-shadow)" d="
+  <path fill="url(#tile)" stroke="#223247" stroke-width="1.5" filter="url(#tile-shadow)" d="
     M 512 49
     C 685 49 742 49 792 56
     C 888 70 954 136 968 232
@@ -64,7 +64,7 @@
       C 975 608 931 661 883 682
       L 783 604 Z"/>
 
-    <path fill="#FFFFFF" d="
+    <path fill="#EEF3F9" d="
       M 418 610
       C 364 592 309 535 294 469
       C 280 406 293 327 316 291
@@ -110,7 +110,7 @@
       C 511 875 475 846 450 818
       C 425 796 407 756 404 714 Z"/>
 
-    <path fill="#FFFFFF" d="
+    <path fill="#EEF3F9" d="
       M 669 699
       C 657 637 618 603 567 602
       C 516 601 490 624 453 648
@@ -129,7 +129,7 @@
       C 747 613 721 645 711 700
       C 697 696 683 696 669 699 Z"/>
 
-    <path fill="#1B204A" d="
+    <path fill="#090E1A" d="
       M 528 678
       C 550 640 606 636 631 685
       C 635 692 636 697 632 700
@@ -156,7 +156,7 @@
       C 599 754 644 784 669 839
       C 639 856 608 869 580 881
       C 530 875 481 851 449 818 Z"/>
-    <path fill="#264EE8" d="
+    <path fill="#3F729B" d="
       M 659 819
       C 680 784 716 767 755 767
       C 808 767 864 800 891 850
@@ -175,7 +175,7 @@
       C 551 1113 438 1092 357 1036
       C 277 981 236 899 252 809
       C 253 801 254 795 256 790 Z"/>
-    <path fill="#FFFFFF" d="
+    <path fill="#EEF3F9" d="
       M 538 896
       C 594 877 654 842 718 823
       C 781 802 837 800 875 828
@@ -188,7 +188,7 @@
       C 581 943 605 915 634 891
       C 600 901 566 904 538 896 Z"/>
 
-    <path fill="#FBA918" d="
+    <path fill="#F2B249" d="
       M 799 208
       C 801 200 811 200 814 208
       C 824 236 831 245 860 254

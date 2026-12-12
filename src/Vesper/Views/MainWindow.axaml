@@ -3,6 +3,7 @@
                xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
                xmlns:loc="using:Vesper.Localization"
                xmlns:lucide="https://github.com/AIDotNet/TKCode.Arc/lucide"
+               xmlns:settings="using:Vesper.Settings"
                xmlns:views="using:Vesper.Views"
                xmlns:vm="using:Vesper.ViewModels"
                x:Class="Vesper.Views.MainWindow"
@@ -58,7 +59,11 @@
                                 Command="{Binding NewSessionTabCommand}">
                         <lucide:LucideIcon Kind="Plus" Size="15" />
                     </arc:Button>
-                    <TextBlock Text="{loc:AppLangResource AppTitle}" Margin="8,0,0,0"
+                    <PathIcon Data="{x:Static settings:VesperTheme.Glyph}"
+                              Width="15" Height="15" Margin="8,0,3,0" VerticalAlignment="Center"
+                              Foreground="{arc:ArcDesignTokenResource Foreground}"
+                              IsHitTestVisible="False" />
+                    <TextBlock Text="{loc:AppLangResource AppTitle}"
                                FontSize="{arc:ArcDesignTokenResource TypeBase}" FontWeight="Medium"
                                VerticalAlignment="Center" />
                 </StackPanel>

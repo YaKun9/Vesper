@@ -25,6 +25,7 @@ public static class AppSetup
                     .UseLanguages(LanguageTag.Parse(AppSettings.Current.Language), Languages)
                     .WithTheme(theme =>
                     {
+                        VesperTheme.Configure(theme);
                         InterfaceTypography.Configure(theme, AppSettings.Current);
                         theme.Compact()
                             .Appearance(AppSettings.Current.Appearance)

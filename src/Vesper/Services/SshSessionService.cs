@@ -791,9 +791,9 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
             "| | / / _ \\/ ___/ __ \\/ _ \\/ ___/\r\n" +
             "| |/ /  __(__  ) /_/ /  __/ /    \r\n" +
             "|___/\\___/____/ .___/\\___/_/     \r\n" +
-            "             /_/                 \x1b[0m\r\n\r\n" +
+            "             /_/                 \x1b[0m\r\n" +
             $"\x1b[90m{session}\x1b[0m\r\n" +
-            $"{hint}\r\n\r\n");
+            $"{hint}\r\n");
     }
 
     private async Task ReleaseCoreAfterIoAsync(Task closed)

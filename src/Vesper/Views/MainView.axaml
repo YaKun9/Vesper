@@ -5,6 +5,7 @@
              xmlns:lucide="https://github.com/AIDotNet/TKCode.Arc/lucide"
              xmlns:models="using:Vesper.Models"
              xmlns:services="using:Vesper.Services"
+             xmlns:settings="using:Vesper.Settings"
              xmlns:views="using:Vesper.Views"
              xmlns:vm="using:Vesper.ViewModels"
              x:Name="RootView"
@@ -24,6 +25,10 @@
                 <StackPanel HorizontalAlignment="Center"
                             VerticalAlignment="Center"
                             Spacing="10">
+                    <PathIcon Data="{x:Static settings:VesperTheme.Glyph}"
+                              Width="32" Height="32" HorizontalAlignment="Center"
+                              Foreground="{arc:ArcDesignTokenResource Foreground}"
+                              Opacity="0.2" IsHitTestVisible="False" />
                     <TextBlock Text="{loc:AppLangResource NoTerminalTabs}"
                                HorizontalAlignment="Center"
                                Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
@@ -93,15 +98,12 @@
                                 </Style>
                                 <Style Selector="Ellipse.host-status-dot">
                                     <Setter Property="Fill" Value="{arc:ArcDesignTokenResource TextMuted}" />
-                                    <Setter Property="Opacity" Value="0.4" />
                                 </Style>
                                 <Style Selector="Ellipse.host-status-dot.online">
                                     <Setter Property="Fill" Value="{arc:ArcDesignTokenResource Success}" />
-                                    <Setter Property="Opacity" Value="1" />
                                 </Style>
                                 <Style Selector="Ellipse.host-status-dot.pending">
                                     <Setter Property="Fill" Value="{arc:ArcDesignTokenResource Warning}" />
-                                    <Setter Property="Opacity" Value="1" />
                                 </Style>
                             </DockPanel.Styles>
 
@@ -207,6 +209,10 @@
                                                             </MultiBinding>
                                                         </ToolTip.Tip>
                                                     </Button>
+                                                    <Border Grid.ColumnSpan="2" Width="2" Margin="0,4" CornerRadius="1"
+                                                            HorizontalAlignment="Left" VerticalAlignment="Stretch"
+                                                            Background="{arc:ArcDesignTokenResource Accent}"
+                                                            IsVisible="{Binding IsActive}" IsHitTestVisible="False" />
                                                     <arc:Checkbox IsVisible="{Binding IsBatchMode}" Margin="7,4,0,4"
                                                                   VerticalAlignment="Center" IsChecked="{Binding IsSelected, Mode=TwoWay}"
                                                                   AutomationProperties.Name="{Binding Profile.Name}" />
@@ -253,7 +259,9 @@
                     <arc:DockDocumentArea Size="78" />
 
                     <arc:DockGroup Size="22" MinSize="96">
+                        <!-- 自动隐藏的浮层使用 SurfaceRaised，固定日志底色以保持 WarningSubtle 合成后的文字对比度。 -->
                         <arc:DockPane x:Name="LogsPane" Id="logs" Title="{loc:AppLangResource OpsLogs}"
+                                      Background="{arc:ArcDesignTokenResource Surface}"
                                       Icon="{x:Static arc:ArcIcons.List}" PreferredSide="Bottom" PreferredSize="180">
                             <DockPanel Margin="8,6">
                                 <DockPanel.Styles>
@@ -288,9 +296,6 @@
                                     </Style>
                                     <Style Selector="TextBlock.log-header.success">
                                         <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource Success}" />
-                                    </Style>
-                                    <Style Selector="TextBlock.log-header.warning">
-                                        <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource Warning}" />
                                     </Style>
                                     <Style Selector="TextBlock.log-header.error">
                                         <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource Danger}" />
@@ -341,7 +346,6 @@
                                                             <TextBlock Grid.Column="1"
                                                                        Classes="log-header"
                                                                        Classes.success="{Binding IsSuccess}"
-                                                                       Classes.warning="{Binding IsWarning}"
                                                                        Classes.error="{Binding IsError}"
                                                                        Classes.agent="{Binding IsAgent}"
                                                                        Text="{Binding Header}"
@@ -459,6 +463,7 @@
                                                 HorizontalAlignment="Center"
                                                 Background="{arc:ArcDesignTokenResource AccentSubtle}">
                                             <lucide:LucideIcon Kind="Server" Size="19"
+                                                               Foreground="{arc:ArcDesignTokenResource Accent}"
                                                                HorizontalAlignment="Center"
                                                                VerticalAlignment="Center" />
                                         </Border>
@@ -756,7 +761,7 @@
 
                             <Border x:Name="AgentComposer" Grid.Row="3"
                                     Classes="agent-composer"
-                                    Background="{arc:ArcDesignTokenResource Surface}"
+                                    Background="{arc:ArcDesignTokenResource SurfaceRaised}"
                                     BorderThickness="1"
                                     CornerRadius="{arc:ArcDesignTokenResource RadiusPanel}"
                                     Padding="4">

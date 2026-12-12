@@ -8,15 +8,15 @@ internal static class TerminalColorSchemes
 {
     internal const string FollowApp = nameof(FollowApp);
 
-    private static readonly TerminalColors _appLight = Create(ColorScheme.Light, 0x24292F, 0xFAFBFC, 0x0550AE,
+    private static readonly TerminalColors _appLight = Create(ColorScheme.Light, 0x0E1525, 0xFFFFFF, 0x3F729B,
         [
             0x24292F, 0xB4232A, 0x116329, 0x755500, 0x0550AE, 0x7442A6, 0x006B73, 0x54606D,
             0x5D6875, 0xA40E26, 0x1A7036, 0x805700, 0x075ABD, 0x813BA2, 0x006D79, 0x414B56
         ]);
 
-    private static readonly TerminalColors _appDark = Create(ColorScheme.Dark, 0xE6EDF3, 0x11151C, 0x79C0FF,
+    private static readonly TerminalColors _appDark = Create(ColorScheme.Dark, 0xEEF3F9, 0x0E1525, 0x80A7C7,
         [
-            0x76808D, 0xFF7B72, 0x7EE787, 0xEAC55F, 0x79C0FF, 0xD2A8FF, 0x56D4DD, 0xCDD7E2,
+            0x788290, 0xFF7B72, 0x7EE787, 0xEAC55F, 0x79C0FF, 0xD2A8FF, 0x56D4DD, 0xCDD7E2,
             0x9AA7B6, 0xFFA198, 0xAFF5B4, 0xF8DE8A, 0xA5D6FF, 0xE2C5FF, 0x92E5EB, 0xF0F6FC
         ]);
 

@@ -33,7 +33,7 @@
             <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource Foreground}" />
         </Style>
         <Style Selector="Border.settings-card">
-            <Setter Property="Background" Value="{arc:ArcDesignTokenResource SurfaceMuted}" />
+            <Setter Property="Background" Value="{arc:ArcDesignTokenResource Surface}" />
             <Setter Property="BorderBrush" Value="{arc:ArcDesignTokenResource BorderSubtle}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="{arc:ArcDesignTokenResource RadiusPanel}" />
@@ -66,7 +66,7 @@
         </Style>
     </arc:ArcWindow.Styles>
 
-    <Grid ColumnDefinitions="180,*" Background="{arc:ArcDesignTokenResource Surface}">
+    <Grid ColumnDefinitions="180,*" Background="{arc:ArcDesignTokenResource Background}">
         <Border Background="{arc:ArcDesignTokenResource SurfaceMuted}"
                 BorderBrush="{arc:ArcDesignTokenResource BorderSubtle}"
                 BorderThickness="0,0,1,0">
