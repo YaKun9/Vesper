@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+             xmlns:lucide="https://github.com/AIDotNet/TKCode.Arc/lucide"
              xmlns:loc="using:Vesper.Localization"
              xmlns:term="clr-namespace:TKCode.Terminal.Avalonia;assembly=TKCode.Arc.Terminal"
              xmlns:views="using:Vesper.Views"
@@ -13,7 +14,7 @@
                 Background="{arc:ArcDesignTokenResource SurfaceMuted}"
                 BorderThickness="0,0,0,1"
                 BorderBrush="{arc:ArcDesignTokenResource BorderSubtle}">
-            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="6">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
                 <arc:Badge Size="Small"
                            CornerRadius="{arc:ArcDesignTokenResource RadiusControl}"
                            Tone="{Binding ConnectionBadgeTone}"
@@ -50,6 +51,17 @@
                             Size="Small"
                             Focusable="False"
                             Command="{Binding ClearTerminalCommand}" />
+                <arc:Button Grid.Column="5"
+                            AutomationProperties.Name="{loc:AppLangResource FilesTitle}"
+                            ToolTip.Tip="{loc:AppLangResource FilesTitle}"
+                            Variant="Ghost"
+                            Size="Small"
+                            Width="{arc:ArcDesignTokenResource ControlSizeSM}"
+                            Padding="0"
+                            IsEnabled="{Binding IsConnected}"
+                            Click="OnOpenFiles">
+                    <lucide:LucideIcon Kind="FolderOpen" Size="16" />
+                </arc:Button>
             </Grid>
         </Border>
 

@@ -12,6 +12,7 @@
 
     <ItemGroup>
         <AvaloniaResource Include="Assets\vesper-app-icon.png" />
+        <None Update="Assets/vesper-fonts.conf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="$([MSBuild]::IsOSPlatform('Linux')) Or $(RuntimeIdentifier.StartsWith('linux-'))" />
     </ItemGroup>
 
     <ItemGroup>
@@ -35,5 +36,8 @@
         <PackageReference Include="TKCode.Arc.Icons.Lucide" />
         <PackageReference Include="TKCode.Arc.Markdown" />
         <PackageReference Include="TKCode.Arc.Terminal" />
+    </ItemGroup>
+    <ItemGroup>
+        <InternalsVisibleTo Include="Vesper.Tests" />
     </ItemGroup>
 </Project>

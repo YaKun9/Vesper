@@ -114,7 +114,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
 
     public bool CanConnect => !IsConnecting && !_disposed;
 
-    public bool CanDisconnect => IsConnected || IsConnecting;
+    public bool CanDisconnect => IsConnected || IsConnecting || WaitingAttempt > 0;
     public string EndpointSummary => Profile.EndpointSummary;
 
     public string ConnectionStateText
@@ -126,6 +126,11 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
                 return AppLangResources.Get(AppLangResourceKind.Connecting);
             }
 
+            if (WaitingAttempt > 0)
+            {
+                return AppLangResources.Format(AppLangResourceKind.AutoReconnectWaiting, WaitingAttempt, SshReconnectPlan.Limit);
+            }
+
             var kind = IsConnected ? AppLangResourceKind.Connected : AppLangResourceKind.Disconnected;
             return AppLangResources.Get(kind);
         }
@@ -135,7 +140,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     {
         get
         {
-            if (IsConnecting)
+            if (IsConnecting || WaitingAttempt > 0)
             {
                 return BadgeTone.Warning;
             }
@@ -193,6 +198,12 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     public string PendingApprovalReason => PendingApproval?.Reason ?? string.Empty;
     public bool IsPendingApprovalHighRisk => PendingApproval?.RiskLevel == AppLangResourceKind.HighRisk;
     public bool CanInjectPendingApproval => PendingApproval is { } item && !item.CommandPreview.Any(char.IsControl);
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ConnectionStateText))]
+    [NotifyPropertyChangedFor(nameof(ConnectionBadgeTone))]
+    [NotifyPropertyChangedFor(nameof(CanDisconnect))]
+    internal partial int WaitingAttempt { get; set; }
+
     internal AgentSession? AgentSession
     {
         get { lock (_agentLock) { return _agentSession; } }
@@ -221,6 +232,9 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         Profile.PrivateKeyPath = updated.PrivateKeyPath;
         Profile.PrivateKeyPassphrase = updated.PrivateKeyPassphrase;
         Profile.LegacyCredential = updated.LegacyCredential;
+        Profile.AutoReconnect = updated.AutoReconnect;
+        _transport.ConfigureReconnect(Profile.Clone(), _settings.SshKeepAliveSeconds);
+        RefreshConnectionState();
         OnPropertyChanged(nameof(HostName));
         UpdateTabTitle(null);
     }
@@ -481,7 +495,17 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         return new ValueTask(_closeTask);
     }
 
+    internal SftpWorkspace? OpenFiles() => _transport.OpenFiles();
+
     internal bool HasSameTarget(HostProfile profile) => Profile.HasSameTarget(profile);
+
+    // 原主机被删除或换址时保留已连接的标签页，但不再使用旧目标的凭据自动发起连接。
+    internal void DisableAutoReconnect()
+    {
+        Profile.AutoReconnect = false;
+        _transport.ConfigureReconnect(Profile.Clone(), _settings.SshKeepAliveSeconds);
+        RefreshConnectionState();
+    }
 
     internal void RegisterAgentTurn(CancellationTokenSource turn)
     {
@@ -659,6 +683,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         Dispatcher.UIThread.InvokeOrPost(() =>
         {
             var state = _transport.State;
+            WaitingAttempt = state.WaitingAttempt;
             IsConnecting = state.IsConnecting;
             IsConnected = state.IsConnected;
         });
@@ -727,6 +752,16 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
                     break;
                 case SshTransportChange.ResizeFailed:
                     Log(AppLangResources.Format(AppLangResourceKind.TerminalResizeFailed, error!.Message), LogLevel.Warning);
+                    break;
+                case SshTransportChange.RetryScheduled when state.WaitingAttempt > 0:
+                    var attempt = state.WaitingAttempt;
+                    Log(AppLangResources.Format(AppLangResourceKind.AutoReconnectScheduled, SshReconnectPlan.DelaySeconds(attempt), attempt, SshReconnectPlan.Limit), LogLevel.Info);
+                    break;
+                case SshTransportChange.RetryExhausted:
+                    Log(AppLangResources.Get(AppLangResourceKind.AutoReconnectExhausted), LogLevel.Warning);
+                    break;
+                case SshTransportChange.RetryStopped:
+                    Log(AppLangResources.Get(AppLangResourceKind.AutoReconnectStopped), LogLevel.Info);
                     break;
                 case SshTransportChange.ReadInterrupted:
                     var reason = error is HostKeyChangedException ? AppLangResources.Get(AppLangResourceKind.HostKeyChanged) : error!.Message;

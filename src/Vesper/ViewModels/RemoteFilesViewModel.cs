@@ -1,0 +1,339 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Vesper.Localization;
+using Vesper.Models;
+using Vesper.Services;
+using Vesper.Settings;
+using static Vesper.Localization.AppLangResourceKind;
+
+namespace Vesper.ViewModels;
+
+/// <summary>
+/// 文件窗口只使用打开时的 SFTP 工作区。切换标签页或同一标签重新连接都不能替换它。
+/// </summary>
+internal sealed partial class RemoteFilesViewModel : ObservableObject
+{
+    private readonly SftpWorkspace _workspace;
+    private readonly MainViewModel _main;
+    private CancellationTokenSource? _operation;
+    private RemoteText? _document;
+    private string _directory;
+    private bool _closed;
+
+    internal RemoteFilesViewModel(SshSessionService session, SftpWorkspace workspace, MainViewModel main)
+    {
+        Session = session;
+        Endpoint = session.EndpointSummary;
+        _workspace = workspace;
+        _main = main;
+        _directory = workspace.Home;
+        Address = _directory;
+    }
+
+    public string Endpoint { get; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCurrentAddress))]
+    public partial string Address { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEmpty))]
+    [NotifyPropertyChangedFor(nameof(CountLabel))]
+    public partial IReadOnlyList<RemoteEntry> Entries { get; private set; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanManage))]
+    [NotifyPropertyChangedFor(nameof(CanRead))]
+    [NotifyPropertyChangedFor(nameof(CanOpen))]
+    public partial RemoteEntry? Selected { get; set; }
+
+    [ObservableProperty]
+    public partial string Permissions { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDirty))]
+    public partial string Text { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEmpty))]
+    public partial bool IsBusy { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEmpty))]
+    public partial bool HasError { get; private set; }
+
+    [ObservableProperty]
+    public partial string Status { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCurrentAddress))]
+    public partial bool IsExpired { get; private set; }
+
+    public bool HasCurrentAddress => !IsExpired && _directory == Address;
+    public bool IsEditing => _document is not null;
+    public string DocumentPath => _document?.Path ?? string.Empty;
+    public bool IsDirty => _document is not null && _document.Text != Text;
+    public bool IsEmpty => !IsBusy && !HasError && Entries.Count == 0;
+    public bool CanRead => Selected is { IsFile: true, IsLink: false };
+    public bool CanManage => CanOpen && Selected?.Permissions.Length == 3;
+    public bool CanOpen => Selected is { IsDirectory: true, IsLink: false } || (CanRead && Selected?.Permissions.Length == 3);
+    public string CountLabel => AppLangResources.Format(FilesCount, Entries.Count);
+
+    internal SshSessionService Session { get; }
+
+    internal bool IsBoundTo(SftpWorkspace workspace) => ReferenceEquals(workspace, _workspace);
+
+    internal void RefreshLanguage() => OnPropertyChanged(nameof(CountLabel));
+
+    internal void Close()
+    {
+        _closed = true;
+        Cancel();
+    }
+
+    internal void CheckConnection()
+    {
+        if (!_workspace.IsCurrent)
+        {
+            IsExpired = true;
+            Cancel();
+            SetError(FilesExpired);
+        }
+    }
+
+    internal async Task OpenAsync()
+    {
+        if (Selected is not { } entry || !CanOpen)
+        {
+            return;
+        }
+        if (entry.IsDirectory)
+        {
+            await NavigateAsync(entry.Path);
+            return;
+        }
+
+        await RunAsync(async ct =>
+        {
+            var document = await _workspace.OpenTextAsync(entry.Path, ct);
+            ct.ThrowIfCancellationRequested();
+            SetDocument(document);
+            Status = string.Empty;
+        });
+    }
+
+    internal Task SaveAsync()
+    {
+        if (_document is not { } document || !IsDirty)
+        {
+            return Task.CompletedTask;
+        }
+        return RunAsync(async ct =>
+        {
+            SetDocument(await _workspace.SaveTextAsync(document, Text, ct));
+            Status = AppLangResources.Get(FilesSaved);
+        });
+    }
+
+    internal async Task ExitEditorAsync()
+    {
+        if (!IsBusy)
+        {
+            SetDocument(null);
+            await RefreshAsync();
+        }
+    }
+
+    internal Task SetPermissionsAsync(RemoteEntry entry, string mode)
+    {
+        return RunAsync(async ct =>
+        {
+            await _workspace.SetPermissionsAsync(entry.Path, mode, ct);
+            await LoadAsync(_directory, ct);
+            Status = AppLangResources.Get(FilesModeChanged);
+        });
+    }
+
+    internal async Task<bool> AnalyzeAsync(RemoteEntry entry, AiSettings confirmedService)
+    {
+        if (!ReferenceEquals(confirmedService, AppSettings.Current.Ai))
+        {
+            SetError(LogAnalysisSettingsChanged);
+            return false;
+        }
+
+        var sent = false;
+        await RunAsync(async ct =>
+        {
+            try
+            {
+                await _main.AnalyzeRemoteLogAsync(Session, _workspace, entry.Path, ct);
+                sent = true;
+                Status = AppLangResources.Get(FilesAnalysisSent);
+            }
+            catch (InvalidOperationException ex)
+            {
+                // 仅显示助手给出的本地化前置条件错误，不输出远程文件内容或底层异常。
+                HasError = true;
+                Status = ex.Message;
+            }
+        });
+        return sent;
+    }
+
+    internal Task UploadAsync(IReadOnlyList<string> paths)
+    {
+        return RunAsync(async ct =>
+        {
+            foreach (var path in paths)
+            {
+                ct.ThrowIfCancellationRequested();
+                var name = Path.GetFileName(path);
+                Status = AppLangResources.Format(FilesUploading, name);
+                await using var source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, true);
+                await _workspace.UploadAsync(source, SftpWorkspace.Join(_directory, name), ct);
+            }
+            await LoadAsync(_directory, ct);
+            Status = AppLangResources.Format(FilesUploaded, paths.Count);
+        });
+    }
+
+    internal Task DownloadAsync(RemoteEntry entry, string destination)
+    {
+        return RunAsync(async ct =>
+        {
+            Status = AppLangResources.Format(FilesDownloading, entry.Name);
+            // 仅提交完整文件。临时文件与目标同目录，取消、断线、目标已存在时均不触及原文件。
+            if (File.Exists(destination))
+            {
+                throw new RemoteFileException(RemoteFileFailure.AlreadyExists);
+            }
+            var temporary = Path.Combine(Path.GetDirectoryName(destination)!, $".vesper-{Guid.NewGuid():N}.tmp");
+            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None, Options = FileOptions.Asynchronous };
+            if (!OperatingSystem.IsWindows())
+            {
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            }
+            var output = new FileStream(temporary, options);
+            try
+            {
+                await using (output)
+                {
+                    await _workspace.DownloadAsync(entry.Path, output, ct);
+                }
+                ct.ThrowIfCancellationRequested();
+                File.Move(temporary, destination);
+            }
+            catch
+            {
+                File.Delete(temporary);
+                throw;
+            }
+            Status = AppLangResources.Get(FilesDownloaded);
+        });
+    }
+
+    internal void SetError(AppLangResourceKind kind)
+    {
+        HasError = true;
+        Status = AppLangResources.Get(kind);
+    }
+
+    [RelayCommand]
+    internal Task RefreshAsync() => NavigateAsync(_directory);
+
+    [RelayCommand]
+    private void Cancel() => _operation?.Cancel();
+
+    [RelayCommand]
+    private Task GoAsync() => NavigateAsync(Address);
+
+    [RelayCommand]
+    private Task HomeAsync() => NavigateAsync(_workspace.Home);
+
+    [RelayCommand]
+    private Task ParentAsync() => NavigateAsync(SftpWorkspace.Parent(_directory));
+
+    private Task NavigateAsync(string path)
+    {
+        return RunAsync(async ct =>
+        {
+            Status = AppLangResources.Get(FilesLoading);
+            await LoadAsync(path, ct);
+            Status = string.Empty;
+        });
+    }
+
+    private async Task LoadAsync(string path, CancellationToken ct)
+    {
+        var entries = await _workspace.ListAsync(path, ct);
+        ct.ThrowIfCancellationRequested();
+        var previous = Selected?.Path;
+        _directory = path;
+        Address = path;
+        OnPropertyChanged(nameof(HasCurrentAddress));
+        Entries = entries;
+        Selected = entries.FirstOrDefault(item => item.Path == previous);
+    }
+
+    private void SetDocument(RemoteText? document)
+    {
+        _document = document;
+        Text = document?.Text ?? string.Empty;
+        OnPropertyChanged(nameof(DocumentPath));
+        OnPropertyChanged(nameof(IsEditing));
+        OnPropertyChanged(nameof(IsDirty));
+    }
+
+    private async Task RunAsync(Func<CancellationToken, Task> action)
+    {
+        if (IsBusy || _closed)
+        {
+            return;
+        }
+        CheckConnection();
+        if (IsExpired)
+        {
+            return;
+        }
+        IsBusy = true;
+        HasError = false;
+        Status = AppLangResources.Get(FilesWorking);
+        using var operation = _operation = new CancellationTokenSource();
+        try
+        {
+            await action(operation.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            Status = AppLangResources.Get(FilesCanceled);
+        }
+        catch (RemoteFileException ex)
+        {
+            SetError(ex.Failure switch
+            {
+                RemoteFileFailure.Disconnected => FilesExpired,
+                RemoteFileFailure.AlreadyExists => FilesNoOverwrite,
+                RemoteFileFailure.NotText => FilesNotText,
+                RemoteFileFailure.TooLarge => FilesTooLarge,
+                RemoteFileFailure.Changed => FilesChanged,
+                RemoteFileFailure.InvalidPermissions => FilesModeHint,
+                RemoteFileFailure.UnsupportedType => FilesUnsupported,
+                RemoteFileFailure.InvalidPath => FilesInvalidPath,
+                _ => FilesOperationFailed,
+            });
+        }
+        catch (Exception)
+        {
+            SetError(FilesOperationFailed);
+        }
+        finally
+        {
+            _operation = null;
+            IsBusy = false;
+            CheckConnection();
+        }
+    }
+
+    partial void OnSelectedChanged(RemoteEntry? value) => Permissions = value?.Permissions ?? string.Empty;
+}

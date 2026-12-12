@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <IsPackable>false</IsPackable>
+        <IsTestProject>true</IsTestProject>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="../../src/Vesper/Vesper.csproj" />
+        <PackageReference Include="Avalonia.Headless.XUnit" />
+        <PackageReference Include="Microsoft.NET.Test.Sdk" />
+        <PackageReference Include="xunit.v3" />
+        <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+        <Using Include="Xunit" />
+        <Using Include="Avalonia.Headless.XUnit" />
+        <None Update="loopback_host.py" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+</Project>

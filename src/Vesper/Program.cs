@@ -12,6 +12,7 @@ internal static class Program
         RegisterCrashHandlers();
         try
         {
+            LinuxFonts.Configure();
             BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         }
         catch (Exception ex)

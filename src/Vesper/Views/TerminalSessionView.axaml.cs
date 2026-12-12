@@ -2,12 +2,15 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using TKCode.Terminal.Avalonia;
 using TKCode.Terminal.Core;
+using Vesper.Localization;
 using Vesper.Services;
 using Vesper.Settings;
+using Vesper.ViewModels;
 
 namespace Vesper.Views;
 
@@ -42,6 +45,31 @@ public partial class TerminalSessionView : UserControl
         AppSettings.Current.TerminalAppearanceChanged -= ApplyTerminalAppearance;
         UnbindSession();
         base.OnDetachedFromVisualTree(e);
+    }
+
+    private async void OnOpenFiles(object? sender, RoutedEventArgs e)
+    {
+        if (_session is not { } session || TopLevel.GetTopLevel(this) is not Window owner)
+        {
+            return;
+        }
+        if (session.OpenFiles() is not { } workspace)
+        {
+            await TKCode.Arc.Dialog.ShowAsync(this, AppLangResources.Get(AppLangResourceKind.FilesTitle), null, AppLangResources.Get(AppLangResourceKind.FilesUnavailable));
+            return;
+        }
+        foreach (var opened in owner.OwnedWindows.OfType<RemoteFilesWindow>())
+        {
+            if (opened.DataContext is RemoteFilesViewModel files && files.IsBoundTo(workspace))
+            {
+                opened.Activate();
+                return;
+            }
+        }
+
+        var main = App.Services.GetRequiredService<MainViewModel>();
+        var browser = new RemoteFilesWindow { DataContext = new RemoteFilesViewModel(session, workspace, main) };
+        browser.Show(owner);
     }
 
     private void OnDataContextChanged(object? sender, EventArgs e) => BindSession(DataContext as SshSessionService);

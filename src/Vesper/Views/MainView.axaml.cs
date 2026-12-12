@@ -113,6 +113,7 @@ public partial class MainView : UserControl
     {
         SyncActivityBar();
         _vm?.RefreshAgentSlashLanguage();
+        _vm?.HostList.RefreshLanguage();
     }
 
     private void OnDataContextChanged(object? sender, EventArgs e)

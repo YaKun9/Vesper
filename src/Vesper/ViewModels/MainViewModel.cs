@@ -39,6 +39,7 @@ public sealed partial class MainViewModel : ObservableObject
         _agent = agent;
 
         _hosts = [.. AppSettings.Current.Hosts];
+        HostList = new HostListViewModel(sessionManager, _hosts, PersistHostsAndVault);
         _selectedHost = _hosts.FirstOrDefault();
         SessionManager.PropertyChanged += OnSessionManagerPropertyChanged;
         SessionManager.CreateSession(_selectedHost ?? new HostProfile(), activate: true);
@@ -46,23 +47,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public SessionManager SessionManager { get; }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(FilteredHosts))]
-    public partial string HostSearch { get; set; } = string.Empty;
-
-    public IEnumerable<HostProfile> FilteredHosts
-    {
-        get
-        {
-            var search = HostSearch.Trim();
-            return _hosts.Where(host =>
-            {
-                return host.Name.ContainsIgnoreCase(search) ||
-                    host.Tag.ContainsIgnoreCase(search) ||
-                    host.Host.ContainsIgnoreCase(search);
-            });
-        }
-    }
+    public HostListViewModel HostList { get; }
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SendAgentPromptCommand))]
@@ -78,6 +63,11 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsAgentSlashMenuOpen => AgentSlashSuggestions.Count > 0;
 
     public string AgentSlashError => _agentSlashError?.GetErrorText() ?? string.Empty;
+
+    internal Task AnalyzeRemoteLogAsync(SshSessionService session, SftpWorkspace workspace, string path, CancellationToken ct)
+    {
+        return RemoteLogAnalysis.StartAsync(SessionManager, session, workspace, path, ct);
+    }
 
     internal void RefreshAgentSlashSuggestions(AgentSlashCommand? selected = null)
     {
@@ -105,7 +95,11 @@ public sealed partial class MainViewModel : ObservableObject
 
     internal HostEditorViewModel CreateHostEditor(HostProfile? host)
     {
-        var draft = host ?? new HostProfile { Name = AppLangResources.Format(AppLangResourceKind.NumberedHostName, _hosts.Count + 1) };
+        var draft = host ?? new HostProfile
+        {
+            Name = AppLangResources.Format(AppLangResourceKind.NumberedHostName, _hosts.Count + 1),
+            Group = HostList.SelectedGroup?.Name ?? string.Empty,
+        };
         return new(this, host, draft);
     }
 
@@ -128,16 +122,23 @@ public sealed partial class MainViewModel : ObservableObject
             return false;
         }
 
-        if (original is not null && original.LegacyCredential.IsNotEmpty())
+        if (original is not null)
         {
-            foreach (var session in SessionManager.Sessions.Where(s => s.HasSameTarget(host)))
+            foreach (var session in SessionManager.Sessions.Where(s => s.HasSameTarget(original)))
             {
-                session.RefreshSameTargetCredentials(host);
+                if (session.HasSameTarget(host))
+                {
+                    session.RefreshSameTargetCredentials(host);
+                }
+                else
+                {
+                    session.DisableAutoReconnect();
+                }
             }
         }
 
         _selectedHost = host;
-        OnPropertyChanged(nameof(FilteredHosts));
+        HostList.Reload(_hosts);
         SessionManager.AppendLog(AppLangResources.Get(AppLangResourceKind.LogSourceHosts), AppLangResources.Format(AppLangResourceKind.HostSaved, host.Name, host.EndpointSummary), LogLevel.Success);
         return true;
     }
@@ -149,12 +150,16 @@ public sealed partial class MainViewModel : ObservableObject
             return false;
         }
 
+        foreach (var session in SessionManager.Sessions.Where(s => s.HasSameTarget(host)))
+        {
+            session.DisableAutoReconnect();
+        }
         if (_selectedHost == host)
         {
             _selectedHost = _hosts.FirstOrDefault();
         }
 
-        OnPropertyChanged(nameof(FilteredHosts));
+        HostList.Reload(_hosts);
         SessionManager.AppendLog(AppLangResources.Get(AppLangResourceKind.LogSourceHosts), AppLangResources.Format(AppLangResourceKind.HostDeleted, host.Name), LogLevel.Info);
         return true;
     }
@@ -464,6 +469,7 @@ public sealed partial class MainViewModel : ObservableObject
             // 先更新内存列表以触发凭据库与配置两阶段提交；任一步骤失败则回滚内存引用保持一致。
             AppSettings.Current.Save();
             _hosts = hosts;
+            _selectedHost = hosts.FirstOrDefault(h => h.Id == _selectedHost?.Id) ?? _selectedHost;
             return true;
         }
         catch (Exception ex)

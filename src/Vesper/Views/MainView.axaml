@@ -48,7 +48,7 @@
                                            Size="Small"
                                            Placeholder="{loc:AppLangResource SearchHosts}"
                                            ToolTip.Tip="{loc:AppLangResource SearchHostsHint}"
-                                           Text="{Binding HostSearch}" />
+                                           Text="{Binding HostList.Search}" />
                                 <arc:Button Grid.Column="1"
                                             Variant="Secondary"
                                             Size="Small"
@@ -62,28 +62,86 @@
                                 </arc:Button>
                             </Grid>
 
+                            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6" Spacing="6">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                    <arc:Select Size="Small" Classes="field-value"
+                                                ItemsSource="{Binding HostList.Groups}"
+                                                SelectedItem="{Binding HostList.SelectedGroup, Mode=TwoWay}"
+                                                Placeholder="{loc:AppLangResource HostsAllGroups}"
+                                                AutomationProperties.Name="{loc:AppLangResource HostGroup}" />
+                                    <arc:Button Grid.Column="1" Variant="Secondary" Size="Small"
+                                                Command="{Binding HostList.ToggleBatchCommand}"
+                                                Content="{Binding HostList.BatchLabel}" />
+                                </Grid>
+                                <StackPanel IsVisible="{Binding HostList.IsBatchMode}" Spacing="4">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                                        <TextBlock Text="{Binding HostList.SelectionLabel}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center" />
+                                        <arc:Button Grid.Column="1" Variant="Text" Size="Small" Padding="4,0"
+                                                    IsEnabled="{Binding !HostList.IsEmpty}"
+                                                    Command="{Binding HostList.ToggleVisibleCommand}"
+                                                    Content="{Binding HostList.SelectLabel}" />
+                                    </Grid>
+                                    <StackPanel IsEnabled="{Binding HostList.HasSelection}" Spacing="4">
+                                        <Grid ColumnDefinitions="*,*" ColumnSpacing="4">
+                                            <arc:Button Variant="Secondary" Size="Small" Padding="2,0"
+                                                        Content="{loc:AppLangResource Connect}"
+                                                        ToolTip.Tip="{loc:AppLangResource HostsBatchConnect}"
+                                                        AutomationProperties.Name="{loc:AppLangResource HostsBatchConnect}"
+                                                        Command="{Binding HostList.ConnectSelectedCommand}" />
+                                            <arc:Button Grid.Column="1" Variant="Secondary" Size="Small" Padding="2,0"
+                                                        Content="{loc:AppLangResource Disconnect}"
+                                                        ToolTip.Tip="{loc:AppLangResource HostsBatchDisconnect}"
+                                                        AutomationProperties.Name="{loc:AppLangResource HostsBatchDisconnect}"
+                                                        Command="{Binding HostList.DisconnectSelectedCommand}" />
+                                        </Grid>
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                                            <arc:Input Size="Small" Classes="field-value"
+                                                       Placeholder="{loc:AppLangResource HostsDestination}"
+                                                       AutomationProperties.Name="{loc:AppLangResource HostsDestination}"
+                                                       Text="{Binding HostList.Destination}" />
+                                            <arc:Button Grid.Column="1" Variant="Secondary" Size="Small"
+                                                        IsEnabled="{Binding HostList.HasDestination}"
+                                                        Content="{loc:AppLangResource HostsMove}"
+                                                        Command="{Binding HostList.MoveSelectedCommand}" />
+                                        </Grid>
+                                        <arc:Button Variant="Text" Size="Small" HorizontalAlignment="Left" Padding="2,0"
+                                                    Content="{loc:AppLangResource HostsUngroup}"
+                                                    Command="{Binding HostList.UngroupSelectedCommand}" />
+                                    </StackPanel>
+                                </StackPanel>
+                                <TextBlock IsVisible="{Binding HostList.IsEmpty}" TextWrapping="Wrap"
+                                           Foreground="{arc:ArcDesignTokenResource TextSecondary}"
+                                           Text="{loc:AppLangResource HostsEmpty}" />
+                            </StackPanel>
+
                             <ScrollViewer>
-                                <ItemsControl ItemsSource="{Binding FilteredHosts}">
+                                <ItemsControl ItemsSource="{Binding HostList.Rows}">
                                     <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="models:HostProfile">
+                                        <DataTemplate x:DataType="vm:HostListRow">
                                             <Border Margin="0,0,0,4"
                                                     Padding="8,5"
                                                     CornerRadius="6"
                                                     Background="{arc:ArcDesignTokenResource SurfaceMuted}"
                                                     BorderThickness="1"
                                                     BorderBrush="{arc:ArcDesignTokenResource BorderSubtle}">
-                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
-                                                    <StackPanel Spacing="1" VerticalAlignment="Center">
+                                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                                    <arc:Checkbox IsVisible="{Binding IsBatchMode}" Margin="0,0,6,0"
+                                                                  VerticalAlignment="Center"
+                                                                  IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                                  AutomationProperties.Name="{Binding Profile.Name}" />
+                                                    <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
                                                         <Grid ColumnSpacing="4">
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="5*" />
                                                                 <ColumnDefinition Width="3*" MaxWidth="46" />
                                                             </Grid.ColumnDefinitions>
-                                                            <TextBlock Text="{Binding Name}"
+                                                            <TextBlock Text="{Binding Profile.Name}"
                                                                        FontWeight="SemiBold"
                                                                        FontSize="{arc:ArcDesignTokenResource TypeBase}"
                                                                        TextTrimming="CharacterEllipsis"
-                                                                       ToolTip.Tip="{Binding Name}"
+                                                                       ToolTip.Tip="{Binding Profile.Name}"
                                                                        VerticalAlignment="Center" />
                                                             <arc:Badge Grid.Column="1"
                                                                        Size="Small"
@@ -91,21 +149,26 @@
                                                                        HorizontalAlignment="Right"
                                                                        CornerRadius="{arc:ArcDesignTokenResource
                                                                            RadiusControl}"
-                                                                       ToolTip.Tip="{Binding Tag}">
-                                                                <TextBlock Text="{Binding Tag}"
+                                                                       ToolTip.Tip="{Binding Profile.Tag}">
+                                                                <TextBlock Text="{Binding Profile.Tag}"
                                                                            TextTrimming="CharacterEllipsis" />
                                                             </arc:Badge>
                                                         </Grid>
-                                                        <TextBlock Text="{Binding EndpointSummary}"
+                                                        <TextBlock Text="{Binding Profile.EndpointSummary}"
                                                                    FontFamily="{arc:ArcDesignTokenResource
                                                                        MonoFontFamily}"
                                                                    FontSize="{arc:ArcDesignTokenResource TypeBase}"
                                                                    Foreground="{arc:ArcDesignTokenResource
                                                                        TextSecondary}"
                                                                    TextTrimming="CharacterEllipsis"
-                                                                   ToolTip.Tip="{Binding EndpointSummary}" />
+                                                                   ToolTip.Tip="{Binding Profile.EndpointSummary}" />
+                                                        <TextBlock Text="{Binding Profile.Group}"
+                                                                   IsVisible="{Binding HasGroup}"
+                                                                   ToolTip.Tip="{Binding Profile.Group}"
+                                                                   Foreground="{arc:ArcDesignTokenResource TextSecondary}"
+                                                                   TextTrimming="CharacterEllipsis" />
                                                     </StackPanel>
-                                                    <StackPanel Grid.Column="1"
+                                                    <StackPanel Grid.Column="2" IsVisible="{Binding !IsBatchMode}" Margin="4,0,0,0"
                                                                 Orientation="Horizontal"
                                                                 VerticalAlignment="Center"
                                                                 Spacing="2">
@@ -116,7 +179,7 @@
                                                                     AutomationProperties.Name="{loc:AppLangResource EditHost}"
                                                                     ToolTip.Tip="{loc:AppLangResource EditHost}"
                                                                     Click="OnOpenHostEditor"
-                                                                    CommandParameter="{Binding}">
+                                                                    CommandParameter="{Binding Profile}">
                                                             <lucide:LucideIcon Kind="Pencil" Size="14" />
                                                         </arc:Button>
                                                         <arc:Button Variant="Ghost"
@@ -128,7 +191,7 @@
                                                                     Command="{Binding
                                                                         #RootView.((vm:MainViewModel)DataContext).QuickConnectHostCommand,
                                                                         FallbackValue={x:Null}}"
-                                                                    CommandParameter="{Binding}">
+                                                                    CommandParameter="{Binding Profile}">
                                                             <lucide:LucideIcon Kind="Plug" Size="14" />
                                                         </arc:Button>
                                                     </StackPanel>

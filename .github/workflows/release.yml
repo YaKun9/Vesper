@@ -43,7 +43,7 @@ jobs:
 
             - name: Install Linux AOT toolchain
               if: matrix.os == 'ubuntu-latest'
-              run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+              run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev xvfb xauth x11-utils fonts-noto-cjk libice6 libsm6 libfontconfig1 libxrandr2 libxi6 libxcursor1
 
             - name: Resolve version
               id: meta
@@ -60,6 +60,10 @@ jobs:
 
             - name: Publish Native AOT (${{ matrix.rid }})
               run: dotnet publish src/Vesper/Vesper.csproj -c Release -r ${{ matrix.rid }} -p:Version=${{ steps.meta.outputs.version }} -o publish/${{ matrix.rid }}
+
+            - name: Check Linux desktop startup
+              if: matrix.rid == 'linux-x64'
+              run: timeout 45s xvfb-run -a bash .github/scripts/linux-startup.sh publish/linux-x64/Vesper
 
             - name: Package zip
               if: matrix.archive == 'zip'

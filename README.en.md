@@ -78,10 +78,36 @@ Use `win-x64` on x64 Windows or `osx-arm64` on Apple silicon Macs.
 1. In **SSH hosts**, select **Add host** (`+`). Enter the address, port, and username. Enter your SSH login password or select a private key file and enter its passphrase if the key is encrypted. Select **Connect**.
 2. On the first connection, compare the fingerprint shown in the terminal tab with one obtained through a trusted channel. If they match, select **Trust and connect**. If a known host presents a different key later, Vesper blocks the connection unless you explicitly accept the replacement.
 
+### Groups and reconnection
+
+Set a group in the host editor or leave it blank for **Ungrouped**. Existing hosts keep their tags. Use **Select** in the host pane to move, connect, or disconnect multiple hosts. Select all applies to visible results. Changing the filter or search clears the selection. Each host still requires its own trust decision. Disconnecting affects all matching tabs and leaves the tabs open. Bulk actions do not turn on broadcasting.
+
+Enable **Reconnect after a network interruption** per host. It is off by default. After an established connection drops, Vesper waits 2, 4, then 8 seconds between attempts. The retry budget resets after 30 seconds of stability. Select **Disconnect** or close the tab to stop. Reconnecting verifies the host again, discards old approvals, and never replays input.
+
+### Manage remote files
+
+Use the folder icon in the terminal toolbar. A file window stays with the connection that opened it, even when you switch tabs. Reopen it after reconnecting. The terminal remains usable if the server does not support SFTP.
+
+- Enter an absolute path or double-click a directory. Upload local files with the picker or drag them onto the list. Select a regular file to download it. Transfers refuse to overwrite existing files.
+- Edit UTF-8 text files up to 1 MiB. Verify the host and path before saving. Vesper rechecks contents and metadata and replaces the original through a temporary file in the same directory. This requires POSIX rename support and matching file owner and group. Replacement changes the inode and does not preserve extended attributes, ACLs, or hard links. Avoid concurrent edits from other clients.
+- Enter three octal digits such as `640` and confirm to change file or directory permissions. The editor does not edit symbolic links directly. Three-digit permissions cannot overwrite special mode bits.
+- Select **Analyze log with AI** and check the host, path, model, and service address. A settings change before submission requires a new confirmation. Vesper sends up to the first 128 KiB of text to your configured model after redacting recognized secrets. Only use a service authorized to process that data. The reply appears in the original tab. This one-time analysis uses no conversation history or remote tools.
+
 ### Try the AI assistant
 
 1. Open **Settings → AI service**. Choose Chat Completions, Responses, or Messages. Enter the versioned base URL for either OpenAI protocol or the service root for Messages, and enter your API key. Type a tool-capable model ID or use the arrow in the model field to fetch and select one. **Test connection** sends a short request using the form values. Select **Save and apply** to activate them.
 2. Select the host’s tab and send `/health` in **AI Ops Agent**, or describe the problem in your own words. Before approving a proposed command, check the host and read the full command.
+
+### Run regression tests
+
+Tests use Python 3.12, temporary data directories, loopback SSH and SFTP, and a simulated model. No real server or API key is needed. In an activated Python virtual environment, run
+
+```sh
+python -m pip install -r tests/requirements.txt
+dotnet test Vesper.slnx -c Release
+```
+
+Set `VESPER_TEST_PYTHON` to select a Python interpreter with the test dependencies installed. On Linux, keep `Assets/vesper-fonts.conf` alongside the published application. Vesper uses it automatically unless you supply custom Fontconfig paths.
 
 ## Project structure
 

@@ -1,8 +1,10 @@
+using System.Net.Sockets;
 using System.Runtime.ExceptionServices;
 using System.Text;
 using Renci.SshNet;
 using Renci.SshNet.Common;
 using Renci.SshNet.Messages.Transport;
+using Renci.SshNet.Sftp;
 using Vesper.Models;
 
 namespace Vesper.Services;
@@ -17,6 +19,9 @@ internal enum SshTransportChange
     SftpUnavailable,
     SftpHostKeyRejected,
     ReadInterrupted,
+    RetryScheduled,
+    RetryExhausted,
+    RetryStopped,
     ResizeFailed,
 }
 
@@ -52,22 +57,30 @@ internal sealed class SshTransport(KnownHostsStore hosts, Func<HostKeyPrompt, Ca
     private CancellationTokenSource? _readCts;
     private SshClient? _client;
     private SftpClient? _sftp;
+    private SftpWorkspace? _files;
     private ShellStream? _stream;
+    private SshReconnectPlan? _reconnect;
+    private CancellationTokenSource? _retryDelay;
+    private Task _retryTask = Task.CompletedTask;
     private Task _connectTask = Task.CompletedTask;
     private Task _readTask = Task.CompletedTask;
     private Task _drain = Task.CompletedTask;
     private (uint Columns, uint Rows, uint Width, uint Height) _window;
 
-    internal (long Id, bool IsConnecting, bool IsConnected) State
+    internal (long Id, bool IsConnecting, bool IsConnected, int WaitingAttempt) State
     {
         get
         {
             lock (_lifecycleLock)
             {
-                return (_connectionId, _stream is null && _connectCts is { IsCancellationRequested: false }, _stream is not null);
+                return (_connectionId, _stream is null && _connectCts is { IsCancellationRequested: false }, _stream is not null, _retryDelay is null ? 0 : _reconnect!.Attempt);
             }
         }
     }
+
+    // 只允许明确的网络故障。认证失败、密钥交换失败、指纹冲突、文件 I/O 及取消均到此为止。
+    internal static bool IsNetworkFailure(Exception? error) => error is SocketException or TimeoutException or SshOperationTimeoutException
+        or SshConnectionException { DisconnectReason: DisconnectReason.ConnectionLost };
 
     internal Task ConnectAsync(HostProfile profile, int keepAliveSeconds, CancellationToken ct)
     {
@@ -78,13 +91,37 @@ internal sealed class SshTransport(KnownHostsStore hosts, Func<HostKeyPrompt, Ca
                 return _connectTask;
             }
 
+            StopReconnect();
             DisconnectCore();
-            var id = ++_connectionId;
-            var handshake = _connectCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            var previous = _drain;
-            _connectTask = Task.Run(() => ConnectCoreAsync(id, profile, keepAliveSeconds, handshake, previous), CancellationToken.None);
-            changed(id, SshTransportChange.Connecting, null);
-            return _connectTask;
+            if (profile.AutoReconnect)
+            {
+                _reconnect = new SshReconnectPlan(profile, keepAliveSeconds, TimeProvider.System);
+            }
+            return StartConnection(profile, keepAliveSeconds, ct);
+        }
+    }
+
+    internal void ConfigureReconnect(HostProfile profile, int keepAliveSeconds)
+    {
+        lock (_lifecycleLock)
+        {
+            if (!profile.AutoReconnect || profile.LegacyCredential.IsNotEmpty())
+            {
+                var cancelHandshake = _reconnect is { Attempt: > 0 } && _stream is null && _connectCts is not null;
+                StopReconnect();
+                if (cancelHandshake)
+                {
+                    DisconnectCore();
+                }
+            }
+            else if (_reconnect is not null)
+            {
+                _reconnect.Update(profile, keepAliveSeconds);
+            }
+            else if (_stream is not null || _connectCts is not null)
+            {
+                _reconnect = new SshReconnectPlan(profile, keepAliveSeconds, TimeProvider.System);
+            }
         }
     }
 
@@ -92,6 +129,7 @@ internal sealed class SshTransport(KnownHostsStore hosts, Func<HostKeyPrompt, Ca
     {
         lock (_lifecycleLock)
         {
+            StopReconnect();
             DisconnectCore();
         }
     }
@@ -101,9 +139,10 @@ internal sealed class SshTransport(KnownHostsStore hosts, Func<HostKeyPrompt, Ca
         lock (_lifecycleLock)
         {
             _closed = true;
+            StopReconnect();
             DisconnectCore();
             // 握手异常已通过 ConnectAsync 交付；关闭仍须等它的 finally 收完临时资源。
-            return FinishCloseAsync(_connectTask, _drain);
+            return FinishCloseAsync(_connectTask, Task.WhenAll(_drain, _retryTask));
         }
     }
 
@@ -146,6 +185,18 @@ internal sealed class SshTransport(KnownHostsStore hosts, Func<HostKeyPrompt, Ca
         cmd.CommandTimeout = TimeSpan.FromSeconds(30);
         await cmd.ExecuteAsync(ct);
         return (cmd.ExitStatus ?? -1, cmd.Result ?? string.Empty, cmd.Error ?? string.Empty);
+    }
+
+    internal SftpWorkspace? OpenFiles()
+    {
+        lock (_lifecycleLock)
+        {
+            if (_sftp is not { IsConnected: true } client || _readCts is null)
+            {
+                return null;
+            }
+            return _files ??= new SftpWorkspace(new FileChannel(this, _connectionId), client.WorkingDirectory, client.ConnectionInfo.Host, client.ConnectionInfo.Port, _readCts.Token);
+        }
     }
 
     internal async Task<string> ReadRemoteFileAsync(string remotePath, CancellationToken ct)
@@ -235,6 +286,7 @@ internal sealed class SshTransport(KnownHostsStore hosts, Func<HostKeyPrompt, Ca
             _readCts = null;
             _stream = null;
             _sftp = null;
+            _files = null;
             _client = null;
             _drain = Task.Run(async () =>
             {
@@ -264,6 +316,92 @@ internal sealed class SshTransport(KnownHostsStore hosts, Func<HostKeyPrompt, Ca
         if (active)
         {
             changed(_connectionId, SshTransportChange.Disconnected, null);
+        }
+    }
+
+    private Task StartConnection(HostProfile profile, int keepAliveSeconds, CancellationToken ct)
+    {
+        var id = ++_connectionId;
+        var handshake = _connectCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var previous = _drain;
+        _connectTask = Task.Run(() => ConnectCoreAsync(id, profile, keepAliveSeconds, handshake, previous), CancellationToken.None);
+        changed(id, SshTransportChange.Connecting, null);
+        return _connectTask;
+    }
+
+    // 下列重连状态转换与手工操作共用生命周期锁。延时只注册 Task.Delay，不执行网络回调。
+    private void StopReconnect()
+    {
+        _reconnect = null;
+        if (_retryDelay is { } delay)
+        {
+            _retryDelay = null;
+            delay.Cancel();
+            changed(_connectionId, SshTransportChange.RetryStopped, null);
+        }
+    }
+
+    private void ScheduleReconnect()
+    {
+        if (_reconnect is not { } plan)
+        {
+            return;
+        }
+        if (!plan.TryAdvance())
+        {
+            _reconnect = null;
+            changed(_connectionId, SshTransportChange.RetryExhausted, null);
+            return;
+        }
+        _retryDelay = new CancellationTokenSource();
+        _retryTask = RetryAsync(plan, _retryDelay, _connectTask);
+        changed(_connectionId, SshTransportChange.RetryScheduled, null);
+    }
+
+    private async Task RetryAsync(SshReconnectPlan plan, CancellationTokenSource delay, Task previous)
+    {
+        using (delay)
+        {
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(SshReconnectPlan.DelaySeconds(plan.Attempt)), delay.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            await previous.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+
+            Task attempt;
+            lock (_lifecycleLock)
+            {
+                if (_retryDelay != delay || _reconnect != plan)
+                {
+                    return;
+                }
+                _retryDelay = null;
+                DisconnectCore();
+                attempt = StartConnection(plan.Profile, plan.KeepAliveSeconds, CancellationToken.None);
+            }
+
+            // 原握手函数已上报错误。取消或拒绝信任也可能正常返回，须核对真实连接和计划身份。
+            await attempt.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            lock (_lifecycleLock)
+            {
+                if (_reconnect != plan || _stream is not null || _retryDelay is not null)
+                {
+                    return;
+                }
+                if (IsNetworkFailure(attempt.Exception?.InnerException))
+                {
+                    ScheduleReconnect();
+                }
+                else
+                {
+                    _reconnect = null;
+                    changed(_connectionId, SshTransportChange.RetryStopped, null);
+                }
+            }
         }
     }
 
@@ -318,6 +456,7 @@ internal sealed class SshTransport(KnownHostsStore hosts, Func<HostKeyPrompt, Ca
                     }
                     if (size == _window)
                     {
+                        _reconnect?.Connected();
                         _client = client;
                         _sftp = sftp;
                         _stream = stream;
@@ -367,6 +506,10 @@ internal sealed class SshTransport(KnownHostsStore hosts, Func<HostKeyPrompt, Ca
     {
         changed(id, SshTransportChange.ReadInterrupted, error);
         DisconnectCore();
+        if (IsNetworkFailure(error))
+        {
+            ScheduleReconnect();
+        }
     }
 
     // 指纹回调只登记一次后台日志任务。关页和重连的收尾都等待它，文件 I/O 不占用握手线程。
@@ -407,9 +550,18 @@ internal sealed class SshTransport(KnownHostsStore hosts, Func<HostKeyPrompt, Ca
                 {
                     if (error is not null)
                     {
-                        changed(id, SshTransportChange.ReadInterrupted, error);
+                        InterruptActiveHost(id, error);
                     }
-                    DisconnectCore();
+                    else
+                    {
+                        // 仅 shell 退出（如 exit）时 SSH 会话仍在线，不应替用户再次登录。
+                        var lost = _client is { IsConnected: false };
+                        DisconnectCore();
+                        if (lost)
+                        {
+                            ScheduleReconnect();
+                        }
+                    }
                 }
             }
         }
@@ -418,6 +570,149 @@ internal sealed class SshTransport(KnownHostsStore hosts, Func<HostKeyPrompt, Ca
     internal sealed class NotConnectedException : InvalidOperationException;
     internal sealed class MissingCredentialsException : InvalidOperationException;
     internal sealed class PrivateKeyFileNotFoundException(string path, IOException innerException) : FileNotFoundException(null, path, innerException);
+
+    // 工作区仅持有这个按代际定位的通道。每个操作局部取得当时的客户端，
+    // 断线、换代或 SFTP Rekey 被拒后都不能借用新连接继续旧任务。
+    internal sealed class FileChannel(SshTransport owner, long id)
+    {
+        internal bool IsCurrent => TryClient() is not null;
+
+        private SftpClient Client => TryClient() ?? throw new RemoteFileException(RemoteFileFailure.Disconnected);
+
+        internal async Task<IReadOnlyList<RemoteEntry>> ListAsync(string path, CancellationToken ct)
+        {
+            var result = new List<RemoteEntry>();
+            await foreach (var file in Client.ListDirectoryAsync(path, ct))
+            {
+                if (SftpWorkspace.IsSafeName(file.Name))
+                {
+                    result.Add(ToEntry(file, SftpWorkspace.Join(path, file.Name)));
+                }
+            }
+            return [.. result.OrderByDescending(item => item.IsDirectory).ThenBy(item => item.Name, StringComparer.Ordinal)];
+        }
+
+        internal async Task<RemoteEntry> StatAsync(string path, CancellationToken ct)
+        {
+            var file = await Client.GetAsync(path, ct);
+            // SSH.NET GetAsync 在 LSTAT 前先请求 REALPATH。解析后变成其他路径同样按链接拒绝。
+            if (file.IsSymbolicLink || file.FullName != path)
+            {
+                throw new RemoteFileException(RemoteFileFailure.UnsupportedType);
+            }
+            return ToEntry(file, path);
+        }
+
+        internal Task<bool> ExistsAsync(string path, CancellationToken ct) => Client.ExistsAsync(path, ct);
+
+        internal async Task<byte[]> ReadPrefixAsync(string path, int limit, CancellationToken ct)
+        {
+            await using var input = await Client.OpenAsync(path, FileMode.Open, FileAccess.Read, ct);
+            var bytes = new byte[limit];
+            var count = await input.ReadAtLeastAsync(bytes, limit, throwOnEndOfStream: false, ct);
+            return count == limit ? bytes : bytes[..count];
+        }
+
+        internal async Task DownloadAsync(RemoteEntry entry, Stream target, CancellationToken ct)
+        {
+            await using var input = await Client.OpenAsync(entry.Path, FileMode.Open, FileAccess.Read, ct);
+            await input.CopyToAsync(target, ct);
+            if (input.Position != entry.Size || await StatAsync(entry.Path, ct) != entry)
+            {
+                throw new RemoteFileException(RemoteFileFailure.Changed);
+            }
+        }
+
+        internal async Task StageAsync(Stream source, string temporary, CancellationToken ct)
+        {
+            var output = await Client.OpenAsync(temporary, FileMode.CreateNew, FileAccess.Write, ct);
+            try
+            {
+                await using (output)
+                {
+                    // 在写入首字节前限制临时文件权限，避免远端 umask 暴露未完成的内容。
+                    SetPermissions(temporary, 600);
+                    await source.CopyToAsync(output, ct);
+                    await output.FlushAsync(ct);
+                }
+            }
+            catch
+            {
+                await TryRemoveStageAsync(temporary);
+                throw;
+            }
+        }
+
+        internal async Task TryRemoveStageAsync(string temporary)
+        {
+            try
+            {
+                using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                var file = await Client.GetAsync(temporary, cleanup.Token);
+                if (file.IsRegularFile && !file.IsSymbolicLink && file.FullName == temporary)
+                {
+                    await file.DeleteAsync(cleanup.Token);
+                }
+            }
+            catch (Exception)
+            {
+                // 连接已断时保留原始异常，绝不能在重连后的主机上重试清理。
+            }
+        }
+
+        internal void Commit(string temporary, string path, bool replace)
+        {
+            if (replace)
+            {
+                Client.RenameFile(temporary, path, isPosix: true);
+            }
+            else
+            {
+                // MoveTo 使用原始绝对目标路径，不像 RenameFile 会自动解析链接目标。
+                var file = Client.Get(temporary);
+                if (file.FullName != temporary || !file.IsRegularFile || file.IsSymbolicLink)
+                {
+                    throw new RemoteFileException(RemoteFileFailure.Changed);
+                }
+                file.MoveTo(path);
+            }
+        }
+
+        internal void SetPermissions(string path, short mode)
+        {
+            var file = Client.Get(path);
+            // 三位权限输入不得静默清除 setuid、setgid 或 sticky 位。
+            if (file.FullName != path || file.IsSymbolicLink || (!file.IsRegularFile && !file.IsDirectory)
+                || file.Attributes.IsUIDBitSet || file.Attributes.IsGroupIDBitSet || file.Attributes.IsStickyBitSet)
+            {
+                throw new RemoteFileException(RemoteFileFailure.UnsupportedType);
+            }
+            file.SetPermissions(mode);
+        }
+
+        private static RemoteEntry ToEntry(ISftpFile file, string path)
+        {
+            static int Digit(bool read, bool write, bool execute) => (read ? 4 : 0) + (write ? 2 : 0) + (execute ? 1 : 0);
+            var special = Digit(file.Attributes.IsUIDBitSet, file.Attributes.IsGroupIDBitSet, file.Attributes.IsStickyBitSet);
+            var user = Digit(file.OwnerCanRead, file.OwnerCanWrite, file.OwnerCanExecute);
+            var group = Digit(file.GroupCanRead, file.GroupCanWrite, file.GroupCanExecute);
+            var others = Digit(file.OthersCanRead, file.OthersCanWrite, file.OthersCanExecute);
+            var mode = special == 0 ? $"{user}{group}{others}" : $"{special}{user}{group}{others}";
+            return new RemoteEntry(file.Name, path, mode, file.Length, file.LastWriteTimeUtc, file.IsDirectory, file.IsRegularFile, file.IsSymbolicLink)
+            {
+                Owner = file.UserId,
+                Group = file.GroupId,
+            };
+        }
+
+        private SftpClient? TryClient()
+        {
+            lock (owner._lifecycleLock)
+            {
+                return owner._connectionId == id && owner._sftp is { IsConnected: true } client ? client : null;
+            }
+        }
+    }
 
     // 认证材料只属于当前握手。客户端移交给活动连接后，本对象仅通过事件维持同钥校验。
     private sealed class HandshakeAttempt(SshTransport transport, long id, HostKeyVerification verification, int keepAliveSeconds) : IDisposable
@@ -550,7 +845,7 @@ internal sealed class SshTransport(KnownHostsStore hosts, Func<HostKeyPrompt, Ca
         private void OnPrimaryError(object? sender, ExceptionEventArgs e)
         {
             if (ReferenceEquals(sender, _verifiedPrimary) &&
-                e.Exception is SshConnectionException { DisconnectReason: DisconnectReason.KeyExchangeFailed })
+                (e.Exception is SshConnectionException { DisconnectReason: DisconnectReason.KeyExchangeFailed } || IsNetworkFailure(e.Exception)))
             {
                 FailPrimary(sender, e.Exception);
             }
@@ -591,6 +886,7 @@ internal sealed class SshTransport(KnownHostsStore hosts, Func<HostKeyPrompt, Ca
                 if (id == transport._connectionId && transport._sftp is { } active && ReferenceEquals(sender, active))
                 {
                     transport._sftp = null;
+                    transport._files = null;
                     transport.RetireUntrustedSftp(active);
                 }
             }

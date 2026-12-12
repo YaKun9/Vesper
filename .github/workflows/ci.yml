@@ -30,3 +30,16 @@ jobs:
 
             - name: Build
               run: dotnet build Vesper.slnx --no-restore -c Release
+
+            - name: Set up Python for the loopback SSH fixture
+              uses: actions/setup-python@v6
+              with:
+                  python-version: '3.12'
+                  cache: pip
+                  cache-dependency-path: tests/requirements.txt
+
+            - name: Install test dependencies
+              run: python -m pip install -r tests/requirements.txt
+
+            - name: Run regression tests
+              run: dotnet test Vesper.slnx -c Release --no-build --no-restore

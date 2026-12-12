@@ -20,7 +20,7 @@
         </Style>
     </arc:ArcWindow.Styles>
     <StackPanel Margin="16" Spacing="10">
-        <Grid ColumnDefinitions="*,144" ColumnSpacing="10">
+        <Grid ColumnDefinitions="1.4*,*,*" ColumnSpacing="10">
             <StackPanel Spacing="4">
                 <TextBlock Classes="field-label" Text="{loc:AppLangResource HostName}" />
                 <arc:Input Classes="field-value" AutomationProperties.Name="{loc:AppLangResource HostName}"
@@ -35,6 +35,14 @@
                            Size="Small"
                            Text="{Binding Tag}"
                            Placeholder="{loc:AppLangResource HostTagExample}" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="4">
+                <TextBlock Classes="field-label" Text="{loc:AppLangResource HostGroup}" />
+                <arc:Input Classes="field-value"
+                           AutomationProperties.Name="{loc:AppLangResource HostGroup}"
+                           Size="Small"
+                           Text="{Binding Group}"
+                           Placeholder="{loc:AppLangResource HostsUngrouped}" />
             </StackPanel>
         </Grid>
 
@@ -116,6 +124,10 @@
                             Variant="Secondary" />
             </StackPanel>
         </StackPanel>
+
+        <arc:Checkbox Content="{loc:AppLangResource AutoReconnect}"
+                      Description="{loc:AppLangResource AutoReconnectDescription}"
+                      IsChecked="{Binding AutoReconnect, Mode=TwoWay}" />
 
         <TextBlock IsVisible="{Binding HasError}"
                    Text="{Binding Error}"

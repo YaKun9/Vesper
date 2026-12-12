@@ -2,4 +2,7 @@
     <Folder Name="/src/">
         <Project Path="src/Vesper/Vesper.csproj" />
     </Folder>
+    <Folder Name="/tests/">
+        <Project Path="tests/Vesper.Tests/Vesper.Tests.csproj" />
+    </Folder>
 </Solution>

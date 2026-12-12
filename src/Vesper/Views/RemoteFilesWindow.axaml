@@ -1,0 +1,169 @@
+<arc:ArcWindow xmlns="https://github.com/avaloniaui"
+               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+               xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+               xmlns:loc="using:Vesper.Localization"
+               xmlns:lucide="https://github.com/AIDotNet/TKCode.Arc/lucide"
+               xmlns:services="using:Vesper.Services"
+               xmlns:vm="using:Vesper.ViewModels"
+               x:Class="Vesper.Views.RemoteFilesWindow"
+               x:DataType="vm:RemoteFilesViewModel"
+               Title="{loc:AppLangResource FilesTitle}"
+               Icon="avares://Vesper/Assets/vesper-app-icon.png"
+               Width="890" Height="590" MinWidth="760" MinHeight="420"
+               WindowStartupLocation="CenterOwner">
+    <arc:ArcWindow.Styles>
+        <Style Selector="arc|Button">
+            <Setter Property="Size" Value="Small" />
+            <Setter Property="Variant" Value="Secondary" />
+        </Style>
+        <Style Selector="arc|Button.icon">
+            <Setter Property="Width" Value="{arc:ArcDesignTokenResource ControlSizeSM}" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Variant" Value="Ghost" />
+        </Style>
+        <Style Selector="TextBlock.hint">
+            <Setter Property="FontSize" Value="{arc:ArcDesignTokenResource TypeSM}" />
+            <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource TextSecondary}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <Style Selector="TextBlock.hint.error">
+            <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource Danger}" />
+        </Style>
+        <Style Selector="TextBlock.mono">
+            <Setter Property="FontFamily" Value="{arc:ArcDesignTokenResource MonoFontFamily}" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </arc:ArcWindow.Styles>
+    <Grid Margin="16,12" RowDefinitions="Auto,*,Auto" RowSpacing="10">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+            <lucide:LucideIcon Kind="Server" Size="16" />
+            <TextBlock Grid.Column="1" Classes="mono" Text="{Binding Endpoint}" ToolTip.Tip="{Binding Endpoint}" />
+            <TextBlock Grid.Column="2" Classes="hint" Text="{loc:AppLangResource FilesDropHint}" IsVisible="{Binding !IsEditing}" />
+            <TextBlock Grid.Column="2" Classes="hint" Text="{loc:AppLangResource FilesUnsaved}" IsVisible="{Binding IsDirty}" />
+        </Grid>
+        <Grid Grid.Row="1" RowDefinitions="Auto,*,Auto" RowSpacing="10" IsVisible="{Binding !IsEditing}" IsEnabled="{Binding !IsBusy}">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="6" IsEnabled="{Binding !IsExpired}">
+                <arc:Button Classes="icon" Command="{Binding HomeCommand}"
+                            AutomationProperties.Name="{loc:AppLangResource FilesHome}" ToolTip.Tip="{loc:AppLangResource FilesHome}">
+                    <lucide:LucideIcon Kind="House" Size="16" />
+                </arc:Button>
+                <arc:Button Grid.Column="1" Classes="icon" Command="{Binding ParentCommand}"
+                            AutomationProperties.Name="{loc:AppLangResource FilesParent}" ToolTip.Tip="{loc:AppLangResource FilesParent}">
+                    <lucide:LucideIcon Kind="ArrowUp" Size="16" />
+                </arc:Button>
+                <arc:Input Grid.Column="2" Classes="field-value technical-value" Size="Small"
+                           AutomationProperties.Name="{loc:AppLangResource FilesPath}" Placeholder="{loc:AppLangResource FilesPath}"
+                           Text="{Binding Address, Mode=TwoWay}" KeyDown="OnAddressKeyDown" />
+                <arc:Button Grid.Column="3" Content="{loc:AppLangResource FilesGo}" Command="{Binding GoCommand}" />
+                <arc:Button Grid.Column="4" Classes="icon" Command="{Binding RefreshCommand}"
+                            AutomationProperties.Name="{loc:AppLangResource FilesRefresh}" ToolTip.Tip="{loc:AppLangResource FilesRefresh}">
+                    <lucide:LucideIcon Kind="RefreshCw" Size="15" />
+                </arc:Button>
+                <arc:Button Grid.Column="5" Variant="Primary" Click="OnUpload" IsEnabled="{Binding HasCurrentAddress}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <lucide:LucideIcon Kind="Upload" Size="14" />
+                        <TextBlock Text="{loc:AppLangResource FilesUpload}" />
+                    </StackPanel>
+                </arc:Button>
+            </Grid>
+            <Border x:Name="DropTarget" Grid.Row="1" BorderThickness="1" BorderBrush="{arc:ArcDesignTokenResource BorderSubtle}"
+                    CornerRadius="{arc:ArcDesignTokenResource RadiusPanel}" ClipToBounds="True"
+                    DragDrop.AllowDrop="True" Background="Transparent" IsEnabled="{Binding HasCurrentAddress}">
+                <Grid RowDefinitions="Auto,*">
+                    <Border Background="{arc:ArcDesignTokenResource SurfaceMuted}" Padding="12,8">
+                        <Grid ColumnDefinitions="*,124,162,72" ColumnSpacing="10">
+                            <TextBlock Classes="hint" Text="{loc:AppLangResource FilesName}" />
+                            <TextBlock Grid.Column="1" Classes="hint" Text="{loc:AppLangResource FilesSize}" />
+                            <TextBlock Grid.Column="2" Classes="hint" Text="{loc:AppLangResource FilesModified}" />
+                            <TextBlock Grid.Column="3" Classes="hint" Text="{loc:AppLangResource FilesPermissions}" />
+                        </Grid>
+                    </Border>
+                    <ListBox x:Name="FileList" Grid.Row="1" Margin="2"
+                             AutomationProperties.Name="{loc:AppLangResource FilesTitle}"
+                             ItemsSource="{Binding Entries}" SelectedItem="{Binding Selected, Mode=TwoWay}"
+                             KeyDown="OnFileKeyDown" DoubleTapped="OnOpenRow">
+                        <ListBox.Template>
+                            <ControlTemplate TargetType="ListBox">
+                                <ScrollViewer Name="PART_ScrollViewer" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                    <ItemsPresenter Name="PART_ItemsPresenter" />
+                                </ScrollViewer>
+                            </ControlTemplate>
+                        </ListBox.Template>
+                        <ListBox.ItemContainerTheme>
+                            <ControlTheme TargetType="ListBoxItem">
+                                <Setter Property="Background" Value="Transparent" />
+                                <Setter Property="Template">
+                                    <ControlTemplate>
+                                        <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
+                                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                          Background="{TemplateBinding Background}" CornerRadius="5" />
+                                    </ControlTemplate>
+                                </Setter>
+                                <Style Selector="^:pointerover">
+                                    <Setter Property="Background" Value="{arc:ArcDesignTokenResource SurfaceMuted}" />
+                                </Style>
+                                <Style Selector="^:selected">
+                                    <Setter Property="Background" Value="{arc:ArcDesignTokenResource AccentSubtle}" />
+                                </Style>
+                            </ControlTheme>
+                        </ListBox.ItemContainerTheme>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="services:RemoteEntry">
+                                <Grid Margin="10,6" ColumnDefinitions="*,124,162,72" ColumnSpacing="10">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                        <Panel Width="16">
+                                            <lucide:LucideIcon Kind="Folder" Size="16" IsVisible="{Binding IsDirectory}" />
+                                            <lucide:LucideIcon Kind="FileText" Size="16" IsVisible="{Binding IsFile}" />
+                                            <lucide:LucideIcon Kind="Link" Size="15" IsVisible="{Binding IsLink}" />
+                                        </Panel>
+                                        <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center"
+                                                   ToolTip.Tip="{Binding Path}" TextTrimming="CharacterEllipsis" />
+                                    </Grid>
+                                    <TextBlock Grid.Column="1" Classes="hint mono" IsVisible="{Binding IsFile}"
+                                               Text="{Binding Size, StringFormat='{}{0:N0} B'}" />
+                                    <TextBlock Grid.Column="2" Classes="hint mono" Text="{Binding ModifiedUtc, StringFormat='{}{0:yyyy-MM-dd HH:mm}Z'}" />
+                                    <TextBlock Grid.Column="3" Classes="hint mono" Text="{Binding Permissions}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock Grid.Row="1" Classes="hint" IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center"
+                               IsHitTestVisible="False" Text="{loc:AppLangResource FilesEmpty}" />
+                </Grid>
+            </Border>
+            <WrapPanel Grid.Row="2" ItemSpacing="8" LineSpacing="6" IsEnabled="{Binding HasCurrentAddress}">
+                <arc:Button Click="OnOpen" Content="{loc:AppLangResource FilesOpen}" IsEnabled="{Binding CanOpen}"
+                            ToolTip.Tip="{loc:AppLangResource FilesOpenHint}" />
+                <arc:Button Click="OnDownload" Content="{loc:AppLangResource FilesDownload}" IsEnabled="{Binding CanRead}" />
+                <arc:Button Click="OnAnalyze" Content="{loc:AppLangResource FilesAnalyze}" IsEnabled="{Binding CanRead}" />
+                <StackPanel IsEnabled="{Binding CanManage}" Orientation="Horizontal" Spacing="6" Margin="10,0,0,0">
+                    <arc:Input Size="Small" Width="82" Classes="field-value technical-value" Text="{Binding Permissions, Mode=TwoWay}"
+                               Placeholder="644" ToolTip.Tip="{loc:AppLangResource FilesModeHint}"
+                               AutomationProperties.Name="{loc:AppLangResource FilesModeHint}" />
+                    <arc:Button Click="OnApplyPermissions" Content="{loc:AppLangResource FilesApplyMode}" />
+                </StackPanel>
+            </WrapPanel>
+        </Grid>
+        <Grid Grid.Row="1" RowDefinitions="Auto,*" RowSpacing="10" IsVisible="{Binding IsEditing}" IsEnabled="{Binding !IsBusy}">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                <arc:Button Click="OnBack" Content="{loc:AppLangResource FilesBack}" />
+                <TextBlock Grid.Column="1" Classes="mono" Text="{Binding DocumentPath}" ToolTip.Tip="{Binding DocumentPath}" />
+                <Panel Grid.Column="2" IsEnabled="{Binding !IsExpired}">
+                    <arc:Button Variant="Primary" Content="{loc:AppLangResource Save}" Click="OnSave" IsEnabled="{Binding IsDirty}" />
+                </Panel>
+            </Grid>
+            <Panel Grid.Row="1" x:Name="EditorArea">
+                <arc:Textarea x:Name="Editor" Classes="field-value technical-value" Text="{Binding Text, Mode=TwoWay}"
+                              IsResizable="False" FrameHeight="{Binding #EditorArea.Bounds.Height}" AcceptsTab="True"
+                              IsReadOnly="{Binding IsExpired}" AutomationProperties.Name="{Binding DocumentPath}" />
+            </Panel>
+        </Grid>
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" MinHeight="28">
+            <TextBlock Classes="hint" Text="{Binding CountLabel}" IsVisible="{Binding !IsEditing}" />
+            <TextBlock Grid.Column="1" Classes="hint" Classes.error="{Binding HasError}" Text="{Binding Status}" ToolTip.Tip="{Binding Status}" />
+            <arc:Button Grid.Column="2" IsVisible="{Binding IsBusy}" Content="{loc:AppLangResource Cancel}" Command="{Binding CancelCommand}" />
+        </Grid>
+    </Grid>
+</arc:ArcWindow>

@@ -22,7 +22,8 @@ public static partial class SensitiveDataRedactor
         return result;
     }
 
-    [GeneratedRegex(@"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----", RegexOptions.Compiled)]
+    // 远端文本按字节限读，截断时也必须遮盖没有结束标志的私钥和引号内的值。
+    [GeneratedRegex(@"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\z)", RegexOptions.Compiled)]
     private static partial Regex PrivateKeyBlockRegex();
 
     [GeneratedRegex(@"(?i)(Bearer\s+)[A-Za-z0-9\-._~+/]+=*", RegexOptions.Compiled)]
@@ -31,7 +32,7 @@ public static partial class SensitiveDataRedactor
     [GeneratedRegex(@"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b", RegexOptions.Compiled)]
     private static partial Regex JwtRegex();
 
-    [GeneratedRegex(@"(?i)\b([A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|ACCESS_KEY)[A-Z0-9_]*)(\s*[:=]\s*)([^\s'""`]+|'[^']*'|""[^""]*"")", RegexOptions.Compiled)]
+    [GeneratedRegex("""(?i)\b([A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|ACCESS_KEY)[A-Z0-9_]*)(['"]?\s*[:=]\s*)([^\s'"`]+|'(?:\\[\s\S]|[^'\\])*(?:'|\\?\z)|"(?:\\[\s\S]|[^"\\])*(?:"|\\?\z))""", RegexOptions.Compiled)]
     private static partial Regex SecretAssignRegex();
 
     [GeneratedRegex(@"\bsk-[A-Za-z0-9_-]{20,}\b", RegexOptions.Compiled)]

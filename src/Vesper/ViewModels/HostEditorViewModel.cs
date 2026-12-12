@@ -19,9 +19,11 @@ public sealed partial class HostEditorViewModel : ObservableObject
         _original = original;
         Name = draft.Name;
         Tag = draft.Tag;
+        Group = draft.Group;
         Host = draft.Host;
         Port = draft.Port.ToString(CultureInfo.CurrentCulture);
         Username = draft.Username;
+        AutoReconnect = draft.AutoReconnect;
         Password = draft.Password;
         PrivateKeyPath = draft.PrivateKeyPath;
         PrivateKeyPassphrase = draft.PrivateKeyPassphrase;
@@ -35,6 +37,9 @@ public sealed partial class HostEditorViewModel : ObservableObject
     public partial string Tag { get; set; }
 
     [ObservableProperty]
+    public partial string Group { get; set; }
+
+    [ObservableProperty]
     public partial string Host { get; set; }
 
     [ObservableProperty]
@@ -42,6 +47,9 @@ public sealed partial class HostEditorViewModel : ObservableObject
 
     [ObservableProperty]
     public partial string Username { get; set; }
+
+    [ObservableProperty]
+    public partial bool AutoReconnect { get; set; }
 
     [ObservableProperty]
     public partial string Password { get; set; }
@@ -89,9 +97,11 @@ public sealed partial class HostEditorViewModel : ObservableObject
         var host = _original?.Clone() ?? new HostProfile();
         host.Name = Name.OrDefault(Host.Trim());
         host.Tag = Tag.OrDefault("SSH");
+        host.Group = Group;
         host.Host = Host.Trim();
         host.Port = port;
         host.Username = Username.Trim();
+        host.AutoReconnect = AutoReconnect;
         host.Password = Password;
         host.PrivateKeyPath = PrivateKeyPath.Trim();
         host.PrivateKeyPassphrase = host.PrivateKeyPath.HasValue() ? PrivateKeyPassphrase : string.Empty;

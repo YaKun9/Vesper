@@ -38,6 +38,7 @@ public sealed class HostProfile
     public string Host { get; set; } = "127.0.0.1";
     public int Port { get; set; } = 22;
     public string Username { get; set; } = "root";
+    public bool AutoReconnect { get; set; }
 
     [JsonIgnore]
     public string Password { get; set; } = string.Empty;
@@ -48,6 +49,12 @@ public sealed class HostProfile
     public string PrivateKeyPassphrase { get; set; } = string.Empty;
 
     public string Tag { get; set; } = "Dev";
+
+    public string Group
+    {
+        get;
+        set => field = value.OrDefault(string.Empty);
+    } = string.Empty;
 
     public string EndpointSummary => $"{Username}@{Host}:{Port}";
 
@@ -71,11 +78,13 @@ public sealed class HostProfile
             Host = Host,
             Port = Port,
             Username = Username,
+            AutoReconnect = AutoReconnect,
             Password = Password,
             PrivateKeyPath = PrivateKeyPath,
             PrivateKeyPassphrase = PrivateKeyPassphrase,
             LegacyCredential = LegacyCredential,
             Tag = Tag,
+            Group = Group,
         };
     }
 }
