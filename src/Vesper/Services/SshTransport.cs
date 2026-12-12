@@ -183,7 +183,7 @@ internal sealed class SshTransport(KnownHostsStore hosts, Func<int> getKeepAlive
         }
     }
 
-    internal async Task<(int ExitCode, string Output, string Error)> ExecuteRemoteCommandAsync(long id, string command, CancellationToken ct)
+    internal async Task<(int ExitCode, string Output, string Error)> ExecuteRemoteCommandAsync(long id, string command, CancellationToken ct, Action? authorize = null)
     {
         SshClient client;
         lock (_lifecycleLock)
@@ -198,6 +198,8 @@ internal sealed class SshTransport(KnownHostsStore hosts, Func<int> getKeepAlive
             ct.ThrowIfCancellationRequested();
             using var cmd = client.CreateCommand(command);
             cmd.CommandTimeout = TimeSpan.FromSeconds(30);
+            // 排队或创建命令期间调用方仍可撤销授权。提交前复核，网络等待不占用任何业务锁。
+            authorize?.Invoke();
             var execution = cmd.ExecuteAsync(ct);
             // 已取消的 ExecuteAsync 会在打开通道之前直接返回，两条管道不会产生 EOF。
             if (execution.IsCanceled)

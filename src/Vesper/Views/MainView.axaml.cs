@@ -27,7 +27,7 @@ namespace Vesper.Views;
 /// 这些能力无法通过 MVVM 绑定表达，因此不放入 <see cref="MainViewModel"/>：
 /// <list type="bullet">
 /// <item><b>键盘隧道拦截与输入法兼容</b>：在 <see cref="RoutingStrategies.Tunnel"/> 阶段截获 <c>Enter</c>/<c>Tab</c>/<c>Up</c>/<c>Down</c>/<c>Escape</c> 驱动斜杠菜单导航与提交，并检查 <see cref="TextPresenter.PreeditText"/> 避免打断 IME 组字。</item>
-/// <item><b>焦点与光标定位</b>：触发斜杠按钮或补全带参命令后直接控制 <c>AgentPromptInput</c> 的焦点、光标与选区起止点。</item>
+/// <item><b>焦点与光标定位</b>：切换草稿或补全指令后同步 <c>AgentPromptInput</c> 的焦点、光标与选区起止点。</item>
 /// <item><b>Dock 标签页与侧栏联动</b>：持久化/重置 Dock 布局，同步文档窗格与 <see cref="SessionManager.ActiveSession"/>（激活工具窗格时保留当前终端），并在开关左右侧栏时按像素宽重算 <see cref="DockSplit"/> 权重防止互挤。</item>
 /// <item><b>流式聊天自动贴底与宿主弹窗</b>：在 <c>ScrollChanged</c> 中区分内容撑高与用户上滚；提供模态窗口宿主与剪贴板反馈。</item>
 /// </list>
@@ -35,6 +35,7 @@ namespace Vesper.Views;
 public partial class MainView : UserControl
 {
     private readonly ChatViewport _chat;
+    private readonly AgentComposerInput _composerInput;
     private readonly string _declaredLayout;
     private readonly DispatcherTimer _layoutTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private bool _logScrollQueued;
@@ -65,9 +66,8 @@ public partial class MainView : UserControl
 
         Dock.ActivePaneChanged += OnDockActivePaneChanged;
         _chat = new ChatViewport(ChatScrollViewer, ChatJumpToBottom);
-        AgentPromptInput.AddHandler(KeyDownEvent, OnAgentPromptKeyDown, RoutingStrategies.Tunnel);
+        _composerInput = new AgentComposerInput(AgentPromptInput, AgentComposer);
         ApprovalActions.AddHandler(PointerPressedEvent, OnApprovalPressed, RoutingStrategies.Tunnel);
-        AgentPromptInput.LostFocus += (_, _) => _vm?.DismissAgentSlashMenu();
         DataContextChanged += OnDataContextChanged;
 
         foreach (var pane in new[] { HostsPane, LogsPane, AgentPane })
@@ -118,6 +118,7 @@ public partial class MainView : UserControl
     {
         base.OnAttachedToVisualTree(e);
         ArcLanguage.Changed += OnLanguageChanged;
+        AgentSlashCommands.Changed += OnCommandsChanged;
         SyncActivityBar();
     }
 
@@ -125,13 +126,14 @@ public partial class MainView : UserControl
     {
         CapturePendingLayout();
         ArcLanguage.Changed -= OnLanguageChanged;
+        AgentSlashCommands.Changed -= OnCommandsChanged;
         base.OnDetachedFromVisualTree(e);
     }
 
     private void OnLanguageChanged(object? sender, LanguageChangedEventArgs e)
     {
         SyncActivityBar();
-        _vm?.RefreshAgentSlashLanguage();
+        _vm?.Composer.RefreshLanguage();
         _vm?.HostList.RefreshLanguage();
     }
 
@@ -145,6 +147,7 @@ public partial class MainView : UserControl
         }
 
         _vm = DataContext as MainViewModel;
+        _composerInput.Bind(_vm?.Composer);
         if (_vm is not null)
         {
             _vm.SessionManager.ActivationRequested += OnSessionActivationRequested;
@@ -227,92 +230,56 @@ public partial class MainView : UserControl
         }
     }
 
-    private void OnAgentPromptKeyDown(object? sender, KeyEventArgs e)
+    private void OnEditPrompt(object? sender, MenuEntryClickedEventArgs e)
     {
-        // 隧道阶段先处理补全和发送，但输入法正在组字时仍由输入法处理按键。
-        if (e.Key is not (Key.Enter or Key.Tab or Key.Up or Key.Down or Key.Escape) ||
-            _vm is not { } vm || e.KeyModifiers != KeyModifiers.None ||
-            AgentPromptInput.GetVisualDescendants().OfType<TextPresenter>().FirstOrDefault() is { PreeditText.Length: > 0 })
+        AgentPromptInput.Focus();
+        if (e.Entry == PromptPaste)
         {
-            return;
+            AgentPromptInput.Paste();
         }
-
-        if (vm.IsAgentSlashMenuOpen)
+        else if (e.Entry == PromptCopy)
         {
-            switch (e.Key)
-            {
-                case Key.Up:
-                case Key.Down:
-                    var count = vm.AgentSlashSuggestions.Count;
-                    var step = e.Key == Key.Up ? -1 : 1;
-                    vm.SelectedAgentSlashIndex = (vm.SelectedAgentSlashIndex + step + count) % count;
-                    e.Handled = true;
-                    return;
-                case Key.Tab:
-                case Key.Enter:
-                    var suggestion = vm.AgentSlashSuggestions[Math.Max(0, vm.SelectedAgentSlashIndex)];
-                    ActivateAgentSlashSuggestion(vm, suggestion.Command, execute: e.Key == Key.Enter);
-                    e.Handled = true;
-                    return;
-                case Key.Escape:
-                    vm.DismissAgentSlashMenu();
-                    e.Handled = true;
-                    return;
-            }
+            AgentPromptInput.Copy();
         }
-
-        if (e.Key == Key.Enter)
+        else if (e.Entry == PromptCut)
         {
-            e.Handled = true;
-            if (vm.SendAgentPromptCommand.CanExecute(null))
-            {
-                vm.SendAgentPromptCommand.Execute(null);
-            }
+            AgentPromptInput.Cut();
+        }
+        else if (e.Entry == PromptSelectAll)
+        {
+            AgentPromptInput.SelectAll();
         }
     }
 
-    private void OnOpenAgentSlashMenu(object? sender, RoutedEventArgs e)
-    {
-        var vm = (MainViewModel)DataContext!;
-        var alreadyHasPrefix = vm.AgentPrompt == "/";
-        SetAgentPromptAndFocus(vm, "/");
-        // 输入框原本已是 "/" 时赋值不会触发 OnAgentPromptChanged，需手动刷新以重新弹出菜单。
-        if (alreadyHasPrefix)
-        {
-            vm.RefreshAgentSlashSuggestions();
-        }
-    }
+    private void OnCommandsChanged() => _vm?.Composer.Menu.Refresh();
 
     private void OnAgentSlashSuggestionClick(object? sender, RoutedEventArgs e)
     {
         var suggestion = (AgentSlashSuggestion)((Control)sender!).DataContext!;
-        ActivateAgentSlashSuggestion((MainViewModel)DataContext!, suggestion.Command, execute: true);
+        _vm!.Composer.Menu.Complete(suggestion.Command);
     }
 
-    private void ActivateAgentSlashSuggestion(MainViewModel vm, AgentSlashCommand command, bool execute)
+    private async void OnClearChat(object? sender, RoutedEventArgs e)
     {
-        if (execute && !command.RequiresArgument && !vm.RunAgentSlashCommand.CanExecute(command))
+        var vm = _vm!.Composer;
+        var draft = vm.Draft;
+        if (!draft.HasAttachments || (await Dialog.ConfirmAsync(this, AppLangResources.Get(AppLangResourceKind.ComposerClearTitle),
+                vm.Target, AppLangResources.Get(AppLangResourceKind.ComposerClearConfirm), AppLangResources.Get(AppLangResourceKind.Cancel), isDanger: true)
+            && draft == vm.Draft))
         {
-            return;
-        }
-
-        SetAgentPromptAndFocus(vm, command.RequiresArgument ? command.Text + " " : command.Text);
-        vm.DismissAgentSlashMenu();
-        if (execute && !command.RequiresArgument)
-        {
-            vm.SendAgentPromptCommand.Execute(null);
+            vm.ClearChat();
         }
     }
 
-    private void SetAgentPromptAndFocus(MainViewModel vm, string text)
-    {
-        vm.AgentPrompt = text;
-        AgentPromptInput.Focus();
-        // 同步收拢选区到末尾，避免 TextBox 重新获焦时全选刚写入的命令前缀导致继续输入被覆盖。
-        AgentPromptInput.CaretIndex = text.Length;
-        AgentPromptInput.SelectionStart = text.Length;
-        AgentPromptInput.SelectionEnd = text.Length;
-    }
+    private async void OnPickImages(object? sender, RoutedEventArgs e) => await _composerInput.PickAsync();
+
+    private async void OnPreviewImage(object? sender, RoutedEventArgs e) => await _composerInput.PreviewAsync((AgentImage)((Control)sender!).DataContext!);
+
+    private void OnRemoveImage(object? sender, RoutedEventArgs e) => _vm!.Composer.Images.Remove((AgentImage)((Control)sender!).DataContext!);
+
+    private void OnDismissImageError(object? sender, RoutedEventArgs e) => _vm!.Composer.Images.DismissError();
+
+    private void OnRestoreImages(object? sender, RoutedEventArgs e) => _vm!.Composer.Restore((AgentChatMessage)((Control)sender!).DataContext!);
 
     private void OnToggleNoticeDetail(object? sender, RoutedEventArgs e)
     {

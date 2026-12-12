@@ -15,6 +15,8 @@
     </ItemGroup>
 
     <ItemGroup>
+        <LucideIcon Include="Activity;Server;SquareTerminal;Network;HardDrive;Container;Eraser;Database;Globe;Monitor;Sparkles;FileText" />
+        <EmbeddedResource Include="Commands/builtin.json" LogicalName="Vesper.Commands.builtin.json" />
         <AvaloniaResource Include="Assets\vesper-app-icon.png" />
         <None Update="Assets/vesper-fonts.conf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="$([MSBuild]::IsOSPlatform('Linux')) Or $(RuntimeIdentifier.StartsWith('linux-'))" />
     </ItemGroup>

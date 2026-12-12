@@ -190,6 +190,8 @@ public sealed class AppSettings
 
     public AiSettings Ai { get; set; } = new();
 
+    public CommandPreferences CommandPreferences { get; set; } = new();
+
     private PreferenceWriter Preferences => _preferences ??= new PreferenceWriter(this, _store);
 
     public static AppSettings Load(ISettingsStore store)

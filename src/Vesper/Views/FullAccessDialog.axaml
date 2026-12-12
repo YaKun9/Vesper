@@ -1,0 +1,39 @@
+<arc:Dialog xmlns="https://github.com/avaloniaui"
+            xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+            xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+            xmlns:lucide="https://github.com/AIDotNet/TKCode.Arc/lucide"
+            xmlns:loc="using:Vesper.Localization"
+            x:Class="Vesper.Views.FullAccessDialog"
+            x:Name="GrantDialog"
+            Size="Large"
+            ShowHeader="False">
+    <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="12">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <TextBlock Text="{Binding #GrantDialog.Title}" TextWrapping="Wrap"
+                       FontSize="{arc:ArcDesignTokenResource TypeLG}" FontWeight="SemiBold"
+                       Foreground="{arc:ArcDesignTokenResource Foreground}" VerticalAlignment="Center" />
+            <arc:Button x:Name="CloseButton" Grid.Column="1" Variant="Ghost" Size="Small" Padding="0"
+                        Width="{arc:ArcDesignTokenResource ControlSizeSM}" VerticalAlignment="Top"
+                        AutomationProperties.Name="{loc:AppLangResource ComposerClose}" arc:Dialog.Result="{x:False}">
+                <lucide:LucideIcon Kind="X" Size="15" Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
+            </arc:Button>
+        </Grid>
+        <TextBlock Grid.Row="1" Text="{loc:AppLangResource ComposerGrantDescription}"
+                   TextWrapping="Wrap" LineSpacing="3" FontSize="{arc:ArcDesignTokenResource TypeBase}"
+                   Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
+        <Grid Grid.Row="2" ColumnDefinitions="*,*" ColumnSpacing="12" Margin="0,4,0,0">
+            <arc:Button x:Name="AllowButton" Variant="Danger" HorizontalAlignment="Stretch"
+                        CornerRadius="{arc:ArcDesignTokenResource RadiusPill}"
+                        Background="{arc:ArcDesignTokenResource DangerSubtle}"
+                        AutomationProperties.Name="{loc:AppLangResource ComposerGrant}" arc:Dialog.Result="{x:True}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <lucide:LucideIcon Kind="TriangleAlert" Size="16" VerticalAlignment="Center" />
+                    <TextBlock Text="{loc:AppLangResource ComposerGrant}" VerticalAlignment="Center" />
+                </StackPanel>
+            </arc:Button>
+            <arc:Button x:Name="CancelButton" Grid.Column="1" Variant="Primary" HorizontalAlignment="Stretch"
+                        CornerRadius="{arc:ArcDesignTokenResource RadiusPill}"
+                        Content="{loc:AppLangResource Cancel}" arc:Dialog.Result="{x:False}" />
+        </Grid>
+    </Grid>
+</arc:Dialog>

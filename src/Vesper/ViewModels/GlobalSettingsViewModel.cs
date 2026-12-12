@@ -80,6 +80,12 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
     public bool ShowsTerminal => SelectedSection == SettingsSection.Terminal;
 
     [ObservableProperty]
+    public partial bool ShowsCommands { get; private set; }
+
+    [ObservableProperty]
+    public partial CommandSettingsEditor? Commands { get; private set; }
+
+    [ObservableProperty]
     public partial bool ShowsKnownHosts { get; private set; }
 
     [ObservableProperty]
@@ -304,6 +310,7 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(TerminalColorSchemeTextSelector));
         OnPropertyChanged(nameof(TerminalContrastTextSelector));
         Ai.RefreshLanguage();
+        Commands?.RefreshLanguage();
     }
 
     internal async Task RevokeHostAsync(KnownHostEntry entry)
@@ -379,7 +386,15 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
     private void SelectSection(SettingsSection section)
     {
         ShowsKnownHosts = false;
+        ShowsCommands = false;
         SelectedSection = section;
+    }
+
+    [RelayCommand]
+    private void OpenCommands()
+    {
+        Commands ??= new CommandSettingsEditor(AgentSlashCommands.Registry);
+        ShowsCommands = true;
     }
 
     [RelayCommand]

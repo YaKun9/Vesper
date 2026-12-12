@@ -27,7 +27,7 @@
 
 ![Vesper in dark mode with sample hosts. Nginx passes its configuration check in the terminal. The assistant is waiting for approval to reload the service on edge-01.](docs/images/workspace-en.png)
 
-Ask the assistant to check Nginx on `edge-01`, then switch to `api-01` to compare logs. **The assistant stays on `edge-01`.** When it proposes reloading the service, you can review the host and the full command before deciding whether to run it.
+Ask the assistant to check Nginx on `edge-01`, then switch to `api-01` to compare logs. **The assistant stays on `edge-01`.** Standard mode is on by default. If the assistant proposes a reload, you can review the host and full command before approving it.
 
 ## Quick start
 
@@ -47,10 +47,10 @@ Select `+` in **SSH hosts**, enter your connection details, choose a password or
 
 - **[Manage multiple hosts](docs/guide.en.md#groups-and-broadcasting)** — Filter hosts by group, connect in batches, and switch between tabs. Turn on broadcast input to send the same keystrokes to every connected session.
 - **[Work with remote files](docs/guide.en.md#remote-files)** — Open SFTP from the folder icon below the terminal. Drop files to upload them, edit text, change permissions, or select a single log for AI analysis.
-- **[Troubleshoot with AI](docs/guide.en.md#ai-troubleshooting)** — Configure a model, then type `/service nginx` in AI Ops Agent to check the service and its recent logs. The assistant can run built-in read-only checks on its own. **Custom commands require your approval.**
+- **[Troubleshoot with AI](docs/guide.en.md#ai-troubleshooting)** — Type `/service nginx`, paste an error screenshot, or save a frequent question as a [custom command](docs/guide.en.md#custom-commands). Choose Read only, Standard, or Full access for each tab.
 
 ## Privacy and security
 
 Vesper collects no telemetry and never uploads crash reports automatically. It encrypts saved passwords, private key passphrases, and API keys locally. For private key files, it stores only the path.
 
-When you use AI, your questions and relevant terminal output, command results, or file contents go directly to the model service you configure. Vesper masks recognized secrets in tool results but can miss sensitive data. Choose a service authorized to receive your hosts’ data.
+Your questions, attachments, and relevant host data go directly to the AI service you configure. Vesper can miss secrets when masking tool results. [How images are shared](docs/guide.en.md#send-screenshots).

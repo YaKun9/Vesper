@@ -97,6 +97,11 @@ public partial class GlobalSettingsWindow : ArcWindow
                 settings.SelectSectionCommand.Execute(SettingsSection.Terminal);
                 return;
             }
+            if (DataContext is GlobalSettingsViewModel { ShowsCommands: true } commands)
+            {
+                commands.SelectSectionCommand.Execute(SettingsSection.Ai);
+                return;
+            }
             Close();
         }
     }

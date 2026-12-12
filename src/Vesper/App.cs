@@ -22,6 +22,7 @@ public partial class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         Services = AppServices.Build();
+        AgentSlashCommands.Initialize();
         AppSettings.Current.TrackTheme();
         switch (ApplicationLifetime)
         {

@@ -1,4 +1,5 @@
 using System.ClientModel;
+using System.ClientModel.Primitives;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -15,7 +16,7 @@ internal static class AiModelService
     // SDK 将密钥加入 HttpClient 默认请求头；仅共享连接池，各配置独占请求头。
     private static readonly SocketsHttpHandler _anthropicHandler = new() { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) };
 
-    public static IChatClient CreateClient(AiSettings settings)
+    public static IChatClient CreateClient(AiSettings settings, bool allowRetries = false)
     {
         var endpoint = GetEndpoint(settings);
         if (settings.Model.IsBlank())
@@ -25,9 +26,9 @@ internal static class AiModelService
 
         return settings.Protocol switch
         {
-            AiProtocol.ChatCompletions => CreateOpenAi(settings, endpoint).GetChatClient(settings.Model).AsIChatClient(),
+            AiProtocol.ChatCompletions => CreateOpenAi(settings, endpoint, allowRetries).GetChatClient(settings.Model).AsIChatClient(),
 #pragma warning disable OPENAI001 // 锁定版本的 Responses 客户端仍标记为实验 API。
-            AiProtocol.Responses => CreateOpenAi(settings, endpoint).GetResponsesClient().AsIChatClient(settings.Model),
+            AiProtocol.Responses => CreateOpenAi(settings, endpoint, allowRetries).GetResponsesClient().AsIChatClient(settings.Model),
 #pragma warning restore OPENAI001
             AiProtocol.Messages => CreateMessagesClient(settings, endpoint),
             _ => throw new ArgumentOutOfRangeException(nameof(settings)),
@@ -42,13 +43,13 @@ internal static class AiModelService
             return await ListMessagesModelsAsync(settings, endpoint, ct);
         }
 
-        var models = await CreateOpenAi(settings, endpoint).GetOpenAIModelClient().GetModelsAsync(ct);
+        var models = await CreateOpenAi(settings, endpoint, allowRetries: true).GetOpenAIModelClient().GetModelsAsync(ct);
         return [.. models.Value.Select(model => model.Id)];
     }
 
     public static async Task TestConnectionAsync(AiSettings settings, CancellationToken ct)
     {
-        using var client = CreateClient(settings);
+        using var client = CreateClient(settings, allowRetries: true);
         var hasText = false;
         var finished = false;
         await foreach (var update in client.GetStreamingResponseAsync("Reply only OK.", cancellationToken: ct))
@@ -107,7 +108,16 @@ internal static class AiModelService
         return endpoint;
     }
 
-    private static OpenAIClient CreateOpenAi(AiSettings settings, Uri endpoint) => new(new ApiKeyCredential(settings.ApiKey), new OpenAIClientOptions { Endpoint = endpoint });
+    private static OpenAIClient CreateOpenAi(AiSettings settings, Uri endpoint, bool allowRetries)
+    {
+        var options = new OpenAIClientOptions { Endpoint = endpoint };
+        if (!allowRetries)
+        {
+            // SDK 默认遇到 429、5xx 会重试三次。聊天内容（包括图片和工具结果）只随本次请求发送。
+            options.RetryPolicy = new ClientRetryPolicy(0);
+        }
+        return new OpenAIClient(new ApiKeyCredential(settings.ApiKey), options);
+    }
 
     private static IChatClient CreateMessagesClient(AiSettings settings, Uri endpoint)
     {
@@ -116,7 +126,17 @@ internal static class AiModelService
             options.ModelId = settings.Model;
             // Messages 要求 max_tokens；SDK 默认的 250 个输出 token 会截断普通排障答复。
             options.MaxOutputTokens ??= 4096;
-        }).Build();
+        }).Use(
+            // 全部对话使用流式路径，避免为未使用的 Messages 非流式响应生成整套 AOT 反序列化代码。
+            getResponseFunc: null,
+            getStreamingResponseFunc: static (messages, options, client, ct) => client.GetStreamingResponseAsync(WithSystemMessage(messages, options), options, ct)).Build();
+    }
+
+    // 当前 Messages 适配器只识别 System 消息，忽略 ChatClientAgent 提供的 ChatOptions.Instructions。
+    // 在协议边界转换，避免把权限提示追加到用户消息或保存在对话历史里。
+    private static IEnumerable<ChatMessage> WithSystemMessage(IEnumerable<ChatMessage> messages, ChatOptions? options)
+    {
+        return options?.Instructions is { Length: > 0 } instructions ? messages.Prepend(new ChatMessage(ChatRole.System, instructions)) : messages;
     }
 
     private static AnthropicClient CreateAnthropic(AiSettings settings, Uri endpoint)

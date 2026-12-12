@@ -33,8 +33,8 @@ public sealed class DoubleApprovalTests
         {
             host.Ai.Model = "a12-pair";
             AppSettings.Current.Ai = host.Ai;
-            main.AgentPrompt = "request";
-            await main.SendAgentPromptCommand.ExecuteAsync(null);
+            main.Composer.Prompt = "request";
+            await main.Composer.SendCommand.ExecuteAsync(null);
             var message = session.ChatMessages[^1];
             var initial = Assert.IsType<PendingApprovalItem>(session.PendingApproval);
             Assert.Equal("printf vesper-test", initial.CommandPreview);
@@ -75,6 +75,7 @@ public sealed class DoubleApprovalTests
     [InlineData("clear")]
     [InlineData("service")]
     [InlineData("reconnect")]
+    [InlineData("downgrade")]
     public async Task InvalidatingAGroupNeverRunsAnEarlierApproval(string cause)
     {
         await using var host = await LoopbackHost.StartAsync();
@@ -88,8 +89,8 @@ public sealed class DoubleApprovalTests
         {
             host.Ai.Model = "a12-pair";
             AppSettings.Current.Ai = host.Ai;
-            main.AgentPrompt = "request";
-            await main.SendAgentPromptCommand.ExecuteAsync(null);
+            main.Composer.Prompt = "request";
+            await main.Composer.SendCommand.ExecuteAsync(null);
             var message = session.ChatMessages[^1];
             await main.ApprovePendingCommand.ExecuteAsync(null);
             var next = Assert.IsType<PendingApprovalItem>(session.PendingApproval);
@@ -103,12 +104,18 @@ public sealed class DoubleApprovalTests
                     await Assert.ThrowsAnyAsync<OperationCanceledException>(() => agent.ResolveApprovalAsync(session, host.Ai, next, true, AgentChatMessage.CreateStreamingAssistant(), new CancellationToken(true)));
                     break;
                 case "clear":
-                    main.AgentPrompt = "/clear";
-                    await main.SendAgentPromptCommand.ExecuteAsync(null);
+                    main.Composer.Prompt = "/clear";
+                    await main.Composer.SendCommand.ExecuteAsync(null);
                     Assert.Empty(session.ChatMessages);
                     break;
                 case "service":
                     agent.InvalidateConfiguration();
+                    break;
+                case "downgrade":
+                    Assert.Null(manager.CaptureFullAccess());
+                    Assert.True(session.TrySetAgentAccess(AgentAccessMode.ReadOnly));
+                    Assert.True(manager.TryGrantFullAccess(Assert.IsType<FullAccessRequest>(manager.CaptureFullAccess())));
+                    Assert.Null(session.AgentSession);
                     break;
                 case "reconnect":
                     session.Disconnect();
@@ -124,8 +131,8 @@ public sealed class DoubleApprovalTests
             if (cause == "cancel")
             {
                 // 停止时已有一条本地批准。再次提问由 SDK 结束上轮请求，不能把本地决定带入新回合。
-                main.AgentPrompt = "follow-up";
-                await main.SendAgentPromptCommand.ExecuteAsync(null);
+                main.Composer.Prompt = "follow-up";
+                await main.Composer.SendCommand.ExecuteAsync(null);
                 Assert.Equal("1=False,2=False", host.LogRequest);
                 Assert.Null(session.PendingApproval);
                 Assert.Empty(host.Commands);
@@ -161,8 +168,8 @@ public sealed class DoubleApprovalTests
             manager.ActivateSession(session);
             host.Ai.Model = "a12-pair";
             AppSettings.Current.Ai = host.Ai;
-            main.AgentPrompt = "request";
-            await main.SendAgentPromptCommand.ExecuteAsync(null);
+            main.Composer.Prompt = "request";
+            await main.Composer.SendCommand.ExecuteAsync(null);
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
             var approve = view.GetVisualDescendants().OfType<TKCode.Arc.Button>().Single(b => ReferenceEquals(b.Command, main.ApprovePendingCommand));

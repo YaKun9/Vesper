@@ -2,7 +2,7 @@
 
 [Back to README](../README.en.md) · [简体中文](guide.md) · English
 
-[Connect to a host](#connect-to-a-host) · [Groups and broadcasting](#groups-and-broadcasting) · [Remote files](#remote-files) · [AI troubleshooting](#ai-troubleshooting) · [Slash commands](#slash-commands) · [Workspace and appearance](#workspace-and-appearance)
+[Connect to a host](#connect-to-a-host) · [Groups and broadcasting](#groups-and-broadcasting) · [Remote files](#remote-files) · [AI troubleshooting](#ai-troubleshooting) · [Send screenshots](#send-screenshots) · [Slash commands](#slash-commands) · [Workspace and appearance](#workspace-and-appearance)
 
 ## Connect to a host
 
@@ -64,27 +64,62 @@ You can use SSH and SFTP without setting up AI. When you use the assistant, your
 2. Enter your API key. Choose a model that supports tool calls. Type its ID or use the arrow in the model field to fetch the model list.
 3. **Test connection** sends a short request with the current form values and may incur a small charge. Select **Save and apply** to activate the configuration.
 
-### Investigate a service and review commands
+### Choose AI tool access
 
-Select the target host’s tab and send `/service nginx` in **AI Ops Agent**. The assistant can inspect recent terminal output, read remote files over SFTP, and run built-in read-only checks. It stays in the original session when you switch tabs. Its commands never broadcast.
+Select the target tab and click the current access level below the **AI Ops Agent** input. This setting affects only AI tools. You can still use the terminal and SFTP as usual. New tabs start in Standard mode. Each tab has its own permissions, even when two tabs connect to the same host. When you switch tabs, the assistant continues in the original session. Its commands never broadcast.
 
-Custom commands require your approval. Review the host, full command, purpose, and risk before selecting **Approve** or **Reject**. When the assistant proposes several commands together, decide on each one. Only approved commands run, and execution waits for all decisions.
+| Mode | What the assistant can do |
+| --- | --- |
+| Read only | Inspect recent terminal output, read limited remote file content over SFTP, and run built-in read-only checks. Custom shell commands are blocked. |
+| Standard | Use the same read-only tools and request your approval for each custom shell command. |
+| Full access | Run any shell command as the current SSH user without further approval. This can delete files, change configuration, or stop services. |
+
+Send `/service nginx` to investigate the service and its logs. If the assistant proposes a reload in Standard mode, review the host, full command, purpose, and risk before selecting **Approve** or **Reject**. When several commands are proposed together, only approved ones run, after you decide on all of them.
 
 To edit a command yourself, turn off broadcasting, check that the terminal is at an empty shell prompt, then choose **Insert in terminal**. This works for single-line commands without control characters. It sends text only to the original terminal, without pressing Enter or resolving the approval request. After running a command manually, reject the corresponding request to avoid running it twice.
 
+**Full access applies only to this connection.** Connect to the host, finish the current turn and resolve pending approvals. Select **Full access**, review the host and risks, then select **Enable full access**. Misleading text in logs, files, or images could trigger actions.
+
+Click the current access level to switch back to Standard or Read only. Lowering access stops further execution but cannot undo commands already sent to the host. Reconnecting or changing the AI service configuration resets Full access to Standard. Clearing chat leaves Full access in effect.
+
+### Send screenshots
+
+Choose a model that accepts images. Paste a screenshot into the AI input (⌘V on macOS, Ctrl+V on Windows and Linux), drop local images there, or click `+` at the bottom left to choose one or more images. If the clipboard contains both an image and text, Vesper imports the image only. Add your question separately. Dropping files on the SFTP list uploads them to the host.
+
+Select a thumbnail to zoom in. Hover over Send to see the model and service address. Send images alone, with text, or with a command such as `/service nginx`. Each tab keeps its own draft. If the connection or service changes, review the destination and send again. After a failure or cancellation, choose **Restore draft** in the original tab once its input is empty.
+
+- Attach up to four still PNG, JPEG, or WebP images per message. Each source file can be up to 16 MiB and each image up to 16 million pixels.
+- After processing, the limits are 4 MiB per image and 8 MiB per message. Drafts and chat history share a 24 MiB image budget per session and 64 MiB across sessions. Remove attachments or clear old chats to free space.
+
+Vesper keeps images in memory with the local chat. After reconnecting or changing the model service, you can still view earlier images in chat. Vesper does not automatically resend them.
+
+> **Redact passwords, tokens, and other secrets before sending.** Vesper removes file metadata. The model still receives the visible content. Follow-up questions, tool calls, and approval decisions may resend images from chat history and incur additional charges. Clearing chat stops future resends but cannot recall content the service has already received.
+
 ## Slash commands
 
-Type `/` in the AI input to browse commands. All commands except `/clear` send a request to the model.
+Type `/` at the start of the input to search for commands. Use ↑ / ↓ to select a suggestion, Tab or a click to complete it, and Esc to close the menu. With `/ser` typed, Enter or Send only completes the name. Fill in `/service nginx` and submit it. Unknown commands stay in your draft.
+
+All commands except `/clear` send a request to the model and accept extra notes at the end. The model decides which tools to call. After a disconnect, `/diagnose` can still use output left in the current terminal. The other five troubleshooting commands require an active connection.
 
 | Command | Purpose |
 | --- | --- |
-| `/diagnose` | Investigate recent terminal errors. Add details after the command. |
+| `/diagnose` | Investigate recent terminal errors. |
 | `/health` | Check system load, memory, disk usage, and failed services. |
-| `/service <unit>` | Inspect a systemd service and its recent logs. |
+| `/service <unit>` | Inspect a systemd service and its logs. Try `/service nginx check startup errors`. |
 | `/ports` | List listening ports, network interfaces, and routes. |
 | `/disk` | Check available space and inode usage by mount point. |
 | `/docker` | Inspect running and stopped containers for unexpected exits or restart loops. |
-| `/clear` | Clear the current session’s chat locally and cancel its pending approvals. |
+| `/clear` | Clear the current session’s local chat and cancel pending approvals. Remove unsent images first. |
+
+### Custom commands
+
+1. Open **Settings → AI service → Custom commands** and select **New**. Enter `check-api` as the name. Use lowercase letters a–z, digits, and hyphens. Omit the leading `/`.
+2. Add a description and a prompt such as “Check the API service status and recent error logs. Cite the evidence for your findings.” Choose an icon, leave the command enabled, and select **Save and apply**.
+3. Send `/check-api focus on timeouts`. Chat shows your original command. The model receives the prompt with your extra notes in a separate section. Tool permissions follow the current connection.
+
+Templates are shared across hosts on this computer. You can rename, disable, or delete them. Built-in commands are read-only. Select a favorite, click **Pin**, use the arrows to change its position, then save.
+
+**Templates are stored as plain text in `commands.json` in the application data directory. Keep credentials out.** Built-in names, aliases, and disabled command names stay reserved. Rename conflicting templates. If the file changes while you edit, copy your unsaved work before choosing **Reload**.
 
 ## Workspace and appearance
 

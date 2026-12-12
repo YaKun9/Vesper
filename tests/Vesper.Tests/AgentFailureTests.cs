@@ -48,8 +48,8 @@ public sealed class AgentFailureTests
         try
         {
             AppSettings.Current.Ai = host.Ai;
-            main.AgentPrompt = "request";
-            await main.SendAgentPromptCommand.ExecuteAsync(null);
+            main.Composer.Prompt = "request";
+            await main.Composer.SendCommand.ExecuteAsync(null);
             if (model == "resume-error")
             {
                 Assert.NotNull(session.PendingApproval);

@@ -8,6 +8,7 @@ namespace Vesper.Views;
 public sealed class ChatMessageTemplate : IDataTemplate
 {
     public IDataTemplate User { get; set; } = null!;
+    public IDataTemplate ImageQuestion { get; set; } = null!;
     public IDataTemplate Notice { get; set; } = null!;
     public IDataTemplate Assistant { get; set; } = null!;
 
@@ -15,9 +16,10 @@ public sealed class ChatMessageTemplate : IDataTemplate
 
     public Control? Build(object? param)
     {
-        return ((AgentChatMessage)param!).Role switch
+        var message = (AgentChatMessage)param!;
+        return message.Role switch
         {
-            AgentMessageRole.User => User.Build(param),
+            AgentMessageRole.User => (message.Images.Count > 0 ? ImageQuestion : User).Build(param),
             AgentMessageRole.Notice => Notice.Build(param),
             AgentMessageRole.Assistant => Assistant.Build(param),
             _ => throw new ArgumentOutOfRangeException(nameof(param)),

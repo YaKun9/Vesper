@@ -1,0 +1,155 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+             xmlns:loc="using:Vesper.Localization"
+             xmlns:lucide="https://github.com/AIDotNet/TKCode.Arc/lucide"
+             xmlns:vm="using:Vesper.ViewModels"
+             x:Class="Vesper.Views.CommandSettingsView"
+             x:DataType="vm:CommandSettingsEditor">
+    <UserControl.Styles>
+        <Style Selector="ListBox">
+            <Setter Property="Template">
+                <ControlTemplate TargetType="ListBox">
+                    <ScrollViewer Name="PART_ScrollViewer" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+                    </ScrollViewer>
+                </ControlTemplate>
+            </Setter>
+            <Setter Property="ItemContainerTheme">
+                <ControlTheme TargetType="ListBoxItem">
+                    <Setter Property="Background" Value="Transparent" />
+                    <Setter Property="Template">
+                        <ControlTemplate>
+                            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              Background="{TemplateBinding Background}"
+                                              CornerRadius="{arc:ArcDesignTokenResource RadiusControl}" />
+                        </ControlTemplate>
+                    </Setter>
+                    <Style Selector="^:pointerover">
+                        <Setter Property="Background" Value="{arc:ArcDesignTokenResource SurfaceMuted}" />
+                    </Style>
+                    <Style Selector="^:selected">
+                        <Setter Property="Background" Value="{arc:ArcDesignTokenResource AccentSubtle}" />
+                    </Style>
+                </ControlTheme>
+            </Setter>
+        </Style>
+    </UserControl.Styles>
+
+    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="24,20" RowSpacing="10" IsEnabled="{Binding !SaveCommand.IsRunning}">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
+            <arc:Button Variant="Ghost" Size="Small" Padding="0" Width="{arc:ArcDesignTokenResource ControlSizeSM}"
+                        Click="OnBack" AutomationProperties.Name="{loc:AppLangResource SlashBackToAi}" ToolTip.Tip="{loc:AppLangResource SlashBackToAi}">
+                <lucide:LucideIcon Kind="ChevronLeft" Size="16" />
+            </arc:Button>
+            <TextBlock Grid.Column="1" Text="{loc:AppLangResource SlashManageTitle}" Classes="page-title" VerticalAlignment="Center" />
+            <arc:Button Grid.Column="2" Variant="Ghost" Size="Small" Click="OnReload" Content="{loc:AppLangResource SlashReload}" />
+            <arc:Button Grid.Column="3" Variant="Secondary" Size="Small" Command="{Binding AddCommand}" IsEnabled="{Binding CanEdit}">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                    <lucide:LucideIcon Kind="Plus" Size="15" VerticalAlignment="Center" />
+                    <TextBlock Text="{loc:AppLangResource SlashNew}" VerticalAlignment="Center" />
+                </StackPanel>
+            </arc:Button>
+        </Grid>
+        <ScrollViewer Grid.Row="1" IsVisible="{Binding !!Error}" MaxHeight="68" HorizontalScrollBarVisibility="Disabled">
+            <TextBlock Text="{Binding Error}" Classes="setting-description" Foreground="{arc:ArcDesignTokenResource Danger}" />
+        </ScrollViewer>
+        <Grid Grid.Row="2" ColumnDefinitions="172,*" ColumnSpacing="10">
+            <Border Classes="settings-card" Padding="4">
+                <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected, Mode=TwoWay}" SelectionMode="AlwaysSelected">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <VirtualizingStackPanel />
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:CommandSettingsItem">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" Margin="7,8">
+                                <lucide:LucideIcon Kind="{Binding Icon.Kind}" IsVisible="{Binding !!Icon}" Size="16" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           ToolTip.Tip="{Binding Label}" FontSize="{arc:ArcDesignTokenResource TypeBase}" />
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                                    <lucide:LucideIcon Kind="CircleOff" IsVisible="{Binding !Enabled}" Size="13" />
+                                    <lucide:LucideIcon Kind="Pin" IsVisible="{Binding IsPinned}" Size="13" />
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Border>
+            <Border Grid.Column="1" Classes="settings-card">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="9">
+                        <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="3">
+                            <TextBlock Text="{Binding Selected.Label}" Classes="setting-title" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center" />
+                            <arc:Button Grid.Column="1" Size="Small" Variant="Ghost" Command="{Binding TogglePinCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <lucide:LucideIcon Kind="Pin" Size="14" VerticalAlignment="Center" />
+                                    <TextBlock IsVisible="{Binding !Selected.IsPinned}" Text="{loc:AppLangResource SlashPin}" />
+                                    <TextBlock IsVisible="{Binding Selected.IsPinned}" Text="{loc:AppLangResource SlashUnpin}" />
+                                </StackPanel>
+                            </arc:Button>
+                            <arc:Button Grid.Column="2" Variant="Ghost" Size="Small" Padding="0" Width="{arc:ArcDesignTokenResource ControlSizeSM}"
+                                        IsVisible="{Binding Selected.IsPinned}" Command="{Binding MoveUpCommand}" IsEnabled="{Binding CanMoveUp}"
+                                        AutomationProperties.Name="{loc:AppLangResource SlashUp}" ToolTip.Tip="{loc:AppLangResource SlashUp}">
+                                <lucide:LucideIcon Kind="ChevronUp" Size="16" />
+                            </arc:Button>
+                            <arc:Button Grid.Column="3" Variant="Ghost" Size="Small" Padding="0" Width="{arc:ArcDesignTokenResource ControlSizeSM}"
+                                        IsVisible="{Binding Selected.IsPinned}" Command="{Binding MoveDownCommand}" IsEnabled="{Binding CanMoveDown}"
+                                        AutomationProperties.Name="{loc:AppLangResource SlashDown}" ToolTip.Tip="{loc:AppLangResource SlashDown}">
+                                <lucide:LucideIcon Kind="ChevronDown" Size="16" />
+                            </arc:Button>
+                        </Grid>
+                        <Border Classes="settings-divider" />
+                        <StackPanel Spacing="7" IsVisible="{Binding !Selected.IsCustom}">
+                            <TextBlock Classes="setting-description" Text="{loc:AppLangResource SlashBuiltin}" />
+                            <TextBlock Classes="setting-title" Text="{Binding Selected.Signature}" />
+                            <TextBlock Classes="setting-description" Text="{Binding Selected.Usage}" />
+                            <TextBlock Classes="setting-title" Text="{loc:AppLangResource SlashExample}" Margin="0,6,0,0" />
+                            <SelectableTextBlock Text="{Binding Selected.Example}" TextWrapping="Wrap" FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}" />
+                        </StackPanel>
+                        <StackPanel Spacing="8" IsVisible="{Binding Selected.IsCustom}" IsEnabled="{Binding CanEdit}">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <arc:Input Classes="field-value technical-value" Label="{loc:AppLangResource SlashName}"
+                                           Placeholder="{loc:AppLangResource SlashEditHint}" Size="Small" Text="{Binding Selected.Name, Mode=TwoWay}" />
+                                <arc:Switch Grid.Column="1" Content="{loc:AppLangResource SlashEnabled}" VerticalAlignment="Bottom"
+                                            IsChecked="{Binding Selected.Enabled, Mode=TwoWay}" />
+                            </Grid>
+                            <arc:Input Classes="field-value" Label="{loc:AppLangResource SlashDescription}" Size="Small" Text="{Binding Selected.Description, Mode=TwoWay}" />
+                            <arc:Textarea Classes="field-value" Label="{loc:AppLangResource SlashPrompt}" Size="Small"
+                                          Text="{Binding Selected.Prompt, Mode=TwoWay}" IsResizable="False" FrameMinHeight="88" FrameHeight="88" />
+                            <TextBlock Classes="setting-description" Text="{loc:AppLangResource SlashPlaintext}" />
+                            <TextBlock Classes="setting-title" Text="{loc:AppLangResource SlashIcon}" />
+                            <ListBox ItemsSource="{x:Static vm:CommandSettingsEditor.Icons}" SelectedItem="{Binding Selected.Icon, Mode=TwoWay}">
+                                <ListBox.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel ItemSpacing="2" LineSpacing="2" />
+                                    </ItemsPanelTemplate>
+                                </ListBox.ItemsPanel>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:CommandIcon">
+                                        <Border Padding="9,6" AutomationProperties.Name="{Binding Kind}">
+                                            <lucide:LucideIcon Kind="{Binding Kind}" Size="16" />
+                                        </Border>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+        <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+            <arc:Button Variant="Ghost" Size="Small" Click="OnDelete" IsVisible="{Binding Selected.IsCustom}" IsEnabled="{Binding CanEdit}"
+                        Content="{loc:AppLangResource Delete}" Foreground="{arc:ArcDesignTokenResource Danger}" />
+            <TextBlock Grid.Column="1" Classes="setting-description" VerticalAlignment="Center" HorizontalAlignment="Right"
+                       Text="{loc:AppLangResource SlashDraft}" IsVisible="{Binding IsDirty}" />
+            <TextBlock Grid.Column="1" Classes="setting-description" VerticalAlignment="Center" HorizontalAlignment="Right"
+                       Text="{loc:AppLangResource SlashSaved}" IsVisible="{Binding Saved}" />
+            <arc:Button Grid.Column="2" Size="Small" Command="{Binding SaveCommand}" IsEnabled="{Binding IsDirty}"
+                        IsLoading="{Binding SaveCommand.IsRunning}" Content="{loc:AppLangResource SaveAndApply}" />
+        </Grid>
+    </Grid>
+</UserControl>

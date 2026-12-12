@@ -65,6 +65,8 @@ internal static partial class ReadOnlyChecks
         }
     }
 
+    internal static bool IsServiceUnit(string target) => SafeServiceUnitRegex().IsMatch(target);
+
     // 严格按白名单将只读探针映射为固定命令模板；含单元名参数的分支必须通过 SafeServiceUnitRegex，防止命令或选项注入。
     private static bool TryBuildProbeCommand(string probeKind, string target, out string command, out string error)
     {
@@ -105,7 +107,7 @@ internal static partial class ReadOnlyChecks
                 return true;
             case "service_status":
             case "service_logs":
-                if (target.IsEmpty() || !SafeServiceUnitRegex().IsMatch(target))
+                if (!IsServiceUnit(target))
                 {
                     error = AppLangResources.Get(AppLangResourceKind.InvalidProbeServiceUnit);
                     return false;
@@ -118,7 +120,7 @@ internal static partial class ReadOnlyChecks
         }
     }
 
-    [GeneratedRegex(@"^[a-zA-Z0-9_.@-]{1,64}$", RegexOptions.Compiled)]
+    [GeneratedRegex(@"\A[a-zA-Z0-9_.@-]{1,64}\z", RegexOptions.Compiled)]
     private static partial Regex SafeServiceUnitRegex();
 
     private static async Task<ProbeReport> ExecuteAsync(SessionManager manager, SshSessionService session, AgentChatMessage message, long? connectionId, string detail, string command, CancellationToken ct)

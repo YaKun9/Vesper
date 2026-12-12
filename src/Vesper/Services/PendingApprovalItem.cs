@@ -9,9 +9,10 @@ public sealed record PendingApprovalItem
 {
     private readonly IReadOnlyList<ApprovalCommand> _commands;
 
-    internal PendingApprovalItem(SshSessionService targetSession, long? connectionId, IReadOnlyList<ApprovalCommand> commands)
+    internal PendingApprovalItem(SshSessionService targetSession, long? connectionId, AgentAuthorization authorization, IReadOnlyList<ApprovalCommand> commands)
     {
         TargetSession = targetSession;
+        Authorization = authorization;
         ConnectionId = connectionId;
         _commands = commands;
         CommandPreview = commands[0].Preview;
@@ -25,6 +26,7 @@ public sealed record PendingApprovalItem
     public string Reason => Current.Reason;
     public AppLangResourceKind RiskLevel => Current.RiskLevel;
 
+    internal AgentAuthorization Authorization { get; }
     internal int Number => Index + 1;
     internal int Count => _commands.Count;
     internal bool HasNext => Number < Count;

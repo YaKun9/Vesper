@@ -1,0 +1,107 @@
+[
+    {
+        "id": "diagnose",
+        "name": "diagnose",
+        "aliases": [],
+        "icon": "SquareTerminal",
+        "category": "Diagnostics",
+        "description": "SlashDiagnoseDescription",
+        "keywords": "SlashDiagnoseKeywords",
+        "execution": "Model",
+        "handler": "TerminalDiagnosis",
+        "parameters": [
+            {
+                "name": "notes",
+                "type": "Notes",
+                "required": false,
+                "hint": "SlashDiagnoseDetails"
+            }
+        ],
+        "allowNotes": true
+    },
+    {
+        "id": "health",
+        "name": "health",
+        "aliases": [],
+        "icon": "Activity",
+        "category": "Diagnostics",
+        "description": "SlashHealthDescription",
+        "keywords": "SlashHealthKeywords",
+        "execution": "Model",
+        "handler": "HealthCheck",
+        "parameters": [],
+        "allowNotes": true
+    },
+    {
+        "id": "service",
+        "name": "service",
+        "aliases": [],
+        "icon": "Server",
+        "category": "Services",
+        "description": "SlashServiceDescription",
+        "keywords": "SlashServiceKeywords",
+        "execution": "Model",
+        "handler": "ServiceDiagnosis",
+        "parameters": [
+            {
+                "name": "unit",
+                "type": "ServiceUnit",
+                "required": true,
+                "hint": "SlashServiceUnit"
+            }
+        ],
+        "allowNotes": true
+    },
+    {
+        "id": "ports",
+        "name": "ports",
+        "aliases": [],
+        "icon": "Network",
+        "category": "Diagnostics",
+        "description": "SlashPortsDescription",
+        "keywords": "SlashPortsKeywords",
+        "execution": "Model",
+        "handler": "Ports",
+        "parameters": [],
+        "allowNotes": true
+    },
+    {
+        "id": "disk",
+        "name": "disk",
+        "aliases": [],
+        "icon": "HardDrive",
+        "category": "Diagnostics",
+        "description": "SlashDiskDescription",
+        "keywords": "SlashDiskKeywords",
+        "execution": "Model",
+        "handler": "Disk",
+        "parameters": [],
+        "allowNotes": true
+    },
+    {
+        "id": "docker",
+        "name": "docker",
+        "aliases": [],
+        "icon": "Container",
+        "category": "Services",
+        "description": "SlashDockerDescription",
+        "keywords": "SlashDockerKeywords",
+        "execution": "Model",
+        "handler": "Docker",
+        "parameters": [],
+        "allowNotes": true
+    },
+    {
+        "id": "clear",
+        "name": "clear",
+        "aliases": [],
+        "icon": "Eraser",
+        "category": "Session",
+        "description": "SlashClearDescription",
+        "keywords": "SlashClearKeywords",
+        "execution": "ClearChat",
+        "handler": "ClearChat",
+        "parameters": [],
+        "allowNotes": false
+    }
+]

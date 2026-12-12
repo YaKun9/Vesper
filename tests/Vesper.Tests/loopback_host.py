@@ -53,7 +53,9 @@ class Chat(BaseHTTPRequestHandler):
                 "name": "exec_shell_command",
                 "arguments": json.dumps({"command": "printf vesper-test", "reason": "fixture"})
             }
-            if model == "health":
+            if model == "access":
+                call["arguments"] = json.dumps({"command": "printf TOKEN=synthetic-marker", "reason": "synthetic-marker"})
+            elif model == "health":
                 call = {"name": "run_health_check", "arguments": "{}"}
             elif model == "file-error":
                 call = {"name": "read_remote_file", "arguments": json.dumps({"remotePath": "/fixture"})}

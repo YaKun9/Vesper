@@ -1,0 +1,44 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+             xmlns:lucide="https://github.com/AIDotNet/TKCode.Arc/lucide"
+             xmlns:loc="using:Vesper.Localization"
+             xmlns:vm="using:Vesper.ViewModels"
+             x:DataType="vm:MainViewModel"
+             x:Name="Selector"
+             x:Class="Vesper.Views.AgentAccessSelector">
+    <UserControl.Styles>
+        <Style Selector="arc|Button.granted">
+            <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource Warning}" />
+        </Style>
+    </UserControl.Styles>
+    <arc:DropdownMenu Side="Top" Alignment="Start" ItemClicked="OnModeClicked">
+        <arc:DropdownMenu.Trigger>
+            <arc:Button Variant="Ghost" Size="Small" Padding="4,0"
+                        Classes.granted="{Binding Composer.FullAccess}"
+                        IsEnabled="{Binding SessionManager.ActiveSession, Converter={x:Static ObjectConverters.IsNotNull}}"
+                        AutomationProperties.HelpText="{loc:AppLangResource ComposerAccessTip}"
+                        AutomationProperties.Name="{Binding Composer.AccessLabel}">
+                <TextBlock Text="{Binding Composer.AccessLabel}" FontSize="{arc:ArcDesignTokenResource TypeBase}"
+                           VerticalAlignment="Center" />
+            </arc:Button>
+        </arc:DropdownMenu.Trigger>
+        <arc:MenuEntry x:Name="ReadOnlyMode" Header="{loc:AppLangResource ComposerReadOnly}">
+            <arc:MenuEntry.Icon>
+                <lucide:LucideIcon Kind="Eye" Size="15" />
+            </arc:MenuEntry.Icon>
+        </arc:MenuEntry>
+        <arc:MenuEntry x:Name="StandardMode" Header="{loc:AppLangResource ComposerStandard}"
+                       IsEnabled="{Binding #Selector.DataContext.SessionManager.ActiveSession.CanSelectStandard, FallbackValue=False}">
+            <arc:MenuEntry.Icon>
+                <lucide:LucideIcon Kind="Shield" Size="15" />
+            </arc:MenuEntry.Icon>
+        </arc:MenuEntry>
+        <arc:MenuEntry x:Name="FullMode" Header="{loc:AppLangResource ComposerFull}"
+                       IsEnabled="{Binding #Selector.DataContext.SessionManager.ActiveSession.CanGrantFullAccess, FallbackValue=False}">
+            <arc:MenuEntry.Icon>
+                <lucide:LucideIcon Kind="ShieldAlert" Size="15" Foreground="{arc:ArcDesignTokenResource Warning}" />
+            </arc:MenuEntry.Icon>
+        </arc:MenuEntry>
+    </arc:DropdownMenu>
+</UserControl>

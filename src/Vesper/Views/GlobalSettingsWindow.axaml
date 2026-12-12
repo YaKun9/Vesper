@@ -7,6 +7,7 @@
                xmlns:lucide="https://github.com/AIDotNet/TKCode.Arc/lucide"
                xmlns:term="clr-namespace:TKCode.Terminal.Avalonia;assembly=TKCode.Arc.Terminal"
                xmlns:services="using:Vesper.Services"
+               xmlns:views="using:Vesper.Views"
                xmlns:vm="using:Vesper.ViewModels"
                x:Class="Vesper.Views.GlobalSettingsWindow"
                x:DataType="vm:GlobalSettingsViewModel"
@@ -117,7 +118,13 @@
             </StackPanel>
         </Border>
 
-        <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding !ShowsKnownHosts}">
+        <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
+            <ScrollViewer.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                    <Binding Path="!ShowsKnownHosts" />
+                    <Binding Path="!ShowsCommands" />
+                </MultiBinding>
+            </ScrollViewer.IsVisible>
             <StackPanel Margin="24,20">
                 <StackPanel Spacing="12" IsVisible="{Binding ShowsAppearance}">
                     <StackPanel Spacing="4">
@@ -511,6 +518,22 @@
                                     Size="Small"
                                     Command="{Binding SaveAiSettingsCommand}" />
                     </Grid>
+
+                    <Border Classes="settings-card">
+                        <Grid>
+                            <arc:Button Variant="Ghost" Size="Small" Margin="-6,0" Padding="0"
+                                        HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Height="NaN"
+                                        Command="{Binding OpenCommandsCommand}" AutomationProperties.Name="{loc:AppLangResource SlashManageTitle}" />
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsHitTestVisible="False">
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="{loc:AppLangResource SlashManageTitle}" Classes="setting-title" />
+                                    <TextBlock Text="{loc:AppLangResource SlashManageDescription}" Classes="setting-description" />
+                                </StackPanel>
+                                <lucide:LucideIcon Grid.Column="1" Kind="ChevronRight" Size="14" VerticalAlignment="Center"
+                                                   Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
+                            </Grid>
+                        </Grid>
+                    </Border>
                 </StackPanel>
 
                 <StackPanel Spacing="12" IsVisible="{Binding ShowsWorkspace}">
@@ -537,6 +560,15 @@
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>
+
+        <ContentControl Grid.Column="1" IsVisible="{Binding ShowsCommands}" Content="{Binding Commands}"
+                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+            <ContentControl.ContentTemplate>
+                <DataTemplate x:DataType="vm:CommandSettingsEditor">
+                    <views:CommandSettingsView />
+                </DataTemplate>
+            </ContentControl.ContentTemplate>
+        </ContentControl>
 
         <Grid Grid.Column="1" RowDefinitions="Auto,*" IsVisible="{Binding ShowsKnownHosts}">
             <StackPanel Margin="24,20,24,10" Spacing="8">

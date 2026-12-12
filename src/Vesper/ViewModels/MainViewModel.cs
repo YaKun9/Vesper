@@ -32,12 +32,12 @@ public sealed partial class MainViewModel : ObservableObject
     private List<HostProfile> _hosts;
     private HostProfile? _selectedHost;
     private SshSessionService? _observedAgentSession;
-    private ParsedAgentSlashCommand? _agentSlashError;
 
     public MainViewModel(SessionManager sessionManager, OpsAgentService agent)
     {
         SessionManager = sessionManager;
         _agent = agent;
+        Composer = new AgentComposerViewModel(sessionManager, agent, () => _selectedHost ?? new HostProfile());
 
         _hosts = [.. AppSettings.Current.Hosts];
         HostList = new HostListViewModel(sessionManager, _hosts, PersistHostsAndVault);
@@ -51,48 +51,11 @@ public sealed partial class MainViewModel : ObservableObject
 
     public HostListViewModel HostList { get; }
 
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(SendAgentPromptCommand))]
-    public partial string? AgentPrompt { get; set; } = string.Empty;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsAgentSlashMenuOpen))]
-    public partial IReadOnlyList<AgentSlashSuggestion> AgentSlashSuggestions { get; set; } = [];
-
-    [ObservableProperty]
-    public partial int SelectedAgentSlashIndex { get; set; } = -1;
-
-    public bool IsAgentSlashMenuOpen => AgentSlashSuggestions.Count > 0;
-
-    public string AgentSlashError => _agentSlashError?.GetErrorText() ?? string.Empty;
+    public AgentComposerViewModel Composer { get; }
 
     internal Task AnalyzeRemoteLogAsync(SshSessionService session, SftpWorkspace workspace, string path, CancellationToken ct)
     {
         return RemoteLogAnalysis.StartAsync(SessionManager, session, workspace, path, ct);
-    }
-
-    internal void RefreshAgentSlashSuggestions(AgentSlashCommand? selected = null)
-    {
-        var suggestions = AgentSlashCommands.GetSuggestions(AgentPrompt);
-        AgentSlashSuggestions = suggestions;
-        var index = Array.FindIndex(suggestions, suggestion => suggestion.Command == selected);
-        SelectedAgentSlashIndex = suggestions.Length == 0 ? -1 : Math.Max(index, 0);
-    }
-
-    internal void DismissAgentSlashMenu()
-    {
-        AgentSlashSuggestions = [];
-        SelectedAgentSlashIndex = -1;
-    }
-
-    internal void RefreshAgentSlashLanguage()
-    {
-        OnPropertyChanged(nameof(AgentSlashError));
-        if (IsAgentSlashMenuOpen)
-        {
-            var selected = SelectedAgentSlashIndex >= 0 ? AgentSlashSuggestions[SelectedAgentSlashIndex].Command : null;
-            RefreshAgentSlashSuggestions(selected);
-        }
     }
 
     internal HostEditorViewModel CreateHostEditor(HostProfile? host)
@@ -194,18 +157,6 @@ public sealed partial class MainViewModel : ObservableObject
         return AgentChatMessage.CreateNotice(AppLangResources.Format(multiDecision, lineCount), normalized);
     }
 
-    partial void OnAgentPromptChanged(string? value)
-    {
-        SetAgentSlashError(null);
-        RefreshAgentSlashSuggestions();
-    }
-
-    private void SetAgentSlashError(ParsedAgentSlashCommand? error)
-    {
-        _agentSlashError = error;
-        OnPropertyChanged(nameof(AgentSlashError));
-    }
-
     private void OnSessionManagerPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName != nameof(SessionManager.ActiveSession))
@@ -217,12 +168,18 @@ public sealed partial class MainViewModel : ObservableObject
         _observedAgentSession?.PropertyChanged -= OnAgentSessionPropertyChanged;
         _observedAgentSession = SessionManager.ActiveSession;
         _observedAgentSession?.PropertyChanged += OnAgentSessionPropertyChanged;
+        Composer.Bind(_observedAgentSession);
         RefreshAgentCommands();
     }
 
     private void OnAgentSessionPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(SshSessionService.IsAgentBusy) or nameof(SshSessionService.PendingApproval))
+        if (e.PropertyName == nameof(SshSessionService.IsConnected))
+        {
+            Composer.ConnectionChanged();
+        }
+        if (e.PropertyName is nameof(SshSessionService.IsAgentBusy) or nameof(SshSessionService.PendingApproval)
+            or nameof(SshSessionService.IsConnected) or nameof(SshSessionService.AgentAccess))
         {
             RefreshAgentCommands();
         }
@@ -230,8 +187,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void RefreshAgentCommands()
     {
-        SendAgentPromptCommand.NotifyCanExecuteChanged();
-        RunAgentSlashCommand.NotifyCanExecuteChanged();
+        Composer.RefreshState();
         CancelAgentTurnCommand.NotifyCanExecuteChanged();
         ApprovePendingCommand.NotifyCanExecuteChanged();
         RejectPendingCommand.NotifyCanExecuteChanged();
@@ -270,82 +226,6 @@ public sealed partial class MainViewModel : ObservableObject
 
     [RelayCommand]
     private void ClearLogs() => SessionManager.ClearLogs();
-
-    private bool CanStartAgentTurn() => SessionManager.ActiveSession is null or { IsAgentBusy: false, HasPendingApproval: false };
-
-    private bool CanSendAgentPrompt()
-    {
-        if (AgentPrompt.IsBlank())
-        {
-            return false;
-        }
-
-        if (CanStartAgentTurn())
-        {
-            return true;
-        }
-
-        // 存在挂起审批时禁止继续向模型发问，但放行本地 /clear 作为清空对话并作废审批的逃生口。
-        return SessionManager.ActiveSession is { IsAgentBusy: false } &&
-            AgentSlashCommands.Parse(AgentPrompt.Trim()) is { Command.Execution: AgentSlashExecution.ClearChat, Error: null };
-    }
-
-    // 命令实例由所有标签页共用；忙碌状态按会话判定，一个标签页的回合不阻塞别的标签页。
-    [RelayCommand(CanExecute = nameof(CanSendAgentPrompt), AllowConcurrentExecutions = true)]
-    private Task SendAgentPromptAsync()
-    {
-        var displayText = AgentPrompt?.Trim();
-        return displayText.IsEmpty() ? Task.CompletedTask : ExecuteAgentInputAsync(displayText, fromComposer: true);
-    }
-
-    private bool CanRunAgentSlash(AgentSlashCommand? command)
-    {
-        return command?.Execution switch
-        {
-            AgentSlashExecution.ClearChat => SessionManager.ActiveSession is { IsAgentBusy: false },
-            AgentSlashExecution.Model => CanStartAgentTurn(),
-            _ => false,
-        };
-    }
-
-    [RelayCommand(CanExecute = nameof(CanRunAgentSlash), AllowConcurrentExecutions = true)]
-    private Task RunAgentSlashAsync(AgentSlashCommand? command)
-    {
-        return command is null ? Task.CompletedTask : ExecuteAgentInputAsync(command.Text, fromComposer: false);
-    }
-
-    private Task ExecuteAgentInputAsync(string displayText, bool fromComposer)
-    {
-        var slash = AgentSlashCommands.Parse(displayText);
-        if (slash is { Error: not null })
-        {
-            DismissAgentSlashMenu();
-            SetAgentSlashError(slash);
-            return Task.CompletedTask;
-        }
-
-        var command = slash?.Command;
-        if (command is null ? !CanStartAgentTurn() : !CanRunAgentSlash(command))
-        {
-            return Task.CompletedTask;
-        }
-
-        DismissAgentSlashMenu();
-        SetAgentSlashError(null);
-        if (fromComposer)
-        {
-            AgentPrompt = string.Empty;
-        }
-
-        if (command?.Execution == AgentSlashExecution.ClearChat)
-        {
-            ClearAgentChat(SessionManager.ActiveSession!);
-            return Task.CompletedTask;
-        }
-
-        var modelPrompt = slash is { Command.Prompt: { } prompt } ? slash.CreateModelPrompt(prompt) : displayText;
-        return ExecuteAgentTurnAsync(EnsureTargetSession(), displayText, modelPrompt);
-    }
 
     private bool CanResolveApproval() => SessionManager.ActiveSession is { IsAgentBusy: false, HasPendingApproval: true };
 
@@ -388,68 +268,14 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         // 回填直接键入 PTY，不能包含换行等控制字符，否则可能未经确认就执行。
-        if (session.InputConnectionId is not { } id || item.ConnectionId != id || !ReferenceEquals(session.PendingApproval, item) || item.CommandPreview.Any(char.IsControl) ||
+        if (session.AgentAccess != AgentAccessMode.Standard || session.InputConnectionId is not { } id || item.ConnectionId != id || !ReferenceEquals(session.PendingApproval, item) || item.CommandPreview.Any(char.IsControl) ||
             !session.WriteToStream(id, Encoding.UTF8.GetBytes(item.CommandPreview)))
         {
             SessionManager.AppendLog(session.HostName, AppLangResources.Get(AppLangResourceKind.CommandInsertRefused), LogLevel.Warning);
             return;
         }
 
-        SessionManager.AppendLog(session.HostName, AppLangResources.Format(AppLangResourceKind.CommandInserted, item.CommandPreview), LogLevel.Info);
-    }
-
-    private void ClearAgentChat(SshSessionService session)
-    {
-        session.ResetChat();
-        SessionManager.AppendLog(session.HostName, AppLangResources.Get(AppLangResourceKind.ChatReset), LogLevel.Info);
-    }
-
-    private SshSessionService EnsureTargetSession()
-    {
-        if (SessionManager.ActiveSession is { } active)
-        {
-            return active;
-        }
-
-        var profile = _selectedHost ?? new HostProfile();
-        return SessionManager.CreateSession(profile, activate: true);
-    }
-
-    private async Task ExecuteAgentTurnAsync(SshSessionService session, string displayText, string modelPrompt)
-    {
-        if (session.IsAgentBusy || session.HasPendingApproval)
-        {
-            return;
-        }
-
-        session.IsAgentBusy = true;
-
-        session.ChatMessages.Add(AgentChatMessage.CreateStatic(AgentMessageRole.User, displayText));
-
-        var assistantMessage = AgentChatMessage.CreateStreamingAssistant();
-        session.ChatMessages.Add(assistantMessage);
-        var settings = AppSettings.Current.Ai;
-
-        try
-        {
-            await _agent.AskAsync(session, settings, modelPrompt, assistantMessage);
-        }
-        catch (OperationCanceledException)
-        {
-            assistantMessage.AppendDelta($"\n\n> {AppLangResources.Get(AppLangResourceKind.TurnCanceled)}\n");
-        }
-        catch (Exception ex)
-        {
-            var error = AppLangResources.Get(AppLangResourceKind.TurnFailed);
-            var detail = SensitiveDataRedactor.RedactModelError(ex, settings.ApiKey);
-            assistantMessage.AppendDelta($"\n\n> **{error}**: {detail}\n");
-            SessionManager.AppendLog(session.HostName, AppLangResources.Format(AppLangResourceKind.AgentRequestFailed, detail), LogLevel.Error);
-        }
-        finally
-        {
-            assistantMessage.Complete();
-            session.IsAgentBusy = false;
-        }
+        SessionManager.AppendLog(session.HostName, AppLangResources.Format(AppLangResourceKind.CommandInserted, OpsAgentService.SummarizeCommand(item.CommandPreview)), LogLevel.Info);
     }
 
     private async Task ResolveApprovalTurnAsync(SshSessionService session, PendingApprovalItem item, bool approved)
@@ -463,6 +289,7 @@ public sealed partial class MainViewModel : ObservableObject
             session.ChatMessages.Add(assistantMessage);
         }
         var settings = AppSettings.Current.Ai;
+        var includesImages = session.HasImageHistory;
 
         try
         {
@@ -480,7 +307,7 @@ public sealed partial class MainViewModel : ObservableObject
         catch (Exception ex)
         {
             var error = AppLangResources.Get(AppLangResourceKind.ApprovalResumeError);
-            var detail = SensitiveDataRedactor.RedactModelError(ex, settings.ApiKey);
+            var detail = includesImages ? AppLangResources.Get(AppLangResourceKind.ImageTurnFailed) : SensitiveDataRedactor.RedactModelError(ex, settings.ApiKey);
             assistantMessage.AppendDelta($"\n\n> **{error}**: {detail}\n");
             SessionManager.AppendLog(session.HostName, AppLangResources.Format(AppLangResourceKind.ApprovalResumeFailed, detail), LogLevel.Error);
         }

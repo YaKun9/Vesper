@@ -194,6 +194,10 @@ public sealed partial class AgentChatMessage : ObservableObject
 
     public ObservableCollection<AgentToolCallItem> ToolCalls { get; } = [];
 
+    public IReadOnlyList<AgentImage> Images { get; private init; } = [];
+    [ObservableProperty]
+    public partial bool CanRestore { get; internal set; }
+
     public bool IsUser => Role == AgentMessageRole.User;
 
     public string NoticeDetail { get; }
@@ -226,6 +230,8 @@ public sealed partial class AgentChatMessage : ObservableObject
 
     [ObservableProperty]
     public partial bool CanCopyResponse { get; set; }
+
+    internal (long? Connection, long Service) Destination { get; private init; }
 
     public static AgentChatMessage CreateStatic(AgentMessageRole role, string text) => new(role, text);
 
@@ -265,6 +271,9 @@ public sealed partial class AgentChatMessage : ObservableObject
         stream.Flush();
         Dispatcher.UIThread.InvokeOrPost(CompleteOnUiThread);
     }
+
+    internal static AgentChatMessage CreateQuestion(string text, AgentImage[] images, (long? Connection, long Service) destination) =>
+        new(AgentMessageRole.User, text) { Images = images, Destination = destination };
 
     internal void RefreshToolCallSummary() => OnPropertyChanged(nameof(ToolCallSummary));
 

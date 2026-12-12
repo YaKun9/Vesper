@@ -29,7 +29,7 @@ public sealed class AgentInteractionTests
         var other = manager.CreateSession(host.Profile);
         var prompt = AgentSlashCommands.Parse("/health extra")!;
         var message = AgentChatMessage.CreateStreamingAssistant();
-        await agent.AskAsync(session, host.Ai, prompt.CreateModelPrompt(prompt.Command!.Prompt!.Value), message, TestContext.Current.CancellationToken);
+        await agent.AskAsync(session, host.Ai, prompt.CreateModelPrompt(), message, TestContext.Current.CancellationToken);
         message.Complete();
 
         Assert.Equal(["system_overview", "cpu_and_load", "memory_usage", "disk_usage", "failed_services"], message.ToolCalls.Select(item => item.Detail));
@@ -135,24 +135,44 @@ public sealed class AgentInteractionTests
             Dispatcher.UIThread.RunJobs();
             var input = view.FindControl<TextBox>("AgentPromptInput")!;
             var presenter = Assert.Single(input.GetVisualDescendants().OfType<TextPresenter>());
-            main.AgentPrompt = "/ser";
+            main.Composer.Prompt = "/ser";
             input.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Tab });
-            Assert.Equal("/service ", main.AgentPrompt);
-            main.AgentPrompt = "/clear";
+            Assert.Equal("/service ", main.Composer.Prompt);
+            main.Composer.Prompt = "/clear";
             presenter.PreeditText = "预编辑";
             manager.ActiveSession!.ChatMessages.Add(AgentChatMessage.CreateNotice("saved"));
             input.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
             Assert.Single(manager.ActiveSession.ChatMessages);
             presenter.PreeditText = string.Empty;
-            foreach (var invalid in new[] { "/?", "/clear extra", "/service" })
+            main.Composer.Prompt = "/c";
+            input.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+            Assert.Equal("/clear", main.Composer.Prompt);
+            Assert.Single(manager.ActiveSession.ChatMessages);
+
+            var original = manager.ActiveSession;
+            main.Composer.Prompt = "/diagnose";
+            input.SelectionStart = 2;
+            input.SelectionEnd = 6;
+            Assert.True(main.Composer.Menu.IsOpen);
+            manager.CreateSession(new HostProfile());
+            Assert.Empty(main.Composer.Prompt);
+            Assert.False(main.Composer.Menu.IsOpen);
+            main.Composer.Prompt = "/clear";
+            manager.ActivateSession(original);
+            Assert.Equal("/diagnose", main.Composer.Prompt);
+            Assert.False(main.Composer.Menu.IsOpen);
+            Assert.Equal((2, 6), (input.SelectionStart, input.SelectionEnd));
+
+            foreach (var invalid in new[] { "/?", "/clear extra", "/service", "/service nginx!", "/health", "/ports", "/disk", "/docker", "/service nginx" })
             {
-                main.AgentPrompt = invalid;
-                await main.SendAgentPromptCommand.ExecuteAsync(null);
-                Assert.NotEmpty(main.AgentSlashError);
+                main.Composer.Prompt = invalid;
+                await main.Composer.SendCommand.ExecuteAsync(null);
+                Assert.NotEmpty(main.Composer.Error);
+                Assert.Equal(invalid, main.Composer.Prompt);
                 Assert.Single(manager.ActiveSession.ChatMessages);
             }
-            main.AgentPrompt = "/clear";
-            await main.SendAgentPromptCommand.ExecuteAsync(null);
+            main.Composer.Prompt = "/clear";
+            await main.Composer.SendCommand.ExecuteAsync(null);
             Assert.Empty(manager.ActiveSession.ChatMessages);
             Assert.Null(manager.ActiveSession.AgentSession);
         }

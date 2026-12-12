@@ -8,12 +8,15 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using TKCode.Terminal.Core;
 using Vesper.Localization;
 using Vesper.Models;
+using Vesper.Settings;
+using Vesper.ViewModels;
 
 namespace Vesper.Services;
 
 public sealed partial class SessionManager : ObservableObject, IDisposable
 {
     private const int MaxLogEntries = 500;
+    private long _activationRevision;
     private long _broadcastRevision;
     private Task _closing = Task.CompletedTask;
 
@@ -41,20 +44,9 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool IsBroadcastEnabled { get; set; }
 
-    public SshSessionService CreateSession(HostProfile profile, bool activate = true)
-    {
-        var session = new SshSessionService(profile, AppendLog);
-        AssignDockTitle(session);
-        session.PropertyChanged += OnSessionPropertyChanged;
-        Sessions.Add(session);
+    internal AgentDraft UnboundDraft { get; private set; } = new();
 
-        if (activate || ActiveSession is null)
-        {
-            ActivateSession(session);
-        }
-
-        return session;
-    }
+    public SshSessionService CreateSession(HostProfile profile, bool activate = true) => CreateSession(profile, activate, null);
 
     public Task<SshSessionService> ConnectHostAsync(HostProfile profile, bool forceNewTab = false, CancellationToken ct = default) => ConnectHostAsync(profile, forceNewTab, true, null, ct);
 
@@ -138,7 +130,27 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
             CleanupSession(session);
         }
         Sessions.Clear();
+        UnboundDraft.Dispose();
     }
+
+    internal SshSessionService StartConversation(HostProfile profile)
+    {
+        var draft = UnboundDraft;
+        UnboundDraft = new AgentDraft();
+        return CreateSession(profile, true, draft);
+    }
+
+    internal FullAccessRequest? CaptureFullAccess()
+    {
+        if (ActiveSession is not { CanGrantFullAccess: true } session || session.InputConnectionId is not { } id)
+        {
+            return null;
+        }
+        return new FullAccessRequest(session, _activationRevision, id, AppSettings.Current.Ai);
+    }
+
+    internal bool TryGrantFullAccess(FullAccessRequest request) =>
+        request.IsCurrent(ActiveSession, _activationRevision) && request.Session.TryGrantFullAccess(request);
 
     internal Task CloseAsync()
     {
@@ -217,6 +229,8 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
         };
     }
 
+    partial void OnActiveSessionChanged(SshSessionService? value) => _activationRevision++;
+
     partial void OnIsBroadcastEnabledChanged(bool value)
     {
         _broadcastRevision++;
@@ -224,6 +238,21 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
             AppLangResources.Get(AppLangResourceKind.LogSourceSystem),
             AppLangResources.Get(value ? AppLangResourceKind.BroadcastEnabled : AppLangResourceKind.BroadcastDisabled),
             value ? LogLevel.Warning : LogLevel.Info);
+    }
+
+    private SshSessionService CreateSession(HostProfile profile, bool activate, AgentDraft? draft)
+    {
+        var session = new SshSessionService(profile, AppendLog) { Draft = draft };
+        AssignDockTitle(session);
+        session.PropertyChanged += OnSessionPropertyChanged;
+        Sessions.Add(session);
+
+        if (activate || ActiveSession is null)
+        {
+            ActivateSession(session);
+        }
+
+        return session;
     }
 
     private void AddLogCore(LogEntry entry)
