@@ -19,12 +19,13 @@ public sealed partial class HostKeyConfirmation : ObservableObject
             {
                 ct.ThrowIfCancellationRequested();
                 Request = request;
-            });
+            }, DispatcherPriority.Normal, ct);
             return await request.Decision.WaitAsync(ct);
         }
         finally
         {
-            await Dispatcher.UIThread.InvokeAsync(() =>
+            // 退出时 UI 消息循环可能已停止。清除展示不应阻止握手完成，旧代通知也不能清除新请求。
+            Dispatcher.UIThread.InvokeOrPost(() =>
             {
                 if (Request?.ConnectionId == prompt.ConnectionId)
                 {

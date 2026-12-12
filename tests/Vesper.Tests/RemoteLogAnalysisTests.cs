@@ -1,3 +1,4 @@
+using Vesper.Models;
 using Vesper.Services;
 using Vesper.Settings;
 using Vesper.ViewModels;
@@ -62,10 +63,50 @@ public sealed class RemoteLogAnalysisTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task TerminalTailDoesNotExposeMultilineSecretAfterDroppingTheFieldName()
+    {
+        var suffix = string.Concat(Enumerable.Repeat("\r\nvisible", 8));
+        foreach (var (value, closed) in new[]
+        {
+            ("\"first\\\" more\r\nsynthetic\r\nlast\"", true),
+            ("'first\r\nsynthetic\r\nlast'", true),
+            ("\"first\r\nsynthetic\r\nlast", false),
+        })
+        {
+            await using var session = new SshSessionService(new HostProfile());
+            session.WriteLocalAnsi($"TOKEN={value}{suffix}\r\n");
+            var expected = closed ? suffix.Replace("\r\n", "\n", StringComparison.Ordinal) : string.Empty;
+            Assert.Equal("[REDACTED_SECRET]" + expected, session.ReadTerminalTail(10));
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task FileToolRedactsJwtAtEachPrefixBoundaryAndPreservesEmptyFiles()
+    {
+        await using var host = await LoopbackHost.StartAsync();
+        await using var session = new SshSessionService(host.Profile);
+        await host.ConnectAsync(session);
+        var path = Path.Join(host.Root.FullName, "sample");
+        var ct = TestContext.Current.CancellationToken;
+        await File.WriteAllTextAsync(path, string.Empty, ct);
+        Assert.Empty(await session.ReadRemoteFileAsync("/sample", ct));
+        const string Token = "eyJaaaaaaaaaaaa.dummy_leak_marker.testing_signature";
+        foreach (var length in new[] { 13, 28, 36, Token.Length })
+        {
+            var prefix = new string('x', 128 * 1024 - length - 1) + " ";
+            await File.WriteAllTextAsync(path, prefix + Token, ct);
+            Assert.Equal(prefix + "[REDACTED_JWT]", await session.ReadRemoteFileAsync("/sample", ct));
+        }
+    }
+
     [Theory]
     [InlineData("password='quoted value")]
     [InlineData("secret=\"quoted value")]
     [InlineData("token=quoted")]
+    [InlineData("DB_PASSWORD_SUFFIX=quoted")]
+    [InlineData("TOKEN_TOKEN_TOKEN=quoted")]
+    [InlineData("secret_access_key: quoted")]
     [InlineData("""{"password": "user \"quoted\" value"}""")]
     [InlineData("""{"API_KEY":"quoted value""")]
     [InlineData("""{'ACCESS_TOKEN':'quoted value'}""")]

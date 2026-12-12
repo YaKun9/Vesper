@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -15,14 +16,12 @@ namespace Vesper.Views;
 
 public partial class GlobalSettingsWindow : ArcWindow
 {
-    private readonly MenuSurface _modelMenu = new() { Alignment = MenuAlignment.End };
     private readonly AppSettings _settings = AppSettings.Current;
-    private TerminalCore _previewCore = null!;
+    private TerminalCore? _previewCore;
 
     public GlobalSettingsWindow()
     {
         InitializeComponent();
-        _modelMenu.ItemClicked += (_, e) => ((GlobalSettingsViewModel)DataContext!).Ai.Model = (string)e.Item!;
         ActualThemeVariantChanged += (_, _) => SyncThemeSwitch();
         ThemeSwitch.IsCheckedChanged += OnThemeSwitchChanged;
         SyncThemeSwitch();
@@ -65,23 +64,24 @@ public partial class GlobalSettingsWindow : ArcWindow
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
-        var options = new TerminalCoreOptions(new TerminalSize(40, 2, 0, 0));
-        _previewCore = TerminalCore.Create(in options, NullTerminalEffects.Instance);
-        _previewCore.Write("\x1b[?25l\x1b[32mdev@host\x1b[0m:\x1b[34m~/app\x1b[0m $ \x1b[33mtail\x1b[0m \x1b[35m-n 1\x1b[0m \x1b[36mapp.log\x1b[0m\r\n\x1b[32mOK\x1b[0m  Vesper · Aa 0123 中 ──┤"u8);
+        var settings = (GlobalSettingsViewModel)DataContext!;
+        settings.PropertyChanged += OnSectionChanged;
         _settings.TerminalAppearanceChanged += UpdateTerminalPreview;
         UpdateTerminalPreview();
 
         ArcLanguage.Changed += OnLanguageChanged;
         LanguagePicker.SelectedValue = ArcLanguage.Current;
-        ((GlobalSettingsViewModel)DataContext!).RefreshLanguage();
+        settings.RefreshLanguage();
     }
 
     protected override void OnClosed(EventArgs e)
     {
         _settings.TerminalAppearanceChanged -= UpdateTerminalPreview;
-        _modelMenu.Close(returnFocus: false);
-        ((GlobalSettingsViewModel)DataContext!).Ai.CancelRequests();
-        _previewCore.Dispose();
+        ModelMenu.IsOpen = false;
+        var settings = (GlobalSettingsViewModel)DataContext!;
+        settings.PropertyChanged -= OnSectionChanged;
+        settings.Ai.CancelRequests();
+        _previewCore?.Dispose();
         ArcLanguage.Changed -= OnLanguageChanged;
         base.OnClosed(e);
     }
@@ -112,8 +112,26 @@ public partial class GlobalSettingsWindow : ArcWindow
         return [.. values.Append(current).Order()];
     }
 
+    private void OnSectionChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(GlobalSettingsViewModel.ShowsTerminal) or nameof(GlobalSettingsViewModel.ShowsKnownHosts))
+        {
+            UpdateTerminalPreview();
+        }
+    }
+
     private void UpdateTerminalPreview()
     {
+        if (DataContext is not GlobalSettingsViewModel { ShowsTerminal: true, ShowsKnownHosts: false })
+        {
+            return;
+        }
+        if (_previewCore is null)
+        {
+            var options = new TerminalCoreOptions(new TerminalSize(40, 2, 0, 0));
+            _previewCore = TerminalCore.Create(in options, NullTerminalEffects.Instance);
+            _previewCore.Write("\x1b[?25l\x1b[32mdev@host\x1b[0m:\x1b[34m~/app\x1b[0m $ \x1b[33mtail\x1b[0m \x1b[35m-n 1\x1b[0m \x1b[36mapp.log\x1b[0m\r\n\x1b[32mOK\x1b[0m  Vesper · Aa 0123 中 ──┤"u8);
+        }
         TerminalPreview.FontFamily = _settings.ResolveTerminalFontFamily();
         TerminalPreview.FontSize = _settings.TerminalFontSize;
         TerminalPreview.LineHeight = _settings.TerminalLineHeight;
@@ -158,10 +176,36 @@ public partial class GlobalSettingsWindow : ArcWindow
         await editor.FetchModelsCommand.ExecuteAsync(null);
         if (editor.Models.Length > 0 && ModelInput.IsEffectivelyVisible && IsVisible)
         {
-            _modelMenu.ItemsSource = editor.Models;
-            _modelMenu.MinWidth = ModelInput.Bounds.Width;
-            _modelMenu.Open(ModelInput, MenuOpenFocus.First);
+            // MenuSurface 会一次性展开所有行。复用斜杠菜单的有界列表，输入框仍允许手填任意模型。
+            ModelMenu.IsOpen = true;
+            ModelList.SelectedIndex = 0;
+            ModelList.ScrollIntoView(0);
+            ModelList.Focus();
         }
+    }
+
+    private void OnModelTapped(object? sender, TappedEventArgs e) => SelectModel((string)((Control)sender!).DataContext!);
+
+    private void OnModelKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key is Key.Enter or Key.Space && ModelList.SelectedItem is string model)
+        {
+            e.Handled = true;
+            SelectModel(model);
+        }
+        else if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            ModelMenu.IsOpen = false;
+            ModelDirectoryButton.Focus();
+        }
+    }
+
+    private void SelectModel(string model)
+    {
+        ((GlobalSettingsViewModel)DataContext!).Ai.Model = model;
+        ModelMenu.IsOpen = false;
+        ModelDirectoryButton.Focus();
     }
 
     private async void OnRevokeHost(object? sender, RoutedEventArgs e)

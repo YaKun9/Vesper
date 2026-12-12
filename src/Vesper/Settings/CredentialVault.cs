@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Vesper.Localization;
@@ -83,8 +82,7 @@ public static partial class CredentialVault
             LegacyHostCredentials = settings.Hosts.Where(h => h.LegacyCredential.IsNotEmpty()).ToDictionary(h => h.Id, h => h.LegacyCredential),
         };
 
-        var json = JsonSerializer.Serialize(payload, VaultJsonContext.Default.VaultPayload);
-        var plainBytes = Encoding.UTF8.GetBytes(json);
+        var plainBytes = JsonSerializer.SerializeToUtf8Bytes(payload, VaultJsonContext.Default.VaultPayload);
         // 已有凭据版本时必须使用原密钥；缺失不能用新密钥掩盖。
         var key = settings.CredentialRevision.HasValue ? ReadMasterKey(keyPath) : GetOrCreateMasterKey(keyPath);
 

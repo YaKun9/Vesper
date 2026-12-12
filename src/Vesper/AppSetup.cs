@@ -1,4 +1,6 @@
+using System.Runtime.CompilerServices;
 using Avalonia;
+using StreamMark.Avalonia.Rendering;
 using TKCode.Arc;
 using TKCode.Arc.DesignTokens;
 using TKCode.Arc.Fonts;
@@ -14,6 +16,19 @@ public static class AppSetup
 
     public static AppBuilder UseArcApp(this AppBuilder builder)
     {
+        if (OperatingSystem.IsMacOS())
+        {
+            // Avalonia.Native 12.2.1 的 Metal 窗口在关窗和首帧绘制时会等待 nextDrawable 约一秒。
+            // 只调整 macOS 原有渲染模式的选择顺序，保留平台能力探测。
+            builder.With(new AvaloniaNativePlatformOptions
+            {
+                RenderingMode = [AvaloniaNativeRenderingMode.OpenGl, AvaloniaNativeRenderingMode.Metal, AvaloniaNativeRenderingMode.Software],
+            });
+        }
+
+        // Arc 1.3.3 的表格先量自然宽度，再按列宽重排。Avalonia 12.2.1 复用整形结果时
+        // 会在 ShapedBuffer.SplitAscending 越界。只停用 StreamMark 的整形缓存，保留流式解析和表格。
+        SetMarkdownRunCache(null, false);
         return builder.WithInterFont().WithArcFonts()
             .UseArc(arc =>
             {
@@ -56,4 +71,8 @@ public static class AppSetup
                     });
             });
     }
+
+    // 锁定的 StreamMark 版本仅提供内部静态开关。用 AOT 可解析的调用绑定，升级时复跑 A04。
+    [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "set_UseRunCache")]
+    private static extern void SetMarkdownRunCache(TextSegmentView? _, bool enabled);
 }

@@ -1,0 +1,101 @@
+using Vesper.Models;
+using Vesper.Services;
+using Vesper.Settings;
+using Vesper.ViewModels;
+
+namespace Vesper.Tests;
+
+public sealed class AgentFailureTests
+{
+    [AvaloniaTheory]
+    [InlineData("file-error")]
+    [InlineData("command-error")]
+    public async Task OfflineToolErrorsAreSanitizedBeforeTheNextModelRequest(string model)
+    {
+        await using var host = await LoopbackHost.StartAsync();
+        host.Profile.Name = "TOKEN=synthetic-marker";
+        host.Ai.Model = model;
+        using var manager = new SessionManager();
+        var agent = new OpsAgentService(manager);
+        var session = manager.CreateSession(host.Profile);
+        var reply = AgentChatMessage.CreateStreamingAssistant();
+        await agent.AskAsync(session, host.Ai, "request", reply, TestContext.Current.CancellationToken);
+        reply.Complete();
+        if (model == "command-error")
+        {
+            var pending = Assert.IsType<PendingApprovalItem>(session.PendingApproval);
+            reply = AgentChatMessage.CreateStreamingAssistant();
+            await agent.ResolveApprovalAsync(session, host.Ai, pending, true, reply, TestContext.Current.CancellationToken);
+            reply.Complete();
+        }
+        Assert.Empty(host.Commands);
+        Assert.Equal("safe", host.LogRequest);
+        Assert.Null(session.PendingApproval);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("gateway-error")]
+    [InlineData("resume-error")]
+    public async Task GatewayErrorsCannotEchoCredentialsIntoChatOrLogs(string model)
+    {
+        await using var host = await LoopbackHost.StartAsync();
+        host.Ai.Model = model;
+        host.Ai.ApiKey = "local-fixture-key";
+        using var manager = new SessionManager();
+        var main = new MainViewModel(manager, new OpsAgentService(manager));
+        var session = manager.CreateSession(host.Profile);
+        var original = AppSettings.Current.Ai;
+        try
+        {
+            AppSettings.Current.Ai = host.Ai;
+            main.AgentPrompt = "request";
+            await main.SendAgentPromptCommand.ExecuteAsync(null);
+            if (model == "resume-error")
+            {
+                Assert.NotNull(session.PendingApproval);
+                await main.RejectPendingCommand.ExecuteAsync(null);
+            }
+            var response = session.ChatMessages[^1];
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (!response.CanCopyResponse)
+            {
+                await Task.Delay(5, timeout.Token);
+            }
+            var log = manager.Logs.Last(item => item.IsError);
+            foreach (var text in new[] { response.GetResponseMarkdown(), log.Message })
+            {
+                Assert.DoesNotContain("synthetic-marker", text, StringComparison.Ordinal);
+                Assert.DoesNotContain(host.Ai.ApiKey, text, StringComparison.Ordinal);
+            }
+            Assert.Empty(host.Commands);
+        }
+        finally
+        {
+            AppSettings.Current.Ai = original;
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task EvenRepublishedApprovalCannotReachAnotherConnection()
+    {
+        await using var host = await LoopbackHost.StartAsync();
+        using var manager = new SessionManager();
+        var agent = new OpsAgentService(manager);
+        var session = manager.CreateSession(host.Profile);
+        await host.ConnectAsync(session);
+        var message = AgentChatMessage.CreateStreamingAssistant();
+        await agent.AskAsync(session, host.Ai, "request", message, TestContext.Current.CancellationToken);
+        message.Complete();
+        var pending = Assert.IsType<PendingApprovalItem>(session.PendingApproval);
+        session.Disconnect();
+        await host.ConnectAsync(session);
+        Assert.Null(session.PendingApproval);
+
+        // 模拟旧 UI 决定重入，单靠对象引用相等无法证明目标仍是原连接。
+        session.PendingApproval = pending;
+        var reply = AgentChatMessage.CreateStreamingAssistant();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => agent.ResolveApprovalAsync(session, host.Ai, pending, true, reply, TestContext.Current.CancellationToken));
+        reply.Complete();
+        Assert.Empty(host.Commands);
+    }
+}

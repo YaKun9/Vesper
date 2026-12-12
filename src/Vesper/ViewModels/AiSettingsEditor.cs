@@ -64,17 +64,13 @@ public sealed partial class AiSettingsEditor : ObservableObject
 
     private static string FormatError(AiSettings settings, Exception error)
     {
-        var message = error.Message;
-        if (settings.ApiKey.Length != 0)
-        {
-            message = message.Replace(settings.ApiKey, "***", StringComparison.Ordinal);
-        }
+        var message = SensitiveDataRedactor.RedactModelError(error, settings.ApiKey);
         if (error is Anthropic.ApiException { StatusCode: { } status })
         {
             message = $"HTTP {(int)status} · {message}";
         }
         var protocol = settings.Protocol == AiProtocol.ChatCompletions ? "Chat Completions" : settings.Protocol.ToString();
-        return AppLangResources.Format(AppLangResourceKind.AiRequestFailed, protocol, SensitiveDataRedactor.Redact(message));
+        return AppLangResources.Format(AppLangResourceKind.AiRequestFailed, protocol, message);
     }
 
     partial void OnProtocolChanged(AiProtocol value) => InvalidateDirectory();

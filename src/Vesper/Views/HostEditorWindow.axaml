@@ -6,7 +6,6 @@
                xmlns:vm="using:Vesper.ViewModels"
                x:Class="Vesper.Views.HostEditorWindow"
                x:DataType="vm:HostEditorViewModel"
-               Icon="avares://Vesper/Assets/vesper-app-icon.png"
                Width="508"
                MaxHeight="540"
                SizeToContent="Height"

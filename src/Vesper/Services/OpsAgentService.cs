@@ -9,8 +9,6 @@ using Vesper.Models;
 
 namespace Vesper.Services;
 
-public sealed record PendingApprovalItem(SshSessionService TargetSession, ToolApprovalRequestContent Request, string ToolName, string CommandPreview, string Reason, AppLangResourceKind RiskLevel);
-
 /// <summary>
 /// 运维 AI 代理编排服务：按当前配置和回复语言维护共享的 <see cref="ChatClientAgent"/>，
 /// 而将各标签页的对话上下文（<c>AgentSession</c>）与待审批项隔离保存在对应的 <see cref="SshSessionService"/> 上。
@@ -23,7 +21,7 @@ public sealed record PendingApprovalItem(SshSessionService TargetSession, ToolAp
 /// </para>
 /// <para>
 /// <b>工具安全边界</b>：<c>read_terminal_tail</c>（脱敏尾部）、<c>read_remote_file</c>（SFTP 128 KiB 上限 + 脱敏）与
-/// <c>run_readonly_probe</c>（严格白名单映射，禁止拼接任意命令）免审执行；所有自定义或写操作命令统一经
+/// <c>run_readonly_probe</c> 与 <c>run_health_check</c>（严格白名单映射，禁止拼接任意命令）免审执行；所有自定义或写操作命令统一经
 /// <see cref="ApprovalRequiredAIFunction"/> 包装的 <c>exec_shell_command</c> 挂起等待人工确认，<c>ClassifyRisk</c>
 /// 仅作高危视觉警示，绝不决定能否免审。
 /// </para>
@@ -45,7 +43,7 @@ public sealed partial class OpsAgentService
     public Task AskAsync(SshSessionService targetSession, AiSettings aiSettings, string userPrompt, AgentChatMessage assistantMessage, CancellationToken ct = default)
     {
         var message = new ChatMessage(ChatRole.User, userPrompt);
-        return RunTurnAsync(targetSession, aiSettings, assistantMessage, [message], ct);
+        return RunTurnAsync(targetSession, targetSession.InputConnectionId, aiSettings, assistantMessage, [message], ct);
     }
 
     /// <summary>
@@ -55,14 +53,17 @@ public sealed partial class OpsAgentService
     /// </summary>
     public Task ResolveApprovalAsync(SshSessionService targetSession, AiSettings aiSettings, PendingApprovalItem pending, bool approved, AgentChatMessage assistantMessage, CancellationToken ct = default)
     {
-        if (!ReferenceEquals(pending.TargetSession, targetSession) || !ReferenceEquals(pending, targetSession.PendingApproval))
+        if (!ReferenceEquals(pending.TargetSession, targetSession) || pending.ConnectionId != targetSession.InputConnectionId || !targetSession.TryDecideApproval(pending, approved, ct))
         {
             throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.ApprovalExpired));
         }
 
-        targetSession.PendingApproval = null;
-        var response = pending.Request.CreateResponse(approved);
-        return RunTurnAsync(targetSession, aiSettings, assistantMessage, [new ChatMessage(ChatRole.User, [response])], ct);
+        // SDK 会在下一轮自动拒绝本轮所有缺少答复的审批请求，不能在中间决定时续接。
+        if (pending.HasNext)
+        {
+            return Task.CompletedTask;
+        }
+        return RunTurnAsync(targetSession, pending.ConnectionId, aiSettings, assistantMessage, [new ChatMessage(ChatRole.User, pending.Responses)], ct);
     }
 
     internal void InvalidateConfiguration()
@@ -77,59 +78,6 @@ public sealed partial class OpsAgentService
     private static TurnExecutionContext RequireTurnContext()
     {
         return _turnContext.Value ?? throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.MissingAgentContext));
-    }
-
-    // 严格按白名单将只读探针映射为固定命令模板；含单元名参数的分支必须通过 SafeServiceUnitRegex，防止命令或选项注入。
-    private static bool TryBuildProbeCommand(string probeKind, string target, out string command, out string error)
-    {
-        command = string.Empty;
-        error = string.Empty;
-
-        switch (probeKind)
-        {
-            case "system_overview":
-                command = "uname -a && uptime && (cat /etc/os-release 2>/dev/null || true)";
-                return true;
-            case "cpu_and_load":
-                command = "uptime && (lscpu 2>/dev/null | head -n 25 || nproc)";
-                return true;
-            case "memory_usage":
-                command = "free -h && (cat /proc/meminfo 2>/dev/null | head -n 15 || true)";
-                return true;
-            case "disk_usage":
-                command = "df -hT && df -i";
-                return true;
-            case "top_processes":
-                command = "ps aux --sort=-%cpu | head -n 20 && echo '--- MEM ---' && ps aux --sort=-%mem | head -n 15";
-                return true;
-            case "listening_ports":
-                command = "ss -tulpn 2>/dev/null || netstat -tulpn 2>/dev/null";
-                return true;
-            case "network_interfaces":
-                command = "ip -brief addr 2>/dev/null && ip route 2>/dev/null";
-                return true;
-            case "failed_services":
-                command = "systemctl --failed --no-pager";
-                return true;
-            case "docker_ps":
-                command = "docker ps -a --format 'table {{.ID}}\t{{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'";
-                return true;
-            case "kernel_dmesg":
-                command = "dmesg -T 2>/dev/null | tail -n 60 || dmesg | tail -n 60";
-                return true;
-            case "service_status":
-            case "service_logs":
-                if (target.IsEmpty() || !SafeServiceUnitRegex().IsMatch(target))
-                {
-                    error = AppLangResources.Get(AppLangResourceKind.InvalidProbeServiceUnit);
-                    return false;
-                }
-                command = probeKind == "service_status" ? $"systemctl status --no-pager --lines=40 -- {target}" : $"journalctl -u {target} -n 80 --no-pager";
-                return true;
-            default:
-                error = AppLangResources.Format(AppLangResourceKind.UnknownProbeKind, probeKind);
-                return false;
-        }
     }
 
     private static (string Command, string Reason) ExtractShellCommandArgs(FunctionCallContent? fnCall)
@@ -174,58 +122,78 @@ public sealed partial class OpsAgentService
         return AppLangResources.Format(AppLangResourceKind.CommandSummaryMoreLines, first, lines.Length - 1);
     }
 
-    [GeneratedRegex(@"^[a-zA-Z0-9_.@-]{1,64}$", RegexOptions.Compiled)]
-    private static partial Regex SafeServiceUnitRegex();
-
     [GeneratedRegex(@"(?i)\b(rm\s+-rf|mkfs|dd\s+if=|reboot|shutdown|poweroff|iptables\s+-F|chmod\s+777|DROP\s+DATABASE)\b", RegexOptions.Compiled)]
     private static partial Regex HighRiskRegex();
 
-    private async Task RunTurnAsync(SshSessionService targetSession, AiSettings settings, AgentChatMessage assistantMessage, IEnumerable<ChatMessage> messages, CancellationToken externalCt)
+    private async Task RunTurnAsync(SshSessionService targetSession, long? connectionId, AiSettings settings, AgentChatMessage assistantMessage, IEnumerable<ChatMessage> messages, CancellationToken externalCt)
     {
         await Dispatcher.UIThread.Resume();
         var agent = GetAgent(settings);
         using var turnCts = CancellationTokenSource.CreateLinkedTokenSource(externalCt);
         var ct = turnCts.Token;
-        PendingApprovalItem? pendingApproval = null;
+        var approvals = new List<ApprovalCommand>();
         var previousContext = _turnContext.Value;
         targetSession.RegisterAgentTurn(turnCts);
         try
         {
+            // 首次构造客户端时后台可能已移交新连接。登记后复核，后续换代由传输层取消本回合。
+            if (targetSession.InputConnectionId != connectionId)
+            {
+                throw new OperationCanceledException(ct);
+            }
             var agentSession = targetSession.AgentSession ?? await agent.CreateSessionAsync(ct);
             ct.ThrowIfCancellationRequested();
             targetSession.AgentSession = agentSession;
             // 工具沿本回合的异步上下文取目标，不读取界面当前选中的会话。
-            _turnContext.Value = new TurnExecutionContext(targetSession, assistantMessage);
+            _turnContext.Value = new TurnExecutionContext(targetSession, assistantMessage, connectionId);
 
-            await foreach (var update in agent.RunStreamingAsync(messages, agentSession, cancellationToken: ct))
+            // 大输出续接时 SDK 会同步拼装请求。每个回合只调度一次，分片直接推入线程安全的流，
+            // 只有审批记录与工具状态回到 UI 更新。AsyncLocal 随执行上下文保留原会话。
+            await Task.Run(async () =>
             {
-                foreach (var content in update.Contents)
+                await foreach (var update in agent.RunStreamingAsync(messages, agentSession, cancellationToken: ct))
                 {
-                    switch (content)
+                    ct.ThrowIfCancellationRequested();
+                    foreach (var content in update.Contents)
                     {
-                        case TextContent text when text.Text.IsNotEmpty():
-                            assistantMessage.AppendDelta(text.Text);
-                            break;
+                        switch (content)
+                        {
+                            case TextContent text when text.Text.IsNotEmpty():
+                                assistantMessage.AppendDelta(text.Text);
+                                break;
 
-                        case ToolApprovalRequestContent approval:
-                            var fnCall = approval.ToolCall as FunctionCallContent;
-                            var toolName = fnCall?.Name ?? "exec_shell_command";
-                            var (cmdPreview, reason) = ExtractShellCommandArgs(fnCall);
-                            var risk = ClassifyRisk(cmdPreview);
+                            case ToolApprovalRequestContent approval:
+                                await Dispatcher.UIThread.Resume();
+                                ct.ThrowIfCancellationRequested();
+                                var fnCall = approval.ToolCall as FunctionCallContent;
+                                var toolName = fnCall?.Name ?? "exec_shell_command";
+                                var (cmdPreview, reason) = ExtractShellCommandArgs(fnCall);
+                                var risk = ClassifyRisk(cmdPreview);
 
-                            pendingApproval = new PendingApprovalItem(targetSession, approval, toolName, cmdPreview, reason, risk);
-
-                            assistantMessage.RecordToolCall(
-                                toolName,
-                                SummarizeCommand(cmdPreview),
-                                AppLangResources.Format(AppLangResourceKind.AwaitingApproval, AppLangResources.Get(risk)));
-                            _sessionManager.AppendLog(targetSession.HostName, AppLangResources.Format(AppLangResourceKind.AwaitingApprovalLog, toolName, cmdPreview), LogLevel.Warning);
-                            break;
+                                var trace = assistantMessage.RecordToolCall(
+                                    toolName,
+                                    SummarizeCommand(cmdPreview),
+                                    AppLangResources.Format(AppLangResourceKind.AwaitingApproval, AppLangResources.Get(risk)));
+                                approvals.Add(new ApprovalCommand(approval, toolName, cmdPreview, reason, risk, trace));
+                                _sessionManager.AppendLog(targetSession.HostName, AppLangResources.Format(AppLangResourceKind.AwaitingApprovalLog, toolName, cmdPreview), LogLevel.Warning);
+                                break;
+                        }
                     }
                 }
-            }
+            }, ct);
             ct.ThrowIfCancellationRequested();
-            targetSession.PendingApproval = pendingApproval;
+            if (approvals.Count > 0)
+            {
+                targetSession.PendingApproval = new PendingApprovalItem(targetSession, connectionId, approvals);
+            }
+        }
+        catch
+        {
+            foreach (var command in approvals)
+            {
+                command.Trace.Status = AppLangResources.Get(ct.IsCancellationRequested ? AppLangResourceKind.TurnCanceled : AppLangResourceKind.ToolFailed);
+            }
+            throw;
         }
         finally
         {
@@ -241,6 +209,7 @@ public sealed partial class OpsAgentService
             var chatClient = AiModelService.CreateClient(settings);
             AITool readTerminalTool = AIFunctionFactory.Create(ReadTerminalTailAsync, "read_terminal_tail");
             AITool readonlyProbeTool = AIFunctionFactory.Create(RunReadOnlyProbeAsync, "run_readonly_probe");
+            AITool healthTool = AIFunctionFactory.Create(RunHealthCheckAsync, "run_health_check");
             AITool readFileTool = AIFunctionFactory.Create(ReadRemoteFileAsync, "read_remote_file");
 
             // 自定义命令一律经审批包装器；风险分级只用于展示，不决定能否免审。
@@ -251,7 +220,7 @@ public sealed partial class OpsAgentService
                 chatClient,
                 instructions: AppLangResources.Get(AppLangResourceKind.AgentInstructions),
                 name: "VesperOps",
-                tools: [readTerminalTool, readonlyProbeTool, readFileTool, execShellTool]);
+                tools: [readTerminalTool, readonlyProbeTool, healthTool, readFileTool, execShellTool]);
 
             _agentLanguage = ArcLanguage.Current;
         }
@@ -261,16 +230,25 @@ public sealed partial class OpsAgentService
 
     [Description("Read recent terminal output from the current SSH session with secrets redacted.")]
     private async Task<string> ReadTerminalTailAsync(
-        [Description("Number of recent lines to read. Prefer 40 to 120.")] int maxLines = 80)
+        [Description("Number of recent lines to read. Prefer 40 to 120.")] int maxLines = 80, CancellationToken ct = default)
     {
         await Dispatcher.UIThread.Resume();
         var ctx = RequireTurnContext();
         var trace = ctx.AssistantMessage.RecordToolCall("read_terminal_tail", AppLangResources.Format(AppLangResourceKind.RecentTerminalLines, maxLines));
-        _sessionManager.AppendLog(ctx.Session.HostName, AppLangResources.Format(AppLangResourceKind.ReadTerminalToolLog, "read_terminal_tail", maxLines), LogLevel.Agent);
-
-        var output = ctx.Session.ReadTerminalTail(maxLines);
-        trace.Status = AppLangResources.Get(AppLangResourceKind.ToolCompleted);
-        return output;
+        try
+        {
+            ct.ThrowIfCancellationRequested();
+            _sessionManager.AppendLog(ctx.Session.HostName, AppLangResources.Format(AppLangResourceKind.ReadTerminalToolLog, "read_terminal_tail", maxLines), LogLevel.Agent);
+            var output = await Task.Run(() => ctx.Session.ReadTerminalTail(maxLines), ct);
+            ct.ThrowIfCancellationRequested();
+            trace.Status = AppLangResources.Get(AppLangResourceKind.ToolCompleted);
+            return output;
+        }
+        catch
+        {
+            trace.Status = AppLangResources.Get(ct.IsCancellationRequested ? AppLangResourceKind.TurnCanceled : AppLangResourceKind.ToolFailed);
+            throw;
+        }
     }
 
     [Description("Run a predefined read-only check on the current SSH host without approval. " +
@@ -289,27 +267,15 @@ public sealed partial class OpsAgentService
         var normalizedKind = (probeKind ?? string.Empty).Trim().ToLowerInvariant();
         var trimmedTarget = (target ?? string.Empty).Trim();
 
-        if (!TryBuildProbeCommand(normalizedKind, trimmedTarget, out var command, out var validationError))
-        {
-            ctx.AssistantMessage.RecordToolCall("run_readonly_probe", $"{normalizedKind} ({trimmedTarget})", AppLangResources.Get(AppLangResourceKind.ToolRejectedArguments));
-            return validationError;
-        }
+        return await ReadOnlyChecks.RunAsync(_sessionManager, ctx.Session, ctx.AssistantMessage, ctx.ConnectionId, normalizedKind, trimmedTarget, ct);
+    }
 
-        var displayDetail = trimmedTarget.IsEmpty() ? normalizedKind : $"{normalizedKind}: {trimmedTarget}";
-        var trace = ctx.AssistantMessage.RecordToolCall("run_readonly_probe", displayDetail);
-        _sessionManager.AppendLog(ctx.Session.HostName, AppLangResources.Format(AppLangResourceKind.ReadOnlyProbeLog, displayDetail, command), LogLevel.Agent);
-
-        try
-        {
-            var (exitCode, stdout, stderr) = await ctx.Session.ExecuteRemoteCommandAsync(command, ct);
-            trace.Status = AppLangResources.Format(AppLangResourceKind.ToolExitCode, exitCode);
-            return $"Probe: {displayDetail}\nCommand: {command}\nExitCode: {exitCode}\nSTDOUT:\n{stdout}\nSTDERR:\n{stderr}";
-        }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
-        {
-            trace.Status = AppLangResources.Get(AppLangResourceKind.ToolFailed);
-            return AppLangResources.Format(AppLangResourceKind.ProbeExecutionFailed, ex.Message);
-        }
+    [Description("Run one health check of system overview, CPU and load, memory, disk and failed services. Returns ordered results for all five checks.")]
+    private async Task<string> RunHealthCheckAsync(CancellationToken ct)
+    {
+        await Dispatcher.UIThread.Resume();
+        var ctx = RequireTurnContext();
+        return await ReadOnlyChecks.HealthAsync(_sessionManager, ctx.Session, ctx.AssistantMessage, ctx.ConnectionId, ct);
     }
 
     [Description("Read a remote configuration file or log over the current session's SFTP channel. " +
@@ -321,18 +287,29 @@ public sealed partial class OpsAgentService
         await Dispatcher.UIThread.Resume();
         var ctx = RequireTurnContext();
         var trace = ctx.AssistantMessage.RecordToolCall("read_remote_file", remotePath);
-        _sessionManager.AppendLog(ctx.Session.HostName, AppLangResources.Format(AppLangResourceKind.ReadFileLog, remotePath), LogLevel.Agent);
 
         try
         {
-            var content = await ctx.Session.ReadRemoteFileAsync(remotePath, ct);
+            // 回合可能开始于指纹确认期。后来建立的文件通道不属于这个回合。
+            ct.ThrowIfCancellationRequested();
+            if (ctx.ConnectionId is not { } id || ctx.Session.InputConnectionId != id)
+            {
+                throw new InvalidOperationException(AppLangResources.Format(AppLangResourceKind.SessionSftpNotConnected, ctx.Session.HostName));
+            }
+            _sessionManager.AppendLog(ctx.Session.HostName, AppLangResources.Format(AppLangResourceKind.ReadFileLog, remotePath), LogLevel.Agent);
+            var content = await ctx.Session.ReadRemoteFileAsync(id, remotePath, ct);
             trace.Status = AppLangResources.Format(AppLangResourceKind.FileCharactersRead, content.Length);
             return content;
         }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
+        catch (Exception) when (ct.IsCancellationRequested)
+        {
+            trace.Status = AppLangResources.Get(AppLangResourceKind.TurnCanceled);
+            throw;
+        }
+        catch (Exception ex)
         {
             trace.Status = AppLangResources.Get(AppLangResourceKind.ToolFailed);
-            return AppLangResources.Format(AppLangResourceKind.FileReadFailed, ex.Message);
+            return AppLangResources.Format(AppLangResourceKind.FileReadFailed, SensitiveDataRedactor.Redact(ex.Message));
         }
     }
 
@@ -345,20 +322,32 @@ public sealed partial class OpsAgentService
         await Dispatcher.UIThread.Resume();
         var ctx = RequireTurnContext();
         var trace = ctx.AssistantMessage.RecordToolCall("exec_shell_command", SummarizeCommand(command), AppLangResources.Get(AppLangResourceKind.ApprovedCommandRunning));
-        _sessionManager.AppendLog(ctx.Session.HostName, AppLangResources.Format(AppLangResourceKind.ApprovedCommandLog, command, reason), LogLevel.Warning);
 
         try
         {
-            var (exitCode, stdout, stderr) = await ctx.Session.ExecuteRemoteCommandAsync(command, ct);
+            // 审批决议只授权最初的连接。传输层在获取客户端的同一把锁下核对代际。
+            ct.ThrowIfCancellationRequested();
+            if (ctx.ConnectionId is not { } id)
+            {
+                throw new InvalidOperationException(AppLangResources.Format(AppLangResourceKind.SessionNotConnected, ctx.Session.HostName));
+            }
+            _sessionManager.AppendLog(ctx.Session.HostName, AppLangResources.Format(AppLangResourceKind.ApprovedCommandLog, command, reason), LogLevel.Warning);
+            var (exitCode, stdout, stderr) = await ctx.Session.ExecuteRemoteCommandAsync(id, command, ct);
             trace.Status = AppLangResources.Format(AppLangResourceKind.CommandExecuted, exitCode);
-            return $"{trace.Status}\nSTDOUT:\n{stdout}\nSTDERR:\n{stderr}";
+            // 先按各段长度分配一次。大输出用插值会在共享池里留下两次扩容的字符数组。
+            return string.Concat(trace.Status, "\nSTDOUT:\n", stdout, "\nSTDERR:\n", stderr);
         }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
+        catch (Exception) when (ct.IsCancellationRequested)
+        {
+            trace.Status = AppLangResources.Get(AppLangResourceKind.TurnCanceled);
+            throw;
+        }
+        catch (Exception ex)
         {
             trace.Status = AppLangResources.Get(AppLangResourceKind.ToolFailed);
-            return AppLangResources.Format(AppLangResourceKind.CommandExecutionFailed, ex.Message);
+            return AppLangResources.Format(AppLangResourceKind.CommandExecutionFailed, SensitiveDataRedactor.Redact(ex.Message));
         }
     }
 
-    private sealed record TurnExecutionContext(SshSessionService Session, AgentChatMessage AssistantMessage);
+    private sealed record TurnExecutionContext(SshSessionService Session, AgentChatMessage AssistantMessage, long? ConnectionId);
 }

@@ -59,6 +59,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     // 仅在 _coreLock 内使用，标记当前 _core.Write 产生的副作用所属连接。
     private long _outputConnectionId;
 
+    private bool _resizeQueued;
     private int _columns = 100;
     private int _rows = 30;
     private int _cellWidth = 8;
@@ -86,6 +87,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     }
 
     public event Action<FrameSnapshot>? FrameUpdated;
+    internal event Action? ViewportScrolled;
 
     public HostKeyConfirmation HostKeyConfirmation { get; } = new();
 
@@ -143,7 +145,10 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     public bool HasChatMessages => ChatMessages.Count > 0;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanStopAgent))]
     public partial bool IsAgentBusy { get; set; }
+
+    public bool CanStopAgent => IsAgentBusy || PendingApproval is { Count: > 1 };
 
     public PendingApprovalItem? PendingApproval
     {
@@ -178,7 +183,8 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
                 return string.Empty;
             }
 
-            return AppLangResources.Format(AppLangResourceKind.ApprovalRiskSummary, AppLangResources.Get(approval.RiskLevel), approval.ToolName, Profile.Name, Profile.EndpointSummary);
+            var risk = AppLangResources.Format(AppLangResourceKind.ApprovalRiskSummary, AppLangResources.Get(approval.RiskLevel), approval.ToolName, Profile.Name, Profile.EndpointSummary);
+            return approval.Count == 1 ? risk : AppLangResources.Format(AppLangResourceKind.ApprovalProgress, risk, approval.Number, approval.Count);
         }
     }
 
@@ -194,6 +200,11 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     internal partial int WaitingAttempt { get; set; }
 
     internal long? InputConnectionId => !_disposed && _transport.State is { IsConnected: true } state ? state.Id : null;
+
+    [ObservableProperty]
+    internal partial bool PreparingFiles { get; private set; }
+
+    internal HostTarget Target => Profile.Target;
 
     internal AgentSession? AgentSession
     {
@@ -243,35 +254,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         }
     }
 
-    public async Task ConnectAsync(CancellationToken ct = default)
-    {
-        if (Profile.LegacyCredential.IsNotEmpty())
-        {
-            var message = AppLangResources.Get(AppLangResourceKind.ConfirmLegacyCredentialBeforeConnect);
-            ReportConnectionFailure(message, LogLevel.Error);
-            throw new InvalidOperationException(message);
-        }
-
-        // 握手使用本次连接的配置快照，不读取后续更新的会话凭据。
-        var task = _transport.ConnectAsync(Profile.Clone(), ct);
-        RefreshConnectionState();
-        try
-        {
-            await task;
-        }
-        catch (SshTransport.MissingCredentialsException ex)
-        {
-            throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.MissingSshCredentials), ex);
-        }
-        catch (SshTransport.PrivateKeyFileNotFoundException ex)
-        {
-            throw new InvalidOperationException(AppLangResources.Format(AppLangResourceKind.PrivateKeyFileNotFound, ex.FileName!), ex);
-        }
-        finally
-        {
-            RefreshConnectionState();
-        }
-    }
+    public Task ConnectAsync(CancellationToken ct = default) => ConnectAsync(null, ct);
 
     [RelayCommand]
     public void Disconnect()
@@ -320,8 +303,9 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
             return;
         }
 
-        columns = Math.Max(20, columns);
-        rows = Math.Max(6, rows);
+        // 窄窗或高日志区可能只剩一格。核心与远端 PTY 必须使用视图实际容纳的网格。
+        columns = Math.Max(1, columns);
+        rows = Math.Max(1, rows);
         cellWidth = Math.Max(1, cellWidth);
         cellHeight = Math.Max(1, cellHeight);
         if (columns == _columns && rows == _rows && cellWidth == _cellWidth && cellHeight == _cellHeight)
@@ -344,13 +328,18 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
             PublishFrame(force: true);
         }
 
-        try
+        // 网格立即响应布局，远端只接收这一帧最终的尺寸。写者在后台发送，不阻塞按键。
+        if (!_resizeQueued)
         {
-            _transport.Resize(columns, rows, cellWidth, cellHeight);
-        }
-        catch (Exception ex)
-        {
-            Log(AppLangResources.Format(AppLangResourceKind.TerminalResizeFailed, ex.Message), LogLevel.Warning);
+            _resizeQueued = true;
+            Dispatcher.UIThread.Post(() =>
+            {
+                _resizeQueued = false;
+                if (!_disposed)
+                {
+                    _transport.Resize(_columns, _rows, _cellWidth, _cellHeight);
+                }
+            }, DispatcherPriority.Render);
         }
     }
 
@@ -377,7 +366,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
 
         if (written > 0)
         {
-            WriteToStream(state.Id, buffer[..written]);
+            WriteToStream(state.Id, buffer[..written].ToArray());
         }
     }
 
@@ -385,7 +374,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     {
         if (InputConnectionId is { } id && text.IsNotEmpty())
         {
-            SendText(id, text);
+            WriteToStream(id, Encoding.UTF8.GetBytes(text));
         }
     }
 
@@ -428,43 +417,35 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
             raw = _core.FormatPlainText();
         }
 
-        var lines = raw.Replace("\r\n", "\n").Split('\n');
-        var nonEmptyEnd = lines.Length;
-        while (nonEmptyEnd > 0 && lines[nonEmptyEnd - 1].IsBlank())
+        // FormatPlainText 已合并软换行。只扫描需要的末尾行，保留正文中的空行及空白。
+        var end = raw.Length;
+        while (end > 0)
         {
-            nonEmptyEnd--;
+            var line = raw.AsSpan(0, end).LastIndexOf('\n') + 1;
+            if (!raw.AsSpan(line, end - line).IsWhiteSpace())
+            {
+                break;
+            }
+            end = Math.Max(0, line - 1);
+            if (end > 0 && raw[end - 1] == '\r')
+            {
+                end--;
+            }
         }
 
+        var start = end;
         var take = Math.Clamp(maxLines, 10, 300);
-        var start = Math.Max(0, nonEmptyEnd - take);
-        var tail = string.Join('\n', lines[start..nonEmptyEnd]);
-        return SensitiveDataRedactor.Redact(tail);
+        for (var i = 0; i < take && start > 0; i++)
+        {
+            var before = i == 0 ? start : start - 1;
+            start = raw.AsSpan(0, before).LastIndexOf('\n') + 1;
+        }
+        return SensitiveDataRedactor.RedactTerminalTail(raw, start, end);
     }
 
-    public async Task<(int ExitCode, string Output, string Error)> ExecuteRemoteCommandAsync(string command, CancellationToken ct = default)
-    {
-        try
-        {
-            var (exitCode, output, error) = await _transport.ExecuteRemoteCommandAsync(command, ct);
-            return (exitCode, SensitiveDataRedactor.Redact(output), SensitiveDataRedactor.Redact(error));
-        }
-        catch (SshTransport.NotConnectedException ex)
-        {
-            throw new InvalidOperationException(AppLangResources.Format(AppLangResourceKind.SessionNotConnected, Profile.Name), ex);
-        }
-    }
+    public Task<(int ExitCode, string Output, string Error)> ExecuteRemoteCommandAsync(string command, CancellationToken ct = default) => ExecuteRemoteCommandAsync(_transport.State.Id, command, ct);
 
-    public async Task<string> ReadRemoteFileAsync(string remotePath, CancellationToken ct = default)
-    {
-        try
-        {
-            return SensitiveDataRedactor.Redact(await _transport.ReadRemoteFileAsync(remotePath, ct));
-        }
-        catch (SshTransport.NotConnectedException ex)
-        {
-            throw new InvalidOperationException(AppLangResources.Format(AppLangResourceKind.SessionSftpNotConnected, Profile.Name), ex);
-        }
-    }
+    public Task<string> ReadRemoteFileAsync(string remotePath, CancellationToken ct = default) => ReadRemoteFileAsync(_transport.State.Id, remotePath, ct);
 
     public void Dispose()
     {
@@ -487,11 +468,95 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         return new ValueTask(_closeTask);
     }
 
-    internal void SendText(long connectionId, string text) => WriteToStream(connectionId, Encoding.UTF8.GetBytes(text));
+    internal FrameSnapshot? SubscribeFrames(Action<FrameSnapshot> subscriber)
+    {
+        lock (_coreLock)
+        {
+            if (_disposed)
+            {
+                return null;
+            }
+            FrameUpdated += subscriber;
+            return _core.CaptureFrame(force: true);
+        }
+    }
+
+    internal async Task ConnectAsync(SemaphoreSlim? batch, CancellationToken ct)
+    {
+        if (Profile.LegacyCredential.IsNotEmpty())
+        {
+            var message = AppLangResources.Get(AppLangResourceKind.ConfirmLegacyCredentialBeforeConnect);
+            ReportConnectionFailure(message, LogLevel.Error);
+            throw new InvalidOperationException(message);
+        }
+
+        // 握手使用本次连接的配置快照，不读取后续更新的会话凭据。
+        var task = _transport.ConnectAsync(Profile.Clone(), batch, ct);
+        RefreshConnectionState();
+        try
+        {
+            await task;
+        }
+        catch (SshTransport.MissingCredentialsException ex)
+        {
+            throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.MissingSshCredentials), ex);
+        }
+        catch (SshTransport.PrivateKeyFileNotFoundException ex)
+        {
+            throw new InvalidOperationException(AppLangResources.Format(AppLangResourceKind.PrivateKeyFileNotFound, ex.FileName!), ex);
+        }
+        finally
+        {
+            RefreshConnectionState();
+        }
+    }
+
+    internal async Task<(int ExitCode, string Output, string Error)> ExecuteRemoteCommandAsync(long connectionId, string command, CancellationToken ct)
+    {
+        try
+        {
+            var (exitCode, output, error) = await _transport.ExecuteRemoteCommandAsync(connectionId, command, ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            return (exitCode, SensitiveDataRedactor.Redact(output), SensitiveDataRedactor.Redact(error));
+        }
+        catch (SshTransport.NotConnectedException ex)
+        {
+            throw new InvalidOperationException(AppLangResources.Format(AppLangResourceKind.SessionNotConnected, Profile.Name), ex);
+        }
+    }
+
+    internal async Task<string> ReadRemoteFileAsync(long connectionId, string remotePath, CancellationToken ct)
+    {
+        try
+        {
+            return SensitiveDataRedactor.Redact(await _transport.ReadRemoteFileAsync(connectionId, remotePath, ct).ConfigureAwait(false));
+        }
+        catch (SshTransport.FilesPreparingException ex)
+        {
+            throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.FilesPreparing), ex);
+        }
+        catch (SshTransport.NotConnectedException ex)
+        {
+            throw new InvalidOperationException(AppLangResources.Format(AppLangResourceKind.SessionSftpNotConnected, Profile.Name), ex);
+        }
+    }
+
+    internal bool WriteToStream(long connectionId, ReadOnlyMemory<byte> data)
+    {
+        if (_transport.Write(connectionId, data))
+        {
+            return true;
+        }
+        if (InputConnectionId == connectionId)
+        {
+            Log(AppLangResources.Get(AppLangResourceKind.TerminalInputFull), LogLevel.Error);
+        }
+        return false;
+    }
 
     internal SftpWorkspace? OpenFiles() => _transport.OpenFiles();
 
-    internal bool HasSameTarget(HostProfile profile) => Profile.HasSameTarget(profile);
+    internal bool HasSameTarget(HostProfile profile) => Target == profile.Target;
 
     // 原主机被删除或换址时保留已连接的标签页，但不再使用旧目标的凭据自动发起连接。
     internal void DisableAutoReconnect()
@@ -521,11 +586,33 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         }
     }
 
+    internal bool TryDecideApproval(PendingApprovalItem item, bool approved, CancellationToken ct)
+    {
+        // 代际在进入审批锁前复核，锁内与断开、清空和服务切换竞争同一张卡片。
+        lock (_agentLock)
+        {
+            if (!ReferenceEquals(item, _pendingApproval))
+            {
+                return false;
+            }
+            if (ct.IsCancellationRequested)
+            {
+                ClearPendingApproval();
+                ct.ThrowIfCancellationRequested();
+            }
+            _pendingApproval = item.Decide(approved);
+        }
+        item.Trace.Status = AppLangResources.Get(approved ? AppLangResourceKind.ApprovalAccepted : AppLangResourceKind.ApprovalDeclined);
+        NotifyApprovalChanged();
+        return true;
+    }
+
     internal void CancelAgentTurn()
     {
         lock (_agentLock)
         {
             _agentTurnCts?.Cancel();
+            ClearPendingApproval();
         }
     }
 
@@ -560,8 +647,20 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
             {
                 return;
             }
+            // 逐个处理滚动边界，保证随后到达的输出看到真实视口。仅把展示推迟到下一帧。
             _core.ScrollViewport(ViewportScroll.Lines(lines));
-            PublishFrame(force: true);
+        }
+        ViewportScrolled?.Invoke();
+    }
+
+    internal void PublishViewport()
+    {
+        lock (_coreLock)
+        {
+            if (!_disposed)
+            {
+                PublishFrame(force: true);
+            }
         }
     }
 
@@ -580,23 +679,20 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     private void ClearAgentContext()
     {
         _agentSession = null;
-        if (_pendingApproval is not null)
-        {
-            _pendingApproval = null;
-            // 数据立即失效；只有绑定通知排入 UI 队列，不在那里再次修改审批。
-            Dispatcher.UIThread.Post(NotifyApprovalChanged);
-        }
+        ClearPendingApproval();
     }
 
-    private void WriteToStream(long connectionId, ReadOnlySpan<byte> data)
+    private void ClearPendingApproval()
     {
-        try
+        if (_pendingApproval is { } pending)
         {
-            _transport.Write(connectionId, data);
-        }
-        catch (Exception ex)
-        {
-            Log(AppLangResources.Format(AppLangResourceKind.TerminalWriteFailed, ex.Message), LogLevel.Error);
+            _pendingApproval = null;
+            // 失效立即生效。旧明细和绑定只在 UI 线程更新，不能清掉后来出现的新卡片。
+            Dispatcher.UIThread.Post(() =>
+            {
+                pending.MarkCanceled();
+                NotifyApprovalChanged();
+            });
         }
     }
 
@@ -604,6 +700,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     {
         OnPropertyChanged(nameof(PendingApproval));
         OnPropertyChanged(nameof(HasPendingApproval));
+        OnPropertyChanged(nameof(CanStopAgent));
         OnPropertyChanged(nameof(PendingApprovalRisk));
         OnPropertyChanged(nameof(PendingApprovalCommand));
         OnPropertyChanged(nameof(PendingApprovalReason));
@@ -621,7 +718,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task Connect(CancellationToken ct)
     {
         try
@@ -643,6 +740,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
                 _outputConnectionId = 0;
                 _core.Reset();
                 SetCurrentTerminalColors();
+                PublishFrame(force: true);
             }
         }
     }
@@ -665,9 +763,9 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
     // 在 _coreLock 内按捕获顺序投递；视图订阅只排队渲染，避免 SSH 输出的旧帧覆写新配色。
     private void PublishFrame(bool force)
     {
-        if (_core.CaptureFrame(force) is { } snapshot)
+        if (FrameUpdated is { } publish && _core.CaptureFrame(force) is { } snapshot)
         {
-            FrameUpdated?.Invoke(snapshot);
+            publish(snapshot);
         }
     }
 
@@ -678,6 +776,7 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
         {
             var state = _transport.State;
             WaitingAttempt = state.WaitingAttempt;
+            PreparingFiles = state.PreparingFiles;
             IsConnecting = state.IsConnecting;
             IsConnected = state.IsConnected;
         });
@@ -685,10 +784,13 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
 
     private void OnTransportChanged(long id, SshTransportChange change, Exception? error)
     {
-        if (change == SshTransportChange.SftpHostKeyRejected)
+        if (change is SshTransportChange.SftpHostKeyRejected or SshTransportChange.SeenFailed)
         {
-            // 安全事件属于原端点和连接代际，写入全局日志无需等待标签页的 UI 状态。
-            _logger?.Invoke($"{EndpointSummary} [{SessionId}/{id}]", AppLangResources.Get(AppLangResourceKind.SftpKeyChanged), LogLevel.Warning);
+            // 两类指纹告警都由本代收尾任务负责，不能在关页或换代时被过期的界面回调丢弃。
+            var warning = change == SshTransportChange.SftpHostKeyRejected
+                ? AppLangResources.Get(AppLangResourceKind.SftpKeyChanged)
+                : AppLangResources.Format(AppLangResourceKind.HostSeenFailed, error!.Message);
+            _logger?.Invoke($"{EndpointSummary} [{SessionId}/{id}]", warning, LogLevel.Warning);
             return;
         }
 
@@ -743,6 +845,9 @@ public sealed partial class SshSessionService : ObservableObject, IDockItem, IDi
                     break;
                 case SshTransportChange.SftpUnavailable:
                     Log(AppLangResources.Format(AppLangResourceKind.SftpUnavailable, error!.Message), LogLevel.Warning);
+                    break;
+                case SshTransportChange.WriteFailed:
+                    Log(AppLangResources.Format(AppLangResourceKind.TerminalWriteFailed, error!.Message), LogLevel.Error);
                     break;
                 case SshTransportChange.ResizeFailed:
                     Log(AppLangResources.Format(AppLangResourceKind.TerminalResizeFailed, error!.Message), LogLevel.Warning);

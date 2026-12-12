@@ -516,6 +516,11 @@
                 <source>正在处理…</source>
             </segment>
         </unit>
+        <unit id="FilesCanceling">
+            <segment>
+                <source>正在取消…</source>
+            </segment>
+        </unit>
         <unit id="FilesCanceled">
             <segment>
                 <source>操作已取消</source>
@@ -554,6 +559,21 @@
         <unit id="FilesNoOverwrite">
             <segment>
                 <source>目标文件已存在，请使用其他文件名。</source>
+            </segment>
+        </unit>
+        <unit id="FilesPreparing">
+            <segment>
+                <source>文件服务正在连接，请稍后再试。</source>
+            </segment>
+        </unit>
+        <unit id="TerminalInputFull">
+            <segment>
+                <source>终端发送队列已满，本次输入未发送。请等待主机恢复接收再重试。</source>
+            </segment>
+        </unit>
+        <unit id="HostSeenFailed">
+            <segment>
+                <source>未能更新主机的最近连接时间，{0}</source>
             </segment>
         </unit>
         <unit id="FilesUnavailable">
@@ -1026,6 +1046,21 @@
                 <source>[{0}] {1} · {2}（{3}）</source>
             </segment>
         </unit>
+        <unit id="ApprovalProgress">
+            <segment>
+                <source>{0} · 第 {1}/{2} 项。全部决定后只执行已批准的命令。</source>
+            </segment>
+        </unit>
+        <unit id="ApprovalAccepted">
+            <segment>
+                <source>已批准</source>
+            </segment>
+        </unit>
+        <unit id="ApprovalDeclined">
+            <segment>
+                <source>已拒绝</source>
+            </segment>
+        </unit>
         <unit id="CannotRetargetSession">
             <segment>
                 <source>不能将已有会话切换到另一台远程主机。</source>
@@ -1173,7 +1208,7 @@
         </unit>
         <unit id="HealthCheckPrompt">
             <segment>
-                <source>请依次调用 run_readonly_probe（system_overview、cpu_and_load、memory_usage、disk_usage、failed_services），对当前会话的主机进行简要健康检查，并用表格汇总结果。</source>
+                <source>请调用一次 run_health_check，按系统概况、CPU 与负载、内存、磁盘、失败服务的顺序，用表格汇总当前主机的健康状况。保留每项失败原因。</source>
             </segment>
         </unit>
         <unit id="SlashServicePrompt">
@@ -1361,7 +1396,7 @@
             <segment>
                 <source>你是 Vesper 内置的资深 Linux 运维与排障助手。始终使用简洁的简体中文回复，并使用 Markdown 排版。
 
-1. 排障时，优先调用 read_terminal_tail、run_readonly_probe（预置只读探针）或 read_remote_file 收集事实。
+1. 排障时，优先调用 read_terminal_tail、run_readonly_probe（预置只读探针）、run_health_check（整机健康检查）或 read_remote_file 收集事实。
 2. run_readonly_probe 只接受预定义的 probeKind。运行其他自定义 Shell 命令或更改服务器时，必须调用 exec_shell_command 申请人工审批，并在 reason 中说明目的、影响范围和回滚方式。</source>
             </segment>
         </unit>

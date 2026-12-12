@@ -34,20 +34,19 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
         _sessionManager = sessionManager;
         _agent = agent;
 
-        TerminalFontOptions =
+        List<TerminalFontOption> terminalOptions =
         [
             _defaultFontOption,
             .. TerminalFonts.GetInstalledFontNames(FontManager.Current.SystemFonts).Select(name => new TerminalFontOption(name)),
         ];
-        var selectedFont = TerminalFontOptions.FirstOrDefault(option => option.Family.EqualsIgnoreCase(_settings.TerminalFontFamily));
-        SelectedTerminalFont = selectedFont ?? _defaultFontOption;
-
-        var families = TerminalFontOptions.Select(option => option.Family)
+        var families = terminalOptions.Select(option => option.Family)
             .Where(name => name.Length > 0 && !name.Contains(',') && !name.EqualsIgnoreCase("Inter") && !name.EqualsIgnoreCase("Geist"))
             .Order(StringComparer.CurrentCultureIgnoreCase);
         var options = new List<InterfaceFontOption> { new(string.Empty), new("Geist") };
-        options.AddRange(families.Select(name => new InterfaceFontOption(name)));
+        // Avalonia 12.2.1 也会把字形查找失败的名字加入 SystemFonts。仅向平台核实当前系统字体。
         var preference = _settings.UiFontFamily;
+        options.AddRange(families.Select(name => new InterfaceFontOption(name,
+            !name.EqualsIgnoreCase(preference) || FontManager.Current.SystemFonts.TryGetFamilyTypefaces(name, out _))));
         var selected = options.FirstOrDefault(option => option.Family.EqualsIgnoreCase(preference));
         if (selected is null)
         {
@@ -58,6 +57,15 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
         InterfaceFontOptions = options;
         SelectedInterfaceFont = selected;
 
+        var selectedFont = terminalOptions.FirstOrDefault(option => option.Family.EqualsIgnoreCase(_settings.TerminalFontFamily));
+        if (selectedFont is null)
+        {
+            // 组合字体链和暂时未安装的字体不在系统列表中，打开设置时仍应回显原值。
+            selectedFont = new TerminalFontOption(_settings.TerminalFontFamily);
+            terminalOptions.Add(selectedFont);
+        }
+        TerminalFontOptions = terminalOptions;
+        SelectedTerminalFont = selectedFont;
         Ai = new AiSettingsEditor(_settings.Ai);
     }
 
@@ -360,14 +368,9 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
 
     partial void OnSelectedTerminalFontChanged(TerminalFontOption? value)
     {
-        if (value is null)
+        if (value is not null && !value.Family.EqualsIgnoreCase(_settings.TerminalFontFamily))
         {
-            return;
-        }
-        var previous = _settings.TerminalFontFamily;
-        _settings.TerminalFontFamily = value.Family;
-        if (!_settings.TerminalFontFamily.EqualsOrdinal(previous))
-        {
+            _settings.TerminalFontFamily = value.Family;
             _settings.TrySavePreferences();
         }
     }

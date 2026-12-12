@@ -91,20 +91,10 @@ internal sealed class SftpWorkspace(SshTransport.FileChannel channel, string hom
     {
         return RunAsync(path, async token =>
         {
-            if (await channel.ExistsAsync(path, token))
-            {
-                throw new RemoteFileException(RemoteFileFailure.AlreadyExists);
-            }
-            var temporary = await StageAsync(source, path, token);
+            var temporary = await StageAsync(source, path, replace: false, token);
             try
             {
-                // 传输期间可能出现同名文件，最终仍使用不允许覆盖的标准 SFTP RENAME。
-                if (await channel.ExistsAsync(path, token))
-                {
-                    throw new RemoteFileException(RemoteFileFailure.AlreadyExists);
-                }
-                token.ThrowIfCancellationRequested();
-                channel.Commit(temporary, path, replace: false);
+                await channel.CommitUploadAsync(temporary, path, token);
             }
             catch
             {
@@ -132,8 +122,13 @@ internal sealed class SftpWorkspace(SshTransport.FileChannel channel, string hom
         return RunAsync(path, async token =>
         {
             var entry = await RequireFileAsync(path, token);
-            var bytes = await channel.ReadPrefixAsync(path, MaxLogBytes, token);
-            return Decode(bytes, entry.Size > MaxLogBytes, out _);
+            var size = (int)Math.Min(entry.Size, MaxLogBytes);
+            var bytes = await channel.ReadPrefixAsync(path, new byte[size], token);
+            if (bytes.Length != size || await channel.StatAsync(path, token) != entry)
+            {
+                throw new RemoteFileException(RemoteFileFailure.Changed);
+            }
+            return Decode(bytes.Span, entry.Size > MaxLogBytes, out _);
         }, ct);
     }
 
@@ -151,18 +146,24 @@ internal sealed class SftpWorkspace(SshTransport.FileChannel channel, string hom
                 throw new RemoteFileException(RemoteFileFailure.UnsupportedType);
             }
             ValidateText(text);
-            var payload = original.HasBom ? "\uFEFF" + text : text;
-            if (_strictUtf8.GetByteCount(payload) > MaxTextBytes)
+            var preamble = original.HasBom ? Encoding.UTF8.Preamble : default;
+            var length = _strictUtf8.GetByteCount(text);
+            if (length > MaxTextBytes - preamble.Length)
             {
                 throw new RemoteFileException(RemoteFileFailure.TooLarge);
             }
-            using var source = new MemoryStream(_strictUtf8.GetBytes(payload), writable: false);
-            var temporary = await StageAsync(source, original.Path, token);
+            // 上传和两次回读严格串行，复用同一缓冲区。只上传正文和 BOM，多留一字节检测回读时的增长。
+            var size = preamble.Length + length;
+            var buffer = new byte[Math.Max(size, (int)original.Entry.Size) + 1];
+            preamble.CopyTo(buffer);
+            _strictUtf8.GetBytes(text, buffer.AsSpan(preamble.Length));
+            using var source = new MemoryStream(buffer, 0, size, writable: false);
+            var temporary = await StageAsync(source, original.Path, replace: true, token);
             try
             {
-                var saved = await PrepareReplacementAsync(temporary, original, text, token);
+                var saved = await PrepareReplacementAsync(temporary, original, text, buffer, token);
                 token.ThrowIfCancellationRequested();
-                channel.Commit(temporary, original.Path, replace: true);
+                channel.Replace(temporary, original.Path);
                 return saved;
             }
             catch
@@ -173,22 +174,16 @@ internal sealed class SftpWorkspace(SshTransport.FileChannel channel, string hom
         }, ct, mutation: true);
     }
 
-    internal Task SetPermissionsAsync(string path, string permissions, CancellationToken ct)
+    internal Task SetPermissionsAsync(RemoteEntry entry, string permissions, CancellationToken ct)
     {
-        return RunAsync(path, async token =>
+        return RunAsync(entry.Path, async token =>
         {
             if (permissions.Length != 3 || permissions.Any(c => c is < '0' or > '7'))
             {
                 throw new RemoteFileException(RemoteFileFailure.InvalidPermissions);
             }
             // SSH.NET SetPermissions 接受 644 这样的十进制数字串，内部再按八进制拆位。
-            var entry = await channel.StatAsync(path, token);
-            if (!entry.IsDirectory && !entry.IsFile)
-            {
-                throw new RemoteFileException(RemoteFileFailure.UnsupportedType);
-            }
-            token.ThrowIfCancellationRequested();
-            channel.SetPermissions(path, short.Parse(permissions, CultureInfo.InvariantCulture));
+            await channel.SetPermissionsAsync(entry.Path, short.Parse(permissions, CultureInfo.InvariantCulture), entry, token);
             return true;
         }, ct, mutation: true);
     }
@@ -201,23 +196,62 @@ internal sealed class SftpWorkspace(SshTransport.FileChannel channel, string hom
         }
     }
 
-    private static string Decode(byte[] bytes, bool truncated, out bool hasBom)
+    private static string Decode(ReadOnlySpan<byte> bytes, bool truncated, out bool hasBom, string? expected = null)
     {
-        hasBom = bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble);
-        var content = bytes.AsSpan(hasBom ? Encoding.UTF8.Preamble.Length : 0);
-        // 限读日志可能在 UTF-8 多字节字符中间结束，只忽略末尾未完成的字符。
-        var chars = new char[content.Length];
-        var count = _strictUtf8.GetDecoder().GetChars(content, chars, flush: !truncated);
-        var text = new string(chars, 0, count);
+        hasBom = bytes.StartsWith(Encoding.UTF8.Preamble);
+        var content = hasBom ? bytes[Encoding.UTF8.Preamble.Length..] : bytes;
+        if (expected is not null)
+        {
+            VerifyText(content, expected);
+            return expected;
+        }
+        string text;
+        if (truncated)
+        {
+            // 限读日志可能在 UTF-8 多字节字符中间结束，只忽略末尾未完成的字符。
+            var count = _strictUtf8.GetDecoder().GetCharCount(content, flush: false);
+            text = string.Create(count, content, static (chars, source) => _strictUtf8.GetDecoder().GetChars(source, chars, flush: false));
+        }
+        else
+        {
+            text = _strictUtf8.GetString(content);
+        }
         ValidateText(text);
         return text;
     }
 
-    private static void ValidateText(string text)
+    // 保存时，临时文件与原件都有对应的字符串。分块核对，避免再生成两份完整的编辑快照。
+    private static void VerifyText(ReadOnlySpan<byte> bytes, ReadOnlySpan<char> expected)
     {
-        if (text.Any(c => char.IsControl(c) && c is not ('\t' or '\r' or '\n')))
+        var decoder = _strictUtf8.GetDecoder();
+        Span<char> buffer = stackalloc char[2048];
+        var matches = true;
+        while (!bytes.IsEmpty)
         {
-            throw new RemoteFileException(RemoteFileFailure.NotText);
+            decoder.Convert(bytes, buffer, flush: true, out var consumed, out var written, out _);
+            var chars = buffer[..written];
+            ValidateText(chars);
+            matches &= expected.StartsWith(chars);
+            if (matches)
+            {
+                expected = expected[written..];
+            }
+            bytes = bytes[consumed..];
+        }
+        if (!matches || !expected.IsEmpty)
+        {
+            throw new RemoteFileException(RemoteFileFailure.Changed);
+        }
+    }
+
+    private static void ValidateText(ReadOnlySpan<char> text)
+    {
+        foreach (var c in text)
+        {
+            if (char.IsControl(c) && c is not ('\t' or '\r' or '\n'))
+            {
+                throw new RemoteFileException(RemoteFileFailure.NotText);
+            }
         }
     }
 
@@ -227,14 +261,21 @@ internal sealed class SftpWorkspace(SshTransport.FileChannel channel, string hom
         return entry.IsFile ? entry : throw new RemoteFileException(RemoteFileFailure.UnsupportedType);
     }
 
-    private async Task<RemoteText> ReadTextAsync(string path, CancellationToken ct)
+    private async Task<RemoteText> ReadTextAsync(string path, CancellationToken ct, (string Text, byte[] Buffer)? verify = null)
     {
         var entry = await RequireFileAsync(path, ct);
         if (entry.Size > MaxTextBytes)
         {
             throw new RemoteFileException(RemoteFileFailure.TooLarge);
         }
-        var bytes = await channel.ReadPrefixAsync(path, MaxTextBytes + 1, ct);
+        // 只为刚核验的大小多读一个字节，检测打开期间的增长。
+        var limit = (int)entry.Size + 1;
+        var buffer = verify?.Buffer ?? new byte[limit];
+        if (limit > buffer.Length)
+        {
+            throw new RemoteFileException(RemoteFileFailure.Changed);
+        }
+        var bytes = await channel.ReadPrefixAsync(path, buffer.AsMemory(0, limit), ct);
         if (bytes.Length > MaxTextBytes)
         {
             throw new RemoteFileException(RemoteFileFailure.TooLarge);
@@ -243,14 +284,15 @@ internal sealed class SftpWorkspace(SshTransport.FileChannel channel, string hom
         {
             throw new RemoteFileException(RemoteFileFailure.Changed);
         }
-        var text = Decode(bytes, false, out var hasBom);
+        var text = Decode(bytes.Span, false, out var hasBom, verify?.Text);
         return new RemoteText(this, entry, text, hasBom);
     }
 
-    private async Task<string> StageAsync(Stream source, string path, CancellationToken ct)
+    private async Task<string> StageAsync(Stream source, string path, bool replace, CancellationToken ct)
     {
         var parent = Parent(path);
-        if (!(await channel.StatAsync(parent, ct)).IsDirectory)
+        var isDirectory = replace ? (await channel.StatAsync(parent, ct)).IsDirectory : await channel.IsUploadDirectoryAsync(parent, path, ct);
+        if (!isDirectory)
         {
             throw new RemoteFileException(RemoteFileFailure.UnsupportedType);
         }
@@ -259,23 +301,19 @@ internal sealed class SftpWorkspace(SshTransport.FileChannel channel, string hom
         return temporary;
     }
 
-    private async Task<RemoteText> PrepareReplacementAsync(string temporary, RemoteText original, string text, CancellationToken ct)
+    private async Task<RemoteText> PrepareReplacementAsync(string temporary, RemoteText original, string text, byte[] buffer, CancellationToken ct)
     {
-        var stage = await channel.StatAsync(temporary, ct);
-        if (stage.Owner != original.Entry.Owner || stage.Group != original.Entry.Group)
-        {
-            throw new RemoteFileException(RemoteFileFailure.UnsupportedType);
-        }
-        channel.SetPermissions(temporary, short.Parse(original.Entry.Permissions, CultureInfo.InvariantCulture));
+        await channel.SetPermissionsAsync(temporary, short.Parse(original.Entry.Permissions, CultureInfo.InvariantCulture), original.Entry, ct);
         // POSIX 重命名保留临时文件的内容和属性。先回读核对，提交成功后只用替换路径的快照，不再发起可取消的读取。
-        var saved = await ReadTextAsync(temporary, ct);
-        if (saved.Text != text || saved.HasBom != original.HasBom || saved.Entry.Permissions != original.Entry.Permissions)
+        var saved = await ReadTextAsync(temporary, ct, (text, buffer));
+        if (saved.HasBom != original.HasBom || saved.Entry.Permissions != original.Entry.Permissions
+            || saved.Entry.Owner != original.Entry.Owner || saved.Entry.Group != original.Entry.Group)
         {
             throw new RemoteFileException(RemoteFileFailure.Changed);
         }
         // SFTP 没有跨客户端 CAS，原件的内容和元数据留到最后比对。
-        var latest = await ReadTextAsync(original.Path, ct);
-        if (latest.Entry != original.Entry || latest.Text != original.Text || latest.HasBom != original.HasBom)
+        var latest = await ReadTextAsync(original.Path, ct, (original.Text, buffer));
+        if (latest.Entry != original.Entry || latest.HasBom != original.HasBom)
         {
             throw new RemoteFileException(RemoteFileFailure.Changed);
         }

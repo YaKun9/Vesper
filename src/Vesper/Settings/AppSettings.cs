@@ -21,6 +21,7 @@ public sealed class AppSettings
     internal const int MaximumTerminalFontSize = 20;
 
     private ISettingsStore _store = null!;
+    private PreferenceWriter? _preferences;
 
     public event Action? TerminalAppearanceChanged;
     internal event Action? TerminalColorsChanged;
@@ -175,18 +176,11 @@ public sealed class AppSettings
         }
     } = 1.0;
 
+    // 回滚容量仅在创建终端核心时读取，调整它不改变已打开的字符网格。
     public int TerminalScrollbackLines
     {
         get;
-        set
-        {
-            var lines = Math.Clamp(value, 500, 100_000);
-            if (lines != field)
-            {
-                field = lines;
-                TerminalAppearanceChanged?.Invoke();
-            }
-        }
+        set => field = Math.Clamp(value, 500, 100_000);
     } = 5000;
 
     public List<HostProfile> Hosts { get; set; } =
@@ -195,6 +189,8 @@ public sealed class AppSettings
     ];
 
     public AiSettings Ai { get; set; } = new();
+
+    private PreferenceWriter Preferences => _preferences ??= new PreferenceWriter(this, _store);
 
     public static AppSettings Load(ISettingsStore store)
     {
@@ -237,26 +233,17 @@ public sealed class AppSettings
             return;
         }
 
-        _store.SaveConfiguration(this);
+        Preferences.Commit(includeCredentials: true);
     }
 
     /// <summary>
-    /// 后台静默保存非敏感界面偏好（窗口位置、Dock 布局、主题切换）；IO 失败时安全忽略。
+    /// 合并突发的窗口、布局和外观变化。显式保存和退出时处理最后一次变更。
     /// </summary>
     public void TrySavePreferences()
     {
-        if (Design.IsDesignMode)
+        if (!Design.IsDesignMode)
         {
-            return;
-        }
-
-        try
-        {
-            SavePreferences();
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // 窗口布局或主题外观属于体验偏好，磁盘只读或被占用时忽略保存不影响运行状态。
+            Preferences.Schedule();
         }
     }
 
@@ -289,7 +276,9 @@ public sealed class AppSettings
 
     internal TerminalColors ResolveTerminalColors() => TerminalColorSchemes.Resolve(TerminalColorScheme, ArcTheme.Manager.IsDark);
 
-    internal void SavePreferences() => _store.Write(ToJson());
+    internal void SavePreferences() => Preferences.Commit(includeCredentials: false);
+
+    internal Task FlushPreferencesAsync() => _preferences?.FlushAsync() ?? Task.CompletedTask;
 
     internal string ToJson() => JsonSerializer.Serialize(this, AppSettingsJsonContext.Default.AppSettings);
 

@@ -31,6 +31,14 @@ public enum AgentMessageRole
     Notice,
 }
 
+// 标签、筛选行、快连与批量操作共享目标判定。用户名、配置 Id 保持大小写敏感。
+internal readonly record struct HostTarget(string Id, string Host, int Port, string Username)
+{
+    public bool Equals(HostTarget other) => Id == other.Id && Host.EqualsIgnoreCase(other.Host) && Port == other.Port && Username == other.Username;
+
+    public override int GetHashCode() => HashCode.Combine(Id, StringComparer.OrdinalIgnoreCase.GetHashCode(Host), Port, Username);
+}
+
 public sealed class HostProfile
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
@@ -61,13 +69,9 @@ public sealed class HostProfile
     [JsonIgnore]
     internal string LegacyCredential { get; set; } = string.Empty;
 
-    public bool HasSameTarget(HostProfile other)
-    {
-        return Id.EqualsOrdinal(other.Id) &&
-            Host.Trim().EqualsIgnoreCase(other.Host.Trim()) &&
-            Port == other.Port &&
-            Username.Trim().EqualsOrdinal(other.Username.Trim());
-    }
+    internal HostTarget Target => new(Id, Host.Trim(), Port, Username.Trim());
+
+    public bool HasSameTarget(HostProfile other) => Target == other.Target;
 
     public HostProfile Clone()
     {
@@ -86,6 +90,14 @@ public sealed class HostProfile
             Tag = Tag,
             Group = Group,
         };
+    }
+
+    internal bool HasSameConfiguration(HostProfile other)
+    {
+        return Id == other.Id && Name == other.Name && Tag == other.Tag && Group == other.Group &&
+            Host == other.Host && Port == other.Port && Username == other.Username && AutoReconnect == other.AutoReconnect &&
+            Password == other.Password && PrivateKeyPath == other.PrivateKeyPath &&
+            PrivateKeyPassphrase == other.PrivateKeyPassphrase && LegacyCredential == other.LegacyCredential;
     }
 }
 
@@ -148,26 +160,41 @@ public sealed partial class AgentToolCallItem : ObservableObject
 
 public sealed partial class AgentChatMessage : ObservableObject
 {
+    private MarkdownStream? _stream;
+
     private AgentChatMessage(AgentMessageRole role, string text, MarkdownStream? stream = null, string noticeDetail = "")
     {
         Role = role;
         Text = text;
         NoticeDetail = noticeDetail;
-        Stream = stream;
+        _stream = stream;
         IsStreaming = stream is not null;
-        stream?.Completed += () => CanCopyResponse = stream.Document.Length > 0;
+        stream?.Completed += StoreResponse;
     }
 
     public AgentMessageRole Role { get; }
-    public string Text { get; }
+    public string Text { get; private set; }
     public string Timestamp { get; } = DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
-    public MarkdownStream? Stream { get; }
+
+    // 每次创建消息行时只取一次。正在显示的行持有原流；已完成的历史仅保留原文，
+    // 重新进入视口时同步解析，避免虚拟化面板先按空白行测量再反复调整滚动位置。
+    public MarkdownStream? Stream
+    {
+        get
+        {
+            if (_stream is not null || Role != AgentMessageRole.Assistant)
+            {
+                return _stream;
+            }
+            var stream = TKCode.Arc.Markdown.DefaultServices.CreateStream();
+            stream.Document.LoadNow(Text);
+            return stream;
+        }
+    }
 
     public ObservableCollection<AgentToolCallItem> ToolCalls { get; } = [];
 
     public bool IsUser => Role == AgentMessageRole.User;
-    public bool IsAssistant => Role == AgentMessageRole.Assistant;
-    public bool IsNotice => Role == AgentMessageRole.Notice;
 
     public string NoticeDetail { get; }
     public bool HasNoticeDetail => NoticeDetail.Length > 0;
@@ -210,7 +237,7 @@ public sealed partial class AgentChatMessage : ObservableObject
         return new(AgentMessageRole.Assistant, string.Empty, stream);
     }
 
-    public string GetResponseMarkdown() => Stream!.Document.GetText(0, Stream.Document.Length);
+    public string GetResponseMarkdown() => _stream is { } stream ? stream.Document.GetText(0, stream.Document.Length) : Text;
 
     /// <summary>
     /// 线程安全地向底层 MarkdownStream 推入流式分片（无需拼接完整字符串，无需重复解析历史块）。
@@ -219,7 +246,7 @@ public sealed partial class AgentChatMessage : ObservableObject
     {
         if (delta.IsNotEmpty())
         {
-            Stream!.Push(delta);
+            _stream!.Push(delta);
         }
     }
 
@@ -232,7 +259,10 @@ public sealed partial class AgentChatMessage : ObservableObject
 
     public void Complete()
     {
-        Stream!.Complete();
+        // 网络流已经结束，立即放出平滑播放积压的尾段。流式阶段仍由 StreamMark 按显示帧合并。
+        var stream = _stream!;
+        stream.Complete();
+        stream.Flush();
         Dispatcher.UIThread.InvokeOrPost(CompleteOnUiThread);
     }
 
@@ -247,6 +277,14 @@ public sealed partial class AgentChatMessage : ObservableObject
             OnPropertyChanged(nameof(HasToolCalls));
         }
         RefreshToolCallSummary();
+    }
+
+    private void StoreResponse()
+    {
+        _stream!.Completed -= StoreResponse;
+        Text = _stream.Document.GetText(0, _stream.Document.Length);
+        _stream = null;
+        CanCopyResponse = Text.Length > 0;
     }
 
     private void CompleteOnUiThread()

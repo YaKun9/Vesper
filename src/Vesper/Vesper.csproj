@@ -2,8 +2,12 @@
     <PropertyGroup>
         <OutputType>WinExe</OutputType>
         <PublishAot>true</PublishAot>
+        <!-- Apple Silicon 上按需映射原生映像中的数据，避免启动时将整段 AOT 数据还原到私有内存。 -->
+        <IlcDehydrate Condition="'$(RuntimeIdentifier)' == 'osx-arm64'">false</IlcDehydrate>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <ApplicationIcon>Assets\vesper.ico</ApplicationIcon>
+        <!-- 窗口图标由 App.axaml 统一提供，保留可执行文件的 ICO，避免重复嵌入。 -->
+        <AvaloniaIncludeApplicationIconAsWindowIcon>false</AvaloniaIncludeApplicationIconAsWindowIcon>
     </PropertyGroup>
 
     <ItemGroup>
@@ -19,6 +23,7 @@
         <PackageReference Include="tryAGI.Anthropic" />
         <PackageReference Include="Avalonia.Desktop" />
         <PackageReference Include="Avalonia.Fonts.Inter" />
+        <PackageReference Include="BouncyCastle.Cryptography" />
         <PackageReference Include="CommunityToolkit.Mvvm" />
         <PackageReference Include="Microsoft.Agents.AI" />
         <PackageReference Include="Microsoft.Extensions.AI" />

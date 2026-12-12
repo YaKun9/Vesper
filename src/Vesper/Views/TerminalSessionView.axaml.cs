@@ -1,9 +1,11 @@
+using System.Text;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Microsoft.Extensions.DependencyInjection;
 using TKCode.Terminal.Avalonia;
 using TKCode.Terminal.Core;
@@ -18,6 +20,8 @@ public partial class TerminalSessionView : UserControl
 {
     private SshSessionService? _session;
     private SessionManager? _sessionManager;
+    private FrameBinding? _binding;
+    private Visual[] _ancestors = [];
 
     public TerminalSessionView()
     {
@@ -37,12 +41,22 @@ public partial class TerminalSessionView : UserControl
         ApplyTerminalAppearance();
         AppSettings.Current.TerminalAppearanceChanged += ApplyTerminalAppearance;
         _sessionManager ??= App.Services?.GetService<SessionManager>();
-        BindSession(DataContext as SshSessionService);
+        _ancestors = [this, .. this.GetVisualAncestors()];
+        foreach (var ancestor in _ancestors)
+        {
+            ancestor.PropertyChanged += OnAncestorChanged;
+        }
+        UpdateBinding();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         AppSettings.Current.TerminalAppearanceChanged -= ApplyTerminalAppearance;
+        foreach (var ancestor in _ancestors)
+        {
+            ancestor.PropertyChanged -= OnAncestorChanged;
+        }
+        _ancestors = [];
         UnbindSession();
         base.OnDetachedFromVisualTree(e);
     }
@@ -72,9 +86,11 @@ public partial class TerminalSessionView : UserControl
         {
             return;
         }
+        var preparing = session.PreparingFiles;
         if (session.OpenFiles() is not { } workspace)
         {
-            await TKCode.Arc.Dialog.ShowAsync(this, AppLangResources.Get(AppLangResourceKind.FilesTitle), null, AppLangResources.Get(AppLangResourceKind.FilesUnavailable));
+            var message = preparing ? AppLangResourceKind.FilesPreparing : AppLangResourceKind.FilesUnavailable;
+            await TKCode.Arc.Dialog.ShowAsync(this, AppLangResources.Get(AppLangResourceKind.FilesTitle), null, AppLangResources.Get(message));
             return;
         }
         foreach (var opened in owner.OwnedWindows.OfType<RemoteFilesWindow>())
@@ -91,45 +107,46 @@ public partial class TerminalSessionView : UserControl
         browser.Show(owner);
     }
 
-    private void OnDataContextChanged(object? sender, EventArgs e) => BindSession(DataContext as SshSessionService);
+    private void OnDataContextChanged(object? sender, EventArgs e) => UpdateBinding();
 
-    private void BindSession(SshSessionService? next)
+    private void OnAncestorChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
     {
+        if (e.Property == IsVisibleProperty || e.Property == Window.WindowStateProperty)
+        {
+            UpdateBinding();
+        }
+    }
+
+    private void UpdateBinding()
+    {
+        var visible = _ancestors.Length > 0 && !_ancestors.Any(v => !v.IsVisible || v is Window { WindowState: WindowState.Minimized });
+        var next = visible ? DataContext as SshSessionService : null;
         if (ReferenceEquals(_session, next))
         {
-            if (_session is not null)
-            {
-                Terminal.Snapshot = _session.CaptureFrame(force: true);
-            }
             return;
         }
 
         UnbindSession();
         _session = next;
-
-        if (_session is not null)
+        if (next is not null)
         {
-            _session.FrameUpdated += OnTerminalFrameUpdated;
-            Terminal.Snapshot = _session.CaptureFrame(force: true);
             SyncSizeToSession(Terminal.Bounds.Size);
+            _binding = new FrameBinding(this);
+            next.ViewportScrolled += _binding.RequestViewport;
+            Terminal.Snapshot = next.SubscribeFrames(_binding.Publish);
         }
     }
 
     private void UnbindSession()
     {
-        if (_session is null)
+        if (_session is not null)
         {
-            return;
+            _session.ViewportScrolled -= _binding!.RequestViewport;
+            _session.FrameUpdated -= _binding.Publish;
+            _binding = null;
+            _session = null;
+            Terminal.Snapshot = null;
         }
-
-        _session.FrameUpdated -= OnTerminalFrameUpdated;
-        _session = null;
-    }
-
-    private void OnTerminalFrameUpdated(FrameSnapshot snapshot)
-    {
-        // 会话可在 SSH 读线程持锁发帧，视图只排队渲染，不在回调里同步操作 UI。
-        Dispatcher.UIThread.Post(() => Terminal.Snapshot = snapshot, DispatcherPriority.Render);
     }
 
     private void ApplyTerminalAppearance()
@@ -195,14 +212,16 @@ public partial class TerminalSessionView : UserControl
         {
             e.Handled = true;
             var source = _session;
+            var binding = _binding;
             if (source.InputConnectionId is { } id && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
             {
                 var broadcast = _sessionManager?.CapturePasteBroadcast(source);
                 var pasted = await clipboard.TryGetTextAsync();
-                if (pasted.IsNotEmpty() && ReferenceEquals(_session, source) && source.InputConnectionId == id)
+                if (pasted.IsNotEmpty() && ReferenceEquals(_binding, binding) && ReferenceEquals(_session, source) && source.InputConnectionId == id)
                 {
-                    source.SendText(id, pasted);
-                    broadcast?.Invoke(pasted);
+                    var data = Encoding.UTF8.GetBytes(pasted);
+                    source.WriteToStream(id, data);
+                    broadcast?.Invoke(data);
                 }
             }
             return;
@@ -269,6 +288,75 @@ public partial class TerminalSessionView : UserControl
         else
         {
             _session.SendText(text);
+        }
+    }
+
+    // 每次绑定都有独立的槽。旧回调只能清空自己的槽，同一会话解绑再绑定也不会串帧。
+    private sealed class FrameBinding(TerminalSessionView view)
+    {
+        private readonly Lock _gate = new();
+        private FrameSnapshot? _latest;
+        private bool _scheduled;
+        private bool _viewportRequested;
+
+        internal void Publish(FrameSnapshot snapshot)
+        {
+            lock (_gate)
+            {
+                _latest = snapshot;
+                if (_scheduled)
+                {
+                    return;
+                }
+                _scheduled = true;
+            }
+            // 空闲后的首包直接交给渲染队列，不为按键回显多等一个刷新周期。
+            Dispatcher.UIThread.Post(Render, DispatcherPriority.Render);
+        }
+
+        // 滚动只在 UI 线程发起。按窗口帧抓取，逐个事件仍会立即移动核心视口。
+        internal void RequestViewport()
+        {
+            _viewportRequested = true;
+            lock (_gate)
+            {
+                if (_scheduled)
+                {
+                    return;
+                }
+                _scheduled = true;
+            }
+            RequestFrame();
+        }
+
+        private void RequestFrame() => TopLevel.GetTopLevel(view)!.RequestAnimationFrame(_ => Render());
+
+        private void Render()
+        {
+            if (!ReferenceEquals(view._binding, this))
+            {
+                return;
+            }
+            if (_viewportRequested)
+            {
+                _viewportRequested = false;
+                view._session!.PublishViewport();
+            }
+
+            // 只在锁内交换快照。调用终端核心或控件时不能持有此锁。
+            FrameSnapshot frame;
+            lock (_gate)
+            {
+                if (_latest is null)
+                {
+                    _scheduled = false;
+                    return;
+                }
+                frame = _latest;
+                _latest = null;
+            }
+            view.Terminal.Snapshot = frame;
+            RequestFrame();
         }
     }
 }

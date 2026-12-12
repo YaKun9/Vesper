@@ -11,7 +11,6 @@
                x:Class="Vesper.Views.GlobalSettingsWindow"
                x:DataType="vm:GlobalSettingsViewModel"
                Title="{loc:AppLangResource GlobalSettings}"
-               Icon="avares://Vesper/Assets/vesper-app-icon.png"
                Width="760"
                Height="560"
                CanResize="False"
@@ -444,6 +443,57 @@
                                         </arc:Button>
                                     </arc:Input.Suffix>
                                 </arc:Input>
+                                <Popup x:Name="ModelMenu" PlacementTarget="{Binding #ModelInput}"
+                                       Placement="BottomEdgeAlignedRight" VerticalOffset="4" IsLightDismissEnabled="True">
+                                    <Border Width="{Binding #ModelInput.Bounds.Width}" Padding="4"
+                                            CornerRadius="{arc:ArcDesignTokenResource RadiusPanel}"
+                                            BorderThickness="1" BorderBrush="{arc:ArcDesignTokenResource BorderSubtle}"
+                                            Background="{arc:ArcDesignTokenResource Surface}">
+                                        <ListBox x:Name="ModelList" MaxHeight="250"
+                                                 AutomationProperties.Name="{loc:AppLangResource AiFetchModels}"
+                                                 ItemsSource="{Binding Ai.Models}" KeyDown="OnModelKeyDown">
+                                            <ListBox.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <VirtualizingStackPanel />
+                                                </ItemsPanelTemplate>
+                                            </ListBox.ItemsPanel>
+                                            <ListBox.Template>
+                                                <ControlTemplate TargetType="ListBox">
+                                                    <ScrollViewer Name="PART_ScrollViewer" HorizontalScrollBarVisibility="Disabled">
+                                                        <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+                                                    </ScrollViewer>
+                                                </ControlTemplate>
+                                            </ListBox.Template>
+                                            <ListBox.ItemContainerTheme>
+                                                <ControlTheme TargetType="ListBoxItem">
+                                                    <Setter Property="Background" Value="Transparent" />
+                                                    <Setter Property="Template">
+                                                        <ControlTemplate>
+                                                            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
+                                                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                                              Background="{TemplateBinding Background}"
+                                                                              CornerRadius="{arc:ArcDesignTokenResource RadiusControl}" />
+                                                        </ControlTemplate>
+                                                    </Setter>
+                                                    <Style Selector="^:pointerover">
+                                                        <Setter Property="Background" Value="{arc:ArcDesignTokenResource SurfaceMuted}" />
+                                                    </Style>
+                                                    <Style Selector="^:selected">
+                                                        <Setter Property="Background" Value="{arc:ArcDesignTokenResource AccentSubtle}" />
+                                                    </Style>
+                                                </ControlTheme>
+                                            </ListBox.ItemContainerTheme>
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate x:DataType="x:String">
+                                                    <Border Background="Transparent" Padding="7,4" Tapped="OnModelTapped">
+                                                        <TextBlock Text="{Binding}" ToolTip.Tip="{Binding}" TextTrimming="CharacterEllipsis"
+                                                                   FontSize="{arc:ArcDesignTokenResource TypeBase}" />
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
+                                    </Border>
+                                </Popup>
                             </Grid>
                         </StackPanel>
                     </Border>
@@ -513,35 +563,40 @@
             <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
                 <Border Classes="settings-card" Margin="24,0,24,20" Padding="12,4" IsVisible="{Binding !!KnownHosts.Count}">
                     <ItemsControl ItemsSource="{Binding KnownHosts}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="services:KnownHostEntry">
-                            <Border BorderThickness="0,0,0,1" BorderBrush="{arc:ArcDesignTokenResource BorderSubtle}" Padding="0,8,0,10">
-                                <StackPanel Spacing="4">
-                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
-                                        <WrapPanel ItemSpacing="8" LineSpacing="2" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Endpoint}" Classes="setting-title" FontWeight="Normal"
-                                                       FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}" VerticalAlignment="Center" />
-                                            <TextBlock Text="{Binding Algorithm}" Classes="setting-description" VerticalAlignment="Center" />
-                                        </WrapPanel>
-                                        <arc:CopyButton Grid.Column="1" Variant="Plain" IsIconOnly="True"
-                                                        Width="{arc:ArcDesignTokenResource ControlSizeSM}" Height="{arc:ArcDesignTokenResource ControlSizeSM}"
-                                                        Value="{Binding FingerprintSha256}" Label="{loc:AppLangResource CopyFingerprint}"
-                                                        ToolTip.Tip="{loc:AppLangResource CopyFingerprint}" />
-                                        <arc:Button Grid.Column="2" Click="OnRevokeHost" Variant="Ghost" Size="Small" Padding="0"
-                                                    Width="{arc:ArcDesignTokenResource ControlSizeSM}" VerticalAlignment="Center"
-                                                    AutomationProperties.Name="{loc:AppLangResource RevokeHostTrust}"
-                                                    ToolTip.Tip="{loc:AppLangResource RevokeHostTrust}">
-                                            <lucide:LucideIcon Kind="ShieldOff" Size="16" />
-                                        </arc:Button>
-                                    </Grid>
-                                    <SelectableTextBlock Text="{Binding FingerprintSha256}" TextWrapping="Wrap"
-                                                         FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}"
-                                                         FontSize="{arc:ArcDesignTokenResource TypeSM}"
-                                                         Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
-                                </StackPanel>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <VirtualizingStackPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="services:KnownHostEntry">
+                                <Border BorderThickness="0,0,0,1" BorderBrush="{arc:ArcDesignTokenResource BorderSubtle}" Padding="0,8,0,10">
+                                    <StackPanel Spacing="4">
+                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                                            <WrapPanel ItemSpacing="8" LineSpacing="2" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Endpoint}" Classes="setting-title" FontWeight="Normal"
+                                                           FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}" VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding Algorithm}" Classes="setting-description" VerticalAlignment="Center" />
+                                            </WrapPanel>
+                                            <arc:CopyButton Grid.Column="1" Variant="Plain" IsIconOnly="True"
+                                                            Width="{arc:ArcDesignTokenResource ControlSizeSM}" Height="{arc:ArcDesignTokenResource ControlSizeSM}"
+                                                            Value="{Binding FingerprintSha256}" Label="{loc:AppLangResource CopyFingerprint}"
+                                                            ToolTip.Tip="{loc:AppLangResource CopyFingerprint}" />
+                                            <arc:Button Grid.Column="2" Click="OnRevokeHost" Variant="Ghost" Size="Small" Padding="0"
+                                                        Width="{arc:ArcDesignTokenResource ControlSizeSM}" VerticalAlignment="Center"
+                                                        AutomationProperties.Name="{loc:AppLangResource RevokeHostTrust}"
+                                                        ToolTip.Tip="{loc:AppLangResource RevokeHostTrust}">
+                                                <lucide:LucideIcon Kind="ShieldOff" Size="16" />
+                                            </arc:Button>
+                                        </Grid>
+                                        <SelectableTextBlock Text="{Binding FingerprintSha256}" TextWrapping="Wrap"
+                                                             FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}"
+                                                             FontSize="{arc:ArcDesignTokenResource TypeSM}"
+                                                             Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </Border>
             </ScrollViewer>

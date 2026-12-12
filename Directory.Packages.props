@@ -9,6 +9,7 @@
         <PackageVersion Include="tryAGI.Anthropic" Version="3.8.4-dev.71" />
         <PackageVersion Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
         <PackageVersion Include="Avalonia.Fonts.Inter" Version="$(AvaloniaVersion)" />
+        <PackageVersion Include="BouncyCastle.Cryptography" Version="2.7.0" />
         <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
         <PackageVersion Include="Microsoft.Agents.AI" Version="1.28.0" />
         <PackageVersion Include="Microsoft.Extensions.AI" Version="11.0.1" />

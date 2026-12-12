@@ -19,6 +19,7 @@ internal sealed partial class RemoteFilesViewModel : ObservableObject
     private RemoteText? _document;
     private string _directory;
     private string? _writeResult;
+    private bool _savedDuringEdit;
     private bool _closed;
 
     internal RemoteFilesViewModel(SshSessionService session, SftpWorkspace workspace, MainViewModel main)
@@ -136,6 +137,7 @@ internal sealed partial class RemoteFilesViewModel : ObservableObject
         return RunAsync(async ct =>
         {
             SetDocument(await _workspace.SaveTextAsync(document, Text, ct));
+            _savedDuringEdit = true;
             _writeResult = AppLangResources.Get(FilesSaved);
             Status = _writeResult;
         });
@@ -143,10 +145,16 @@ internal sealed partial class RemoteFilesViewModel : ObservableObject
 
     internal async Task ExitEditorAsync()
     {
-        if (!IsBusy)
+        if (IsBusy)
         {
-            SetDocument(null);
-            await RefreshAsync();
+            return;
+        }
+        SetDocument(null);
+        // 保存后再次编辑并放弃仍需刷新。只读和从未提交的修改不改变目录快照。
+        if (_savedDuringEdit)
+        {
+            _savedDuringEdit = false;
+            await RunAsync(ct => RefreshAfterWriteAsync(AppLangResources.Get(FilesSaved), null, ct));
         }
     }
 
@@ -154,7 +162,7 @@ internal sealed partial class RemoteFilesViewModel : ObservableObject
     {
         return RunAsync(async ct =>
         {
-            await _workspace.SetPermissionsAsync(entry.Path, mode, ct);
+            await _workspace.SetPermissionsAsync(entry, mode, ct);
             await RefreshAfterWriteAsync(AppLangResources.Get(FilesModeChanged), null, ct);
         });
     }
@@ -219,32 +227,7 @@ internal sealed partial class RemoteFilesViewModel : ObservableObject
         return RunAsync(async ct =>
         {
             Status = AppLangResources.Format(FilesDownloading, entry.Name);
-            // 仅提交完整文件。临时文件与目标同目录，取消、断线、目标已存在时均不触及原文件。
-            if (File.Exists(destination))
-            {
-                throw new RemoteFileException(RemoteFileFailure.AlreadyExists);
-            }
-            var temporary = Path.Combine(Path.GetDirectoryName(destination)!, $".vesper-{Guid.NewGuid():N}.tmp");
-            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None, Options = FileOptions.Asynchronous };
-            if (!OperatingSystem.IsWindows())
-            {
-                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-            }
-            var output = new FileStream(temporary, options);
-            try
-            {
-                await using (output)
-                {
-                    await _workspace.DownloadAsync(entry.Path, output, ct);
-                }
-                ct.ThrowIfCancellationRequested();
-                File.Move(temporary, destination);
-            }
-            catch
-            {
-                File.Delete(temporary);
-                throw;
-            }
+            await DownloadToFileAsync(entry, destination, ct);
             Status = AppLangResources.Get(FilesDownloaded);
         });
     }
@@ -279,7 +262,18 @@ internal sealed partial class RemoteFilesViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void Cancel() => _operation?.Cancel();
+    private void Cancel()
+    {
+        if (_operation is { } operation)
+        {
+            // 等待服务器确认创建或关闭时立即反馈，已提交的写入结果仍保留。
+            if (_writeResult is null)
+            {
+                Status = AppLangResources.Get(FilesCanceling);
+            }
+            operation.Cancel();
+        }
+    }
 
     [RelayCommand]
     private Task GoAsync() => NavigateAsync(Address);
@@ -339,6 +333,56 @@ internal sealed partial class RemoteFilesViewModel : ObservableObject
         OnPropertyChanged(nameof(DocumentPath));
         OnPropertyChanged(nameof(IsEditing));
         OnPropertyChanged(nameof(IsDirty));
+    }
+
+    private async Task DownloadToFileAsync(RemoteEntry entry, string destination, CancellationToken ct)
+    {
+        // 仅提交完整文件。临时文件与目标同目录，取消、断线、目标已存在时均不触及原文件。
+        if (File.Exists(destination))
+        {
+            throw new RemoteFileException(RemoteFileFailure.AlreadyExists);
+        }
+        var temporary = Path.Combine(Path.GetDirectoryName(destination)!, $".vesper-{Guid.NewGuid():N}.tmp");
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.Delete, Options = FileOptions.Asynchronous };
+        if (!OperatingSystem.IsWindows())
+        {
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+        var output = new FileStream(temporary, options);
+        var removed = false;
+        try
+        {
+            using (ct.Register(RemoveOnCancel))
+            await using (output.ConfigureAwait(false))
+            {
+                await _workspace.DownloadAsync(entry.Path, output, ct).ConfigureAwait(false);
+            }
+            ct.ThrowIfCancellationRequested();
+            File.Move(temporary, destination);
+        }
+        catch
+        {
+            if (!removed)
+            {
+                File.Delete(temporary);
+            }
+            throw;
+        }
+
+        // 关窗后 UI 可能不再运行，远端 CLOSE 也可能仍在等待。仅在创建成功后登记，
+        // 在提交前退订，避免取消后再次按旧路径删除其他文件。
+        void RemoveOnCancel()
+        {
+            try
+            {
+                File.Delete(temporary);
+                removed = true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // 文件系统不允许删除打开的文件时，关闭本地流后再由上面的失败路径清理。
+            }
+        }
     }
 
     private async Task RunAsync(Func<CancellationToken, Task> action)

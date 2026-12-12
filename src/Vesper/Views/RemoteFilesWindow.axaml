@@ -8,7 +8,6 @@
                x:Class="Vesper.Views.RemoteFilesWindow"
                x:DataType="vm:RemoteFilesViewModel"
                Title="{loc:AppLangResource FilesTitle}"
-               Icon="avares://Vesper/Assets/vesper-app-icon.png"
                Width="890" Height="590" MinWidth="760" MinHeight="420"
                WindowStartupLocation="CenterOwner">
     <arc:ArcWindow.Styles>
@@ -95,7 +94,7 @@
                         <ListBox.Template>
                             <ControlTemplate TargetType="ListBox">
                                 <ScrollViewer Name="PART_ScrollViewer" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                                    <ItemsPresenter Name="PART_ItemsPresenter" />
+                                    <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
                                 </ScrollViewer>
                             </ControlTemplate>
                         </ListBox.Template>

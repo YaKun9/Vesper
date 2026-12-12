@@ -17,7 +17,7 @@
                     DocumentsSource="{Binding SessionManager.Sessions}">
             <arc:DockLayout.DocumentTemplate>
                 <DataTemplate x:DataType="services:SshSessionService">
-                    <views:TerminalSessionView />
+                    <views:TerminalDocument />
                 </DataTemplate>
             </arc:DockLayout.DocumentTemplate>
 
@@ -185,7 +185,12 @@
                             <TextBlock DockPanel.Dock="Top" Margin="6,4" Classes="host-detail" TextWrapping="Wrap"
                                        IsVisible="{Binding HostList.IsEmpty}" Text="{loc:AppLangResource HostsEmpty}" />
                             <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-                                <ItemsControl ItemsSource="{Binding HostList.Rows}">
+                                <views:HostRows ItemsSource="{Binding HostList.Rows}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <VirtualizingStackPanel />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="vm:HostListRow">
                                             <Border Classes="host-row" Classes.active="{Binding IsActive}" Classes.selected="{Binding IsSelected}"
@@ -248,7 +253,7 @@
                                             </Border>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
-                                </ItemsControl>
+                                </views:HostRows>
                             </ScrollViewer>
                         </DockPanel>
                     </arc:DockPane>
@@ -327,6 +332,11 @@
                                     <ScrollViewer x:Name="LogsScrollViewer"
                                                   IsVisible="{Binding !!SessionManager.Logs.Count}">
                                         <ItemsControl ItemsSource="{Binding SessionManager.Logs}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <VirtualizingStackPanel />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="models:LogEntry">
                                                     <Border Classes="log-row"
@@ -513,158 +523,172 @@
                                               HorizontalScrollBarVisibility="Disabled">
                                     <ItemsControl Margin="0,2,8,10"
                                                   ItemsSource="{Binding SessionManager.ActiveSession.ChatMessages}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <VirtualizingStackPanel />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="models:AgentChatMessage">
-                                                <Panel Margin="0,0,0,14">
-                                                    <Border IsVisible="{Binding IsUser}"
-                                                            HorizontalAlignment="Right"
-                                                            Margin="24,0,0,0"
-                                                            Padding="10,7"
-                                                            CornerRadius="{arc:ArcDesignTokenResource RadiusPanel}"
-                                                            Background="{arc:ArcDesignTokenResource AccentSubtle}"
-                                                            ToolTip.Tip="{Binding Timestamp}">
-                                                        <SelectableTextBlock Text="{Binding Text}" FontSize="{arc:ArcDesignTokenResource TypeBase}"
-                                                                             TextWrapping="Wrap" />
-                                                    </Border>
-                                                    <Border IsVisible="{Binding IsNotice}"
-                                                            Padding="4,3"
-                                                            CornerRadius="{arc:ArcDesignTokenResource RadiusControl}"
-                                                            Background="{arc:ArcDesignTokenResource SurfaceMuted}">
-                                                        <StackPanel Spacing="6">
-                                                            <Grid IsVisible="{Binding !HasNoticeDetail}"
-                                                                  ColumnDefinitions="Auto,*"
-                                                                  ColumnSpacing="6"
-                                                                  Margin="4,2">
-                                                                <lucide:LucideIcon Kind="ShieldCheck" Size="13"
-                                                                                   VerticalAlignment="Center"
-                                                                                   Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
-                                                                <SelectableTextBlock Grid.Column="1"
-                                                                                     Text="{Binding Text}"
-                                                                                     VerticalAlignment="Center"
-                                                                                     FontSize="{arc:ArcDesignTokenResource TypeBase}"
-                                                                                     Foreground="{arc:ArcDesignTokenResource TextSecondary}"
-                                                                                     TextWrapping="Wrap" />
-                                                            </Grid>
-                                                            <Button IsVisible="{Binding HasNoticeDetail}"
-                                                                    Padding="4,3"
-                                                                    Background="Transparent"
-                                                                    BorderThickness="0"
-                                                                    CornerRadius="{arc:ArcDesignTokenResource RadiusControl}"
-                                                                    Cursor="Hand"
-                                                                    HorizontalAlignment="Stretch"
-                                                                    HorizontalContentAlignment="Stretch"
-                                                                    Click="OnToggleNoticeDetail">
-                                                                <Button.Template>
-                                                                    <ControlTemplate TargetType="Button">
-                                                                        <Border Background="{TemplateBinding Background}"
-                                                                                CornerRadius="{TemplateBinding CornerRadius}"
-                                                                                Padding="{TemplateBinding Padding}">
-                                                                            <ContentPresenter Content="{TemplateBinding Content}"
-                                                                                              HorizontalAlignment="Stretch"
-                                                                                              VerticalAlignment="Center" />
-                                                                        </Border>
-                                                                    </ControlTemplate>
-                                                                </Button.Template>
-                                                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                            <views:ChatMessageTemplate>
+                                                <views:ChatMessageTemplate.User>
+                                                    <DataTemplate x:DataType="models:AgentChatMessage">
+                                                        <Border HorizontalAlignment="Right"
+                                                                Margin="24,0,0,14"
+                                                                Padding="10,7"
+                                                                CornerRadius="{arc:ArcDesignTokenResource RadiusPanel}"
+                                                                Background="{arc:ArcDesignTokenResource AccentSubtle}"
+                                                                ToolTip.Tip="{Binding Timestamp}">
+                                                            <SelectableTextBlock Text="{Binding Text}" FontSize="{arc:ArcDesignTokenResource TypeBase}"
+                                                                                 TextWrapping="Wrap" />
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </views:ChatMessageTemplate.User>
+                                                <views:ChatMessageTemplate.Notice>
+                                                    <DataTemplate x:DataType="models:AgentChatMessage">
+                                                        <Border Margin="0,0,0,14"
+                                                                Padding="4,3"
+                                                                CornerRadius="{arc:ArcDesignTokenResource RadiusControl}"
+                                                                Background="{arc:ArcDesignTokenResource SurfaceMuted}">
+                                                            <StackPanel Spacing="6">
+                                                                <Grid IsVisible="{Binding !HasNoticeDetail}"
+                                                                      ColumnDefinitions="Auto,*"
+                                                                      ColumnSpacing="6"
+                                                                      Margin="4,2">
                                                                     <lucide:LucideIcon Kind="ShieldCheck" Size="13"
                                                                                        VerticalAlignment="Center"
                                                                                        Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
-                                                                    <TextBlock Grid.Column="1"
-                                                                               Text="{Binding Text}"
-                                                                               VerticalAlignment="Center"
-                                                                               FontSize="{arc:ArcDesignTokenResource TypeBase}"
-                                                                               Foreground="{arc:ArcDesignTokenResource TextSecondary}"
-                                                                               TextTrimming="CharacterEllipsis" />
-                                                                    <lucide:LucideIcon Grid.Column="2"
-                                                                                       Classes="tool-chevron"
-                                                                                       Classes.expanded="{Binding IsNoticeExpanded}"
-                                                                                       Size="13"
-                                                                                       VerticalAlignment="Center"
-                                                                                       Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
-                                                                </Grid>
-                                                            </Button>
-                                                            <Border IsVisible="{Binding IsNoticeExpanded}"
-                                                                    Margin="4,0,4,3"
-                                                                    Padding="8,6"
-                                                                    CornerRadius="{arc:ArcDesignTokenResource RadiusControl}"
-                                                                    Background="{arc:ArcDesignTokenResource Surface}">
-                                                                <ScrollViewer MaxHeight="200"
-                                                                              HorizontalScrollBarVisibility="Auto">
-                                                                    <SelectableTextBlock Text="{Binding NoticeDetail}"
-                                                                                         FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}"
+                                                                    <SelectableTextBlock Grid.Column="1"
+                                                                                         Text="{Binding Text}"
+                                                                                         VerticalAlignment="Center"
                                                                                          FontSize="{arc:ArcDesignTokenResource TypeBase}"
-                                                                                         Foreground="{arc:ArcDesignTokenResource Foreground}" />
-                                                                </ScrollViewer>
-                                                            </Border>
-                                                        </StackPanel>
-                                                    </Border>
-                                                    <StackPanel IsVisible="{Binding IsAssistant}" Spacing="6">
-                                                        <StackPanel IsVisible="{Binding HasToolCalls}" Spacing="4">
-                                                            <arc:Button Variant="Ghost"
+                                                                                         Foreground="{arc:ArcDesignTokenResource TextSecondary}"
+                                                                                         TextWrapping="Wrap" />
+                                                                </Grid>
+                                                                <Button IsVisible="{Binding HasNoticeDetail}"
+                                                                        Padding="4,3"
+                                                                        Background="Transparent"
+                                                                        BorderThickness="0"
+                                                                        CornerRadius="{arc:ArcDesignTokenResource RadiusControl}"
+                                                                        Cursor="Hand"
+                                                                        HorizontalAlignment="Stretch"
+                                                                        HorizontalContentAlignment="Stretch"
+                                                                        Click="OnToggleNoticeDetail">
+                                                                    <Button.Template>
+                                                                        <ControlTemplate TargetType="Button">
+                                                                            <Border Background="{TemplateBinding Background}"
+                                                                                    CornerRadius="{TemplateBinding CornerRadius}"
+                                                                                    Padding="{TemplateBinding Padding}">
+                                                                                <ContentPresenter Content="{TemplateBinding Content}"
+                                                                                                  HorizontalAlignment="Stretch"
+                                                                                                  VerticalAlignment="Center" />
+                                                                            </Border>
+                                                                        </ControlTemplate>
+                                                                    </Button.Template>
+                                                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                                                        <lucide:LucideIcon Kind="ShieldCheck" Size="13"
+                                                                                           VerticalAlignment="Center"
+                                                                                           Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
+                                                                        <TextBlock Grid.Column="1"
+                                                                                   Text="{Binding Text}"
+                                                                                   VerticalAlignment="Center"
+                                                                                   FontSize="{arc:ArcDesignTokenResource TypeBase}"
+                                                                                   Foreground="{arc:ArcDesignTokenResource TextSecondary}"
+                                                                                   TextTrimming="CharacterEllipsis" />
+                                                                        <lucide:LucideIcon Grid.Column="2"
+                                                                                           Classes="tool-chevron"
+                                                                                           Classes.expanded="{Binding IsNoticeExpanded}"
+                                                                                           Size="13"
+                                                                                           VerticalAlignment="Center"
+                                                                                           Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
+                                                                    </Grid>
+                                                                </Button>
+                                                                <Border IsVisible="{Binding IsNoticeExpanded}"
+                                                                        Margin="4,0,4,3"
+                                                                        Padding="8,6"
+                                                                        CornerRadius="{arc:ArcDesignTokenResource RadiusControl}"
+                                                                        Background="{arc:ArcDesignTokenResource Surface}">
+                                                                    <ScrollViewer MaxHeight="200"
+                                                                                  HorizontalScrollBarVisibility="Auto">
+                                                                        <SelectableTextBlock Text="{Binding NoticeDetail}"
+                                                                                             FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}"
+                                                                                             FontSize="{arc:ArcDesignTokenResource TypeBase}"
+                                                                                             Foreground="{arc:ArcDesignTokenResource Foreground}" />
+                                                                    </ScrollViewer>
+                                                                </Border>
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </views:ChatMessageTemplate.Notice>
+                                                <views:ChatMessageTemplate.Assistant>
+                                                    <DataTemplate x:DataType="models:AgentChatMessage">
+                                                        <StackPanel Margin="0,0,0,14" Spacing="6">
+                                                            <StackPanel IsVisible="{Binding HasToolCalls}" Spacing="4">
+                                                                <arc:Button Variant="Ghost"
+                                                                            Size="Small"
+                                                                            Padding="4,0"
+                                                                            HorizontalAlignment="Left"
+                                                                            Click="OnToggleToolCalls">
+                                                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                                                        <lucide:LucideIcon Classes="tool-chevron"
+                                                                                           Classes.expanded="{Binding IsToolCallsExpanded}"
+                                                                                           Size="13" />
+                                                                        <TextBlock Text="{Binding ToolCallSummary}"
+                                                                                   FontSize="{arc:ArcDesignTokenResource TypeSM}"
+                                                                                   TextTrimming="CharacterEllipsis" />
+                                                                    </StackPanel>
+                                                                </arc:Button>
+                                                                <ItemsControl IsVisible="{Binding IsToolCallsExpanded}"
+                                                                              ItemsSource="{Binding ToolCalls}"
+                                                                              Margin="8,0,0,2">
+                                                                    <ItemsControl.ItemTemplate>
+                                                                        <DataTemplate x:DataType="models:AgentToolCallItem">
+                                                                            <Grid ColumnDefinitions="Auto,*"
+                                                                                  ColumnSpacing="6"
+                                                                                  Margin="0,0,0,4">
+                                                                                <lucide:LucideIcon Kind="Activity"
+                                                                                                   Size="12"
+                                                                                                   Margin="0,1,0,0"
+                                                                                                   VerticalAlignment="Top"
+                                                                                                   Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
+                                                                                <TextBlock Grid.Column="1"
+                                                                                           Text="{Binding DisplayText}"
+                                                                                           TextWrapping="Wrap"
+                                                                                           FontSize="{arc:ArcDesignTokenResource TypeBase}"
+                                                                                           Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
+                                                                            </Grid>
+                                                                        </DataTemplate>
+                                                                    </ItemsControl.ItemTemplate>
+                                                                </ItemsControl>
+                                                            </StackPanel>
+                                                            <arc:Markdown Stream="{Binding Stream, Mode=OneTime}" />
+                                                            <StackPanel IsVisible="{Binding IsStreaming}"
+                                                                        Orientation="Horizontal"
+                                                                        Spacing="5">
+                                                                <lucide:LucideIcon Kind="Ellipsis" Size="14"
+                                                                                   Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
+                                                                <TextBlock Text="{loc:AppLangResource AgentGenerating}"
+                                                                           FontSize="{arc:ArcDesignTokenResource TypeSM}"
+                                                                           Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
+                                                            </StackPanel>
+                                                            <arc:Button IsVisible="{Binding CanCopyResponse}"
+                                                                        Classes="agent-copy"
                                                                         Size="Small"
-                                                                        Padding="4,0"
+                                                                        Variant="Ghost"
+                                                                        Padding="6,0"
                                                                         HorizontalAlignment="Left"
-                                                                        Click="OnToggleToolCalls">
-                                                                <StackPanel Orientation="Horizontal" Spacing="4">
-                                                                    <lucide:LucideIcon Classes="tool-chevron"
-                                                                                       Classes.expanded="{Binding IsToolCallsExpanded}"
-                                                                                       Size="13" />
-                                                                    <TextBlock Text="{Binding ToolCallSummary}"
-                                                                               FontSize="{arc:ArcDesignTokenResource TypeSM}"
-                                                                               TextTrimming="CharacterEllipsis" />
+                                                                        AutomationProperties.Name="{loc:AppLangResource CopyResponse}"
+                                                                        Click="OnCopyAgentResponse">
+                                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                                    <lucide:LucideIcon Classes="copy-icon" Size="13" />
+                                                                    <TextBlock Classes="copy-confirmation"
+                                                                               Text="{loc:AppLangResource ResponseCopied}"
+                                                                               FontSize="{arc:ArcDesignTokenResource TypeSM}" />
                                                                 </StackPanel>
                                                             </arc:Button>
-                                                            <ItemsControl IsVisible="{Binding IsToolCallsExpanded}"
-                                                                          ItemsSource="{Binding ToolCalls}"
-                                                                          Margin="8,0,0,2">
-                                                                <ItemsControl.ItemTemplate>
-                                                                    <DataTemplate x:DataType="models:AgentToolCallItem">
-                                                                        <Grid ColumnDefinitions="Auto,*"
-                                                                              ColumnSpacing="6"
-                                                                              Margin="0,0,0,4">
-                                                                            <lucide:LucideIcon Kind="Activity"
-                                                                                               Size="12"
-                                                                                               Margin="0,1,0,0"
-                                                                                               VerticalAlignment="Top"
-                                                                                               Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
-                                                                            <TextBlock Grid.Column="1"
-                                                                                       Text="{Binding DisplayText}"
-                                                                                       TextWrapping="Wrap"
-                                                                                       FontSize="{arc:ArcDesignTokenResource TypeBase}"
-                                                                                       Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
-                                                                        </Grid>
-                                                                    </DataTemplate>
-                                                                </ItemsControl.ItemTemplate>
-                                                            </ItemsControl>
                                                         </StackPanel>
-                                                        <arc:Markdown Stream="{Binding Stream}" />
-                                                        <StackPanel IsVisible="{Binding IsStreaming}"
-                                                                    Orientation="Horizontal"
-                                                                    Spacing="5">
-                                                            <lucide:LucideIcon Kind="Ellipsis" Size="14"
-                                                                               Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
-                                                            <TextBlock Text="{loc:AppLangResource AgentGenerating}"
-                                                                       FontSize="{arc:ArcDesignTokenResource TypeSM}"
-                                                                       Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
-                                                        </StackPanel>
-                                                        <arc:Button IsVisible="{Binding CanCopyResponse}"
-                                                                    Classes="agent-copy"
-                                                                    Size="Small"
-                                                                    Variant="Ghost"
-                                                                    Padding="6,0"
-                                                                    HorizontalAlignment="Left"
-                                                                    AutomationProperties.Name="{loc:AppLangResource CopyResponse}"
-                                                                    Click="OnCopyAgentResponse">
-                                                            <StackPanel Orientation="Horizontal" Spacing="5">
-                                                                <lucide:LucideIcon Classes="copy-icon" Size="13" />
-                                                                <TextBlock Classes="copy-confirmation"
-                                                                           Text="{loc:AppLangResource ResponseCopied}"
-                                                                           FontSize="{arc:ArcDesignTokenResource TypeSM}" />
-                                                            </StackPanel>
-                                                        </arc:Button>
-                                                    </StackPanel>
-                                                </Panel>
-                                            </DataTemplate>
+                                                    </DataTemplate>
+                                                </views:ChatMessageTemplate.Assistant>
+                                            </views:ChatMessageTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                 </ScrollViewer>
@@ -721,7 +745,7 @@
                                             </StackPanel>
                                         </StackPanel>
                                     </ScrollViewer>
-                                    <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="4">
+                                    <Grid x:Name="ApprovalActions" ColumnDefinitions="*,Auto,*" ColumnSpacing="4">
                                         <arc:Button Content="{loc:AppLangResource Approve}"
                                                     Variant="Primary"
                                                     Size="Small"
@@ -841,7 +865,7 @@
                                             </StackPanel>
                                         </arc:Button>
                                         <Panel Grid.Column="1" VerticalAlignment="Bottom">
-                                            <arc:Button IsVisible="{Binding !SessionManager.ActiveSession.IsAgentBusy,
+                                            <arc:Button IsVisible="{Binding !SessionManager.ActiveSession.CanStopAgent,
                                                             FallbackValue=True}"
                                                         Classes="agent-icon-button"
                                                         Variant="Primary"
@@ -850,7 +874,7 @@
                                                         Command="{Binding SendAgentPromptCommand}">
                                                 <lucide:LucideIcon Kind="ArrowUp" Size="16" />
                                             </arc:Button>
-                                            <arc:Button IsVisible="{Binding SessionManager.ActiveSession.IsAgentBusy,
+                                            <arc:Button IsVisible="{Binding SessionManager.ActiveSession.CanStopAgent,
                                                             FallbackValue=False}"
                                                         Classes="agent-icon-button"
                                                         Variant="Secondary"

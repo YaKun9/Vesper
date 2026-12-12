@@ -110,6 +110,12 @@ public sealed partial class HostEditorViewModel : ObservableObject
         host.PrivateKeyPassphrase = host.PrivateKeyPath.HasValue() ? PrivateKeyPassphrase : string.Empty;
         host.LegacyCredential = string.Empty;
 
+        // 复用原配置对象，避免直接连接时发布新的凭据修订或让列表持有不同的实例。
+        if (_original is not null && _original.HasSameConfiguration(host))
+        {
+            return _original;
+        }
+
         if (!_main.SaveHost(_original, host))
         {
             SetError(AppLangResourceKind.SaveHostFailed);

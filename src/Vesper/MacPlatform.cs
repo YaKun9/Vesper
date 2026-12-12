@@ -23,7 +23,7 @@ internal static partial class MacPlatform
     private static readonly Uri _iconUri = new("avares://Vesper/Assets/vesper-app-icon.png");
 
     /// <summary>
-    /// 将内嵌 PNG 资源设为 macOS Dock 图标。
+    /// 仅在主程序包没有声明图标时，将内嵌 PNG 设为 macOS Dock 图标。
     /// 需在桌面端启动（<see cref="App.OnFrameworkInitializationCompleted"/>）且 <c>NSApplication</c> 就绪后调用；
     /// 直接通过 <c>dotnet run</c> 或未打包 <c>.app</c> Bundle 启动时，系统默认仅显示通用宿主图标。
     /// </summary>
@@ -34,12 +34,19 @@ internal static partial class MacPlatform
             return;
         }
 
+        // 正式 .app 已由系统按尺寸选择 ICNS 图标。仅对未打包的程序设置内嵌 PNG。
+        var bundle = ObjCMsgSend(ObjCGetClass("NSBundle"), SelRegisterName("mainBundle"));
+        var key = ObjCMsgSendUtf8(ObjCGetClass("NSString"), SelRegisterName("stringWithUTF8String:"), "CFBundleIconFile");
+        if (ObjCMsgSend(bundle, SelRegisterName("objectForInfoDictionaryKey:"), key) != 0)
+        {
+            return;
+        }
+
         byte[] iconBytes;
         using (var stream = AssetLoader.Open(_iconUri))
-        using (var buffer = new MemoryStream())
         {
-            stream.CopyTo(buffer);
-            iconBytes = buffer.ToArray();
+            iconBytes = new byte[stream.Length];
+            stream.ReadExactly(iconBytes);
         }
 
         var nsAppClass = ObjCGetClass("NSApplication");
@@ -87,6 +94,8 @@ internal static partial class MacPlatform
 
         try
         {
+            // 1024 像素对应 512 点的双倍图。按 1024 点交给 Retina 会再放大到 2048 像素。
+            SetSize(nsImage, SelRegisterName("setSize:"), new NSSize(512, 512));
             _ = ObjCMsgSend(nsApp, SelRegisterName("setApplicationIconImage:"), nsImage);
         }
         finally
@@ -159,6 +168,9 @@ internal static partial class MacPlatform
     [LibraryImport(ObjCLibrary, EntryPoint = "sel_registerName", StringMarshalling = StringMarshalling.Utf8)]
     private static partial nint SelRegisterName(string name);
 
+    [LibraryImport(ObjCLibrary, EntryPoint = "objc_msgSend")]
+    private static partial void SetSize(nint receiver, nint selector, NSSize size);
+
     // objc_msgSend 在 C 层面虽为可变参数入口，但 Apple Silicon（arm64）ABI 中可变参数走栈、固定参数走寄存器；
     // 若共用可变参数签名或签名不匹配会在 arm64 上直接崩溃，因此每种参数组合必须声明独立的固定签名重载。
     [LibraryImport(ObjCLibrary, EntryPoint = "objc_msgSend")]
@@ -172,4 +184,7 @@ internal static partial class MacPlatform
 
     [LibraryImport(ObjCLibrary, EntryPoint = "objc_msgSend", StringMarshalling = StringMarshalling.Utf8)]
     private static partial nint ObjCMsgSendUtf8(nint receiver, nint selector, string arg1);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly record struct NSSize(double Width, double Height);
 }

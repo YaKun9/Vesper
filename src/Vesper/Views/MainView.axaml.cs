@@ -11,7 +11,9 @@ using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using TKCode.Arc;
+using TKCode.Arc.DesignTokens;
 using TKCode.Arc.Localization;
+using TKCode.Terminal.Avalonia;
 using Vesper.Localization;
 using Vesper.Models;
 using Vesper.Services;
@@ -32,12 +34,11 @@ namespace Vesper.Views;
 /// </summary>
 public partial class MainView : UserControl
 {
-    private const double ChatBottomThreshold = 24;
-
+    private readonly ChatViewport _chat;
     private readonly string _declaredLayout;
+    private readonly DispatcherTimer _layoutTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
+    private bool _logScrollQueued;
     private MainViewModel? _vm;
-    private SshSessionService? _chatSession;
-    private bool _followChat = true;
 
     public MainView()
     {
@@ -47,18 +48,25 @@ public partial class MainView : UserControl
         if (AppSettings.Current.DockLayout is { } saved)
         {
             Dock.LoadLayout(saved);
+            RestorePaneMinimums();
         }
 
-        Dock.LayoutChanged += (_, _) =>
+        _layoutTimer.Tick += (_, _) => CapturePendingLayout();
+        Dock.LayoutChanged += (_, e) =>
         {
+            if (e.Kind == DockLayoutChangeKind.Load)
+            {
+                RestorePaneMinimums();
+            }
             SyncActivityBar();
-            AppSettings.Current.DockLayout = Dock.SaveLayout();
-            AppSettings.Current.TrySavePreferences();
+            _layoutTimer.Stop();
+            _layoutTimer.Start();
         };
 
         Dock.ActivePaneChanged += OnDockActivePaneChanged;
-        ChatScrollViewer.ScrollChanged += OnChatScrollChanged;
+        _chat = new ChatViewport(ChatScrollViewer, ChatJumpToBottom);
         AgentPromptInput.AddHandler(KeyDownEvent, OnAgentPromptKeyDown, RoutingStrategies.Tunnel);
+        ApprovalActions.AddHandler(PointerPressedEvent, OnApprovalPressed, RoutingStrategies.Tunnel);
         AgentPromptInput.LostFocus += (_, _) => _vm?.DismissAgentSlashMenu();
         DataContextChanged += OnDataContextChanged;
 
@@ -96,6 +104,16 @@ public partial class MainView : UserControl
         }
     }
 
+    internal void CapturePendingLayout()
+    {
+        if (_layoutTimer.IsEnabled)
+        {
+            _layoutTimer.Stop();
+            AppSettings.Current.DockLayout = Dock.SaveLayout();
+            AppSettings.Current.TrySavePreferences();
+        }
+    }
+
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
@@ -105,6 +123,7 @@ public partial class MainView : UserControl
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        CapturePendingLayout();
         ArcLanguage.Changed -= OnLanguageChanged;
         base.OnDetachedFromVisualTree(e);
     }
@@ -148,66 +167,33 @@ public partial class MainView : UserControl
         }
     }
 
-    private void SyncChatSession()
-    {
-        _chatSession?.ChatMessages.CollectionChanged -= OnChatMessagesChanged;
-        _chatSession = _vm?.SessionManager.ActiveSession;
-        _chatSession?.ChatMessages.CollectionChanged += OnChatMessagesChanged;
-        FollowChatToEnd();
-    }
+    private void SyncChatSession() => _chat.Bind(_vm?.SessionManager.ActiveSession);
 
-    private void OnChatMessagesChanged(object? sender, NotifyCollectionChangedEventArgs e)
-    {
-        if (e.Action == NotifyCollectionChangedAction.Reset || e.NewItems?.OfType<AgentChatMessage>().Any(message => message.IsUser) == true)
-        {
-            FollowChatToEnd();
-        }
-    }
-
-    private void OnChatScrollChanged(object? sender, ScrollChangedEventArgs e)
-    {
-        if (!ChatScrollViewer.IsVisible || !ReferenceEquals(e.Source, ChatScrollViewer))
-        {
-            return;
-        }
-
-        var offset = ChatScrollViewer.Offset.Y;
-        var maximum = ChatScrollViewer.ScrollBarMaximum.Y;
-        // 流式输出会推远底部，不能仅凭新上限把它误判为用户主动上滚。
-        var oldExtent = ChatScrollViewer.Extent.Height - e.ExtentDelta.Y;
-        var oldViewport = ChatScrollViewer.Viewport.Height - e.ViewportDelta.Y;
-        var oldMaximum = Math.Max(0, oldExtent - oldViewport);
-        if (maximum == oldMaximum || (maximum > oldMaximum && e.OffsetDelta.Y < 0))
-        {
-            _followChat = oldMaximum - offset <= ChatBottomThreshold;
-        }
-        else if (maximum - offset <= ChatBottomThreshold)
-        {
-            _followChat = true;
-        }
-
-        if (_followChat && maximum != oldMaximum && offset < maximum)
-        {
-            ChatScrollViewer.ScrollToEnd();
-        }
-        ChatJumpToBottom.IsVisible = !_followChat;
-    }
-
-    private void FollowChatToEnd()
-    {
-        _followChat = true;
-        ChatScrollViewer.ScrollToEnd();
-        ChatJumpToBottom.IsVisible = false;
-    }
-
-    private void OnChatJumpToBottom(object? sender, RoutedEventArgs e) => FollowChatToEnd();
+    private void OnChatJumpToBottom(object? sender, RoutedEventArgs e) => _chat.FollowToEnd();
 
     private void OnLogsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         if (e.Action == NotifyCollectionChangedAction.Add)
         {
-            Dispatcher.UIThread.Post(() => LogsScrollViewer.ScrollToEnd(), DispatcherPriority.Background);
+            QueueLogScroll();
         }
+    }
+
+    private void QueueLogScroll()
+    {
+        if (_logScrollQueued)
+        {
+            return;
+        }
+        _logScrollQueued = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _logScrollQueued = false;
+            if (LogsScrollViewer.IsEffectivelyVisible && LogsScrollViewer.IsAttachedToVisualTree())
+            {
+                LogsScrollViewer.ScrollToEnd();
+            }
+        }, DispatcherPriority.Background);
     }
 
     private void OnDockActivePaneChanged(object? sender, DockPaneEventArgs e)
@@ -340,6 +326,15 @@ public partial class MainView : UserControl
         message.IsToolCallsExpanded = !message.IsToolCallsExpanded;
     }
 
+    private void OnApprovalPressed(object? sender, PointerPressedEventArgs e)
+    {
+        // 同一位置会换成下一项。双击的第二次按下不能替下一条命令做决定。
+        if (e.ClickCount > 1 && _vm?.SessionManager.ActiveSession?.PendingApproval is { Number: > 1 })
+        {
+            e.Handled = true;
+        }
+    }
+
     private async void OnCopyPendingApprovalCommand(object? sender, RoutedEventArgs e)
     {
         var button = (TKCode.Arc.Button)sender!;
@@ -397,17 +392,33 @@ public partial class MainView : UserControl
     {
         // 停靠移动会触发一次脱离再附着；等布局更新后再读取窗格可见状态。
         Dispatcher.UIThread.Post(SyncActivityBar, DispatcherPriority.Loaded);
+        if (ReferenceEquals(sender, LogsPane) && LogsPane.IsAttachedToVisualTree())
+        {
+            QueueLogScroll();
+        }
     }
 
     private void SyncActivityBar() => PaneStatesChanged?.Invoke();
 
     private void TogglePane(DockPane pane)
     {
+        // Arc 合并只剩一个子项的分隔区时会临时摘挂终端，保留开关前的键盘输入目标。
+        var input = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as TerminalView;
+        TogglePaneCore(pane);
+        Dock.UpdateLayout();
+        if (input is { IsFocused: false, IsEffectivelyVisible: true })
+        {
+            input.Focus();
+        }
+    }
+
+    private void TogglePaneCore(DockPane pane)
+    {
         var horizontalWidths = CaptureHorizontalSidebarWidths();
 
         if (pane.State != DockPaneState.AutoHidden && IsPaneShown(pane) && !Dock.IsLocked && pane.CanClose)
         {
-            RememberPanePreferredSize(pane);
+            pane.PreferredSize = MeasurePaneExtent(pane);
             Dock.Close(pane);
             if (IsHorizontalSidebar(pane))
             {
@@ -419,15 +430,18 @@ public partial class MainView : UserControl
 
         if (Dock.Workspace.FindPane(pane.Id) is null)
         {
-            Dock.Open(pane);
-            if (pane.Group is { } openedGroup)
-            {
-                openedGroup.MinSize = GetDefaultMinSize(pane);
-            }
+            // 日志回到文档下方，不能在整个工作区底部插一行而改变左右栏的父级。
+            Dock.Open(pane, ReferenceEquals(pane, LogsPane) ? DockTarget.DocumentArea(DockPosition.Bottom) : null);
+            var group = pane.Group!;
+            group.MinSize = GetDefaultMinSize(pane);
             if (IsHorizontalSidebar(pane))
             {
-                horizontalWidths[pane] = Math.Max(GetDefaultMinSize(pane), pane.PreferredSize);
+                horizontalWidths[pane] = Math.Max(group.MinSize, pane.PreferredSize);
                 RestoreHorizontalSidebarWidths(horizontalWidths);
+            }
+            else if (group.Parent is DockSplit split)
+            {
+                RestoreLogHeight(group, split);
             }
         }
 
@@ -435,6 +449,34 @@ public partial class MainView : UserControl
     }
 
     private bool IsHorizontalSidebar(DockPane pane) => ReferenceEquals(pane, HostsPane) || ReferenceEquals(pane, AgentPane);
+
+    private void RestoreLogHeight(DockGroup group, DockSplit split)
+    {
+        // DockTarget.DocumentArea(Bottom) 把新组插在唯一文档区下方。上方另有工具面板时，
+        // 保留它在插入新间隙前的实际高度，只将文档区和日志能共用的空间重新分配。
+        var area = split.Children.OfType<DockDocumentArea>().Single();
+        var height = GetSplitSpace(split, out var gap);
+        var total = split.Children.Sum(child => child.Size);
+        var pixelsPerShare = (height + gap) / total;
+        var occupied = (total - group.Size - area.Size) * pixelsPerShare;
+        var room = Math.Max(area.MinSize + group.MinSize, height - occupied);
+        var requested = Math.Min(LogsPane.PreferredSize, room - area.MinSize);
+        group.Size = requested / pixelsPerShare;
+        area.Size = (room - requested) / pixelsPerShare;
+    }
+
+    private void RestorePaneMinimums()
+    {
+        // Arc 1.3.3 的布局 JSON 只保留组权重，不含 XAML 声明的 MinSize。
+        foreach (var pane in new[] { HostsPane, AgentPane, LogsPane })
+        {
+            // 左右栏的最小宽度不能用于用户拖到上方的面板高度。
+            if (pane.Group is { Parent: DockSplit split } group && (split.Orientation == Orientation.Horizontal) == IsHorizontalSidebar(pane))
+            {
+                group.MinSize = group.Panes.Where(item => IsHorizontalSidebar(item) == IsHorizontalSidebar(pane)).Max(GetDefaultMinSize);
+            }
+        }
+    }
 
     private double GetDefaultMinSize(DockPane pane)
     {
@@ -449,13 +491,21 @@ public partial class MainView : UserControl
         return 96;
     }
 
-    private void RememberPanePreferredSize(DockPane pane)
+    private double MeasurePaneExtent(DockPane pane)
     {
-        var extent = IsHorizontalSidebar(pane) ? pane.Bounds.Width : pane.Bounds.Height;
-        if (extent > 0)
-        {
-            pane.PreferredSize = Math.Max(GetDefaultMinSize(pane), extent);
-        }
+        // 记录包含标签和边框的整块面板。浮动窗口没有分隔面板，刚打开未布局的窗格沿用上次测量。
+        var bounds = pane.FindAncestorOfType<ResizablePanel>()?.Bounds ?? pane.Bounds;
+        var extent = IsHorizontalSidebar(pane) ? bounds.Width : bounds.Height;
+        return Math.Max(GetDefaultMinSize(pane), extent > 0 ? extent : pane.PreferredSize);
+    }
+
+    private double GetSplitSpace(DockSplit split, out double gap)
+    {
+        // Arc 按工作区内容尺寸扣除分隔间隙后再分配权重，直接使用 Dock.Bounds 会让侧栏逐次缩小。
+        var host = Dock.GetVisualDescendants().OfType<Panel>().First(panel => panel.Name == DockLayout.HostPart);
+        gap = (double)Dock.FindResource(Dock.ActualThemeVariant, DockLayoutTokens.Key(DockLayoutTokenKind.Gap))!;
+        var extent = split.Orientation == Orientation.Horizontal ? host.Bounds.Width : host.Bounds.Height;
+        return extent - gap * (split.Children.Count - 1);
     }
 
     private Dictionary<DockPane, double> CaptureHorizontalSidebarWidths()
@@ -463,9 +513,9 @@ public partial class MainView : UserControl
         var widths = new Dictionary<DockPane, double>();
         foreach (var sidebar in new[] { HostsPane, AgentPane })
         {
-            if (IsPaneShown(sidebar) && sidebar.Bounds.Width > 0)
+            if (IsPaneShown(sidebar))
             {
-                widths[sidebar] = Math.Max(GetDefaultMinSize(sidebar), sidebar.Bounds.Width);
+                widths[sidebar] = MeasurePaneExtent(sidebar);
             }
         }
         return widths;
@@ -473,8 +523,12 @@ public partial class MainView : UserControl
 
     private void RestoreHorizontalSidebarWidths(Dictionary<DockPane, double> targetWidths)
     {
-        var totalWidth = Dock.Bounds.Width;
-        if (totalWidth <= 0 || Dock.Workspace.Root is not DockSplit rootSplit || rootSplit.Orientation != Orientation.Horizontal)
+        if (Dock.Workspace.Root is not DockSplit { Orientation: Orientation.Horizontal } rootSplit)
+        {
+            return;
+        }
+        var totalWidth = GetSplitSpace(rootSplit, out _);
+        if (totalWidth <= 0)
         {
             return;
         }

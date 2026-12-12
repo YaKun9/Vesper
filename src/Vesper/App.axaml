@@ -1,9 +1,14 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
-             x:Class="Vesper.App">
+             x:Class="Vesper.App"
+             Name="Vesper">
     <Application.Styles>
         <Style Selector=":is(Window)">
+            <!-- macOS 由 AppKit 统一设置 Dock 图标，Avalonia.Native 的 WindowImpl.SetIcon 不使用窗口位图。 -->
+            <Setter Property="Icon">
+                <OnPlatform x:TypeArguments="WindowIcon" Default="avares://Vesper/Assets/vesper-app-icon.png" macOS="{x:Null}" />
+            </Setter>
             <Setter Property="FontSize" Value="{arc:ArcDesignTokenResource TypeBase}" />
             <Setter Property="FontFamily" Value="{arc:ArcDesignTokenResource BodyFontFamily}" />
         </Style>

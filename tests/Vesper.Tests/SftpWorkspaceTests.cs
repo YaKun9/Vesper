@@ -47,18 +47,74 @@ public sealed class SftpWorkspaceTests
         using var target = new MemoryStream();
         await files.DownloadAsync(path, target, ct);
         Assert.Equal(bytes, target.ToArray());
-        await FailsAsync(RemoteFileFailure.InvalidPermissions, () => files.SetPermissionsAsync(path, "789", ct));
+        await FailsAsync(RemoteFileFailure.InvalidPermissions, () => files.SetPermissionsAsync(entry, "789", ct));
         if (!OperatingSystem.IsWindows())
         {
-            await files.SetPermissionsAsync(path, "640", ct);
+            await files.SetPermissionsAsync(entry, "640", ct);
             Assert.Equal("640", Assert.Single(await files.ListAsync(dir.Path, ct)).Permissions);
             var local = Path.Join(folder.FullName, entry.Name);
             var mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead;
             Assert.Equal(mode, File.GetUnixFileMode(local));
             File.SetUnixFileMode(local, mode | UnixFileMode.StickyBit);
-            await FailsAsync(RemoteFileFailure.UnsupportedType, () => files.SetPermissionsAsync(path, "600", ct));
+            await FailsAsync(RemoteFileFailure.UnsupportedType, () => files.SetPermissionsAsync(entry, "600", ct));
             Assert.Equal(mode | UnixFileMode.StickyBit, File.GetUnixFileMode(local));
         }
+    }
+
+    [AvaloniaFact]
+    public async Task PermissionChangesCheckTheSelectedTypeAndOwnership()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = await LoopbackHost.StartAsync();
+        await using var session = new SshSessionService(host.Profile);
+        await host.ConnectAsync(session);
+        var files = Assert.IsType<SftpWorkspace>(session.OpenFiles());
+        var path = Path.Join(host.Root.FullName, "item");
+        await File.WriteAllTextAsync(path, "data", ct);
+        var entry = Assert.Single(await files.ListAsync("/", ct));
+        await FailsAsync(RemoteFileFailure.Changed, () => files.SetPermissionsAsync(entry with { Owner = entry.Owner + 1 }, "700", ct));
+        await FailsAsync(RemoteFileFailure.Changed, () => files.SetPermissionsAsync(entry with { Group = entry.Group + 1 }, "700", ct));
+        File.Delete(path);
+        Directory.CreateDirectory(path);
+        await FailsAsync(RemoteFileFailure.Changed, () => files.SetPermissionsAsync(entry, "700", ct));
+        var directory = Assert.Single(await files.ListAsync("/", ct));
+        if (!OperatingSystem.IsWindows())
+        {
+            await files.SetPermissionsAsync(directory, "700", ct);
+            Assert.Equal("700", Assert.Single(await files.ListAsync("/", ct)).Permissions);
+        }
+        Directory.Delete(path);
+        await File.WriteAllTextAsync(path, "new", ct);
+        await FailsAsync(RemoteFileFailure.Changed, () => files.SetPermissionsAsync(directory, "700", ct));
+    }
+
+    [AvaloniaFact]
+    public async Task CancellationWhileAwaitingCreateRemovesTheConfirmedStage()
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        await using var host = await LoopbackHost.StartAsync();
+        await using var session = new SshSessionService(host.Profile);
+        await host.ConnectAsync(session);
+        var files = Assert.IsType<SftpWorkspace>(session.OpenFiles());
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
+        var gate = Path.Join(host.Root.Parent!.FullName, "hold-create");
+        await File.WriteAllTextAsync(gate, string.Empty, deadline.Token);
+        using var input = new MemoryStream("sample"u8.ToArray());
+        var transfer = files.UploadAsync(input, "/target", stop.Token);
+        try
+        {
+            while (host.Root.GetFiles(".vesper-*.tmp").Length == 0)
+            {
+                await Task.Delay(5, deadline.Token);
+            }
+            await stop.CancelAsync();
+        }
+        finally
+        {
+            File.Delete(gate);
+        }
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => transfer.WaitAsync(deadline.Token));
+        Assert.Empty(host.Root.GetFiles());
     }
 
     [AvaloniaFact]
@@ -153,10 +209,62 @@ public sealed class SftpWorkspaceTests
         Assert.Empty(host.Root.GetFiles());
     }
 
+    [AvaloniaFact]
+    public async Task EmptyTextAndExactUtf8LimitRoundTripWithoutPadding()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = await LoopbackHost.StartAsync();
+        await using var session = new SshSessionService(host.Profile);
+        await host.ConnectAsync(session);
+        var files = Assert.IsType<SftpWorkspace>(session.OpenFiles());
+        var path = Path.Join(host.Root.FullName, "limit");
+        await File.WriteAllTextAsync(path, string.Empty, ct);
+        Assert.Empty((await files.OpenTextAsync("/limit", ct)).Text);
+        var text = new string('x', (1024 * 1024) - 6) + "界";
+        await File.WriteAllTextAsync(path, text, Encoding.UTF8, ct);
+        var snapshot = await files.OpenTextAsync("/limit", ct);
+        Assert.True(snapshot.HasBom);
+        Assert.Equal(text, snapshot.Text);
+        await FailsAsync(RemoteFileFailure.TooLarge, () => files.SaveTextAsync(snapshot, text + "x", ct));
+        var saved = await files.SaveTextAsync(snapshot, string.Empty, ct);
+        Assert.True(saved.HasBom);
+        Assert.Empty(saved.Text);
+        Assert.Equal(Encoding.UTF8.GetPreamble(), await File.ReadAllBytesAsync(path, ct));
+    }
+
+    [AvaloniaFact]
+    public async Task UploadNeverReplacesAFileCreatedDuringTransfer()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = await LoopbackHost.StartAsync();
+        await using var session = new SshSessionService(host.Profile);
+        await host.ConnectAsync(session);
+        var files = Assert.IsType<SftpWorkspace>(session.OpenFiles());
+        using var source = new RacingUpload(host.Root);
+        await FailsAsync(RemoteFileFailure.AlreadyExists, () => files.UploadAsync(source, "/target", ct));
+        var only = Assert.Single(host.Root.GetFiles());
+        Assert.Equal("target", only.Name);
+        Assert.Equal("retained", await File.ReadAllTextAsync(only.FullName, ct));
+    }
+
     private static async Task FailsAsync(RemoteFileFailure expected, Func<Task> action)
     {
         var error = await Assert.ThrowsAsync<RemoteFileException>(action);
         Assert.Equal(expected, error.Failure);
+    }
+
+    private sealed class RacingUpload(DirectoryInfo directory) : MemoryStream
+    {
+        public override async Task CopyToAsync(Stream destination, int bufferSize, CancellationToken cancellationToken)
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                var stage = Assert.Single(directory.GetFiles(".vesper-*.tmp"));
+                Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(stage.FullName));
+            }
+            await destination.WriteAsync("upload"u8.ToArray(), cancellationToken);
+            await File.WriteAllTextAsync(Path.Join(directory.FullName, "target"), "retained", cancellationToken);
+        }
     }
 
     private sealed class InterruptedUpload(CancellationTokenSource cancellation) : MemoryStream

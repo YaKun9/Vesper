@@ -37,6 +37,7 @@ internal sealed class LoopbackHost : IAsyncDisposable
     internal string Input => Read("pty.bin");
     internal string Commands => Read("exec.txt");
     internal string LogRequest => Read("log-request.json");
+    internal bool WaitingForFiles => File.Exists(Path.Join(_directory.FullName, "sftp-waiting"));
 
     public async ValueTask DisposeAsync()
     {
@@ -61,9 +62,14 @@ internal sealed class LoopbackHost : IAsyncDisposable
         }
     }
 
-    internal static async Task<LoopbackHost> StartAsync()
+    internal static async Task<LoopbackHost> StartAsync(string? identityAlgorithm = null)
     {
         var server = new LoopbackHost();
+        if (identityAlgorithm is not null)
+        {
+            server._process.StartInfo.ArgumentList.Add(identityAlgorithm);
+            server.Profile.Password = string.Empty;
+        }
         try
         {
             server._process.Start();
@@ -91,6 +97,12 @@ internal sealed class LoopbackHost : IAsyncDisposable
         }
     }
 
+    internal void UseIdentity(bool encrypted)
+    {
+        Profile.PrivateKeyPath = Path.Join(_directory.FullName, encrypted ? "encrypted" : "plain");
+        Profile.PrivateKeyPassphrase = encrypted ? "fixture" : string.Empty;
+    }
+
     internal async Task ConnectAsync(SshSessionService session)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
@@ -114,9 +126,13 @@ internal sealed class LoopbackHost : IAsyncDisposable
         }
     }
 
-    internal async Task DropConnectionsAsync()
+    internal void HoldFiles() => File.WriteAllText(Path.Join(_directory.FullName, "hold-sftp"), string.Empty);
+
+    internal void ReleaseFiles() => File.Delete(Path.Join(_directory.FullName, "hold-sftp"));
+
+    internal async Task DropConnectionsAsync(bool directDisconnect = false)
     {
-        await _process.StandardInput.WriteLineAsync("drop");
+        await _process.StandardInput.WriteLineAsync(directDisconnect ? "disconnect" : "drop");
         Assert.Equal("dropped", await _process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
     }
 

@@ -22,7 +22,10 @@ internal static class Program
         }
         finally
         {
-            AppLogFile.Current.Dispose();
+            if (!App.IsSystemShutdown)
+            {
+                AppLogFile.Current.Dispose();
+            }
         }
     }
 

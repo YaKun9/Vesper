@@ -148,6 +148,138 @@ public sealed class RemoteFilesWindowTests
         Assert.Equal(2, host.Root.GetFiles().Length);
     }
 
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PendingDownloadOnlyRemovesItsOwnTemporaryFile(bool close)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var ct = deadline.Token;
+        await using var host = await LoopbackHost.StartAsync();
+        using var manager = new SessionManager();
+        var main = new MainViewModel(manager, new OpsAgentService(manager));
+        var session = manager.CreateSession(host.Profile);
+        await host.ConnectAsync(session);
+        var folder = host.Root.Parent!.FullName;
+        var local = Directory.CreateDirectory(Path.Join(folder, "local"));
+        var target = Path.Join(local.FullName, "file");
+        await File.WriteAllBytesAsync(Path.Join(host.Root.FullName, "file"), new byte[65536], ct);
+        var files = new RemoteFilesViewModel(session, Assert.IsType<SftpWorkspace>(session.OpenFiles()), main);
+        await files.RefreshAsync();
+        var gate = Path.Join(folder, "hold-read");
+        await File.WriteAllTextAsync(gate, string.Empty, ct);
+        var transfer = files.DownloadAsync(Assert.Single(files.Entries), target);
+        string temporary;
+        try
+        {
+            while (!File.Exists(Path.Join(folder, "reading")))
+            {
+                await Task.Delay(5, ct);
+            }
+            temporary = Assert.Single(local.GetFiles(".vesper-*.tmp")).FullName;
+            if (close)
+            {
+                files.Close();
+                // 退出时 UI 不再处理回调。Unix 可在流关闭前复用旧名称，后续清理不能误删它。
+                if (!OperatingSystem.IsWindows())
+                {
+                    Assert.False(File.Exists(temporary));
+                    File.WriteAllText(temporary, "retained");
+                }
+            }
+            else
+            {
+                // 本地文件在下载期间才出现，提交时仍须拒绝覆盖。
+                File.WriteAllText(target, "retained");
+            }
+        }
+        finally
+        {
+            File.Delete(gate);
+            await transfer.WaitAsync(ct);
+        }
+
+        if (close)
+        {
+            Assert.False(File.Exists(target));
+            if (OperatingSystem.IsWindows())
+            {
+                Assert.Empty(local.GetFiles());
+            }
+            else
+            {
+                Assert.Equal("retained", File.ReadAllText(temporary));
+            }
+        }
+        else
+        {
+            Assert.True(files.HasError);
+            Assert.Equal("retained", File.ReadAllText(target));
+            Assert.False(File.Exists(temporary));
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task LongDirectoryRecyclesRowsAndRefreshesOnlyAfterSaving()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var ct = timeout.Token;
+        await using var host = await LoopbackHost.StartAsync();
+        using var manager = new SessionManager();
+        var main = new MainViewModel(manager, new OpsAgentService(manager));
+        var session = manager.CreateSession(host.Profile);
+        await host.ConnectAsync(session);
+        for (var i = 0; i < 256; i++)
+        {
+            await File.WriteAllTextAsync(Path.Join(host.Root.FullName, $"{i:D3}"), "open", ct);
+        }
+        var files = new RemoteFilesViewModel(session, Assert.IsType<SftpWorkspace>(session.OpenFiles()), main);
+        var window = new RemoteFilesWindow { DataContext = files };
+        try
+        {
+            window.Show();
+            await WaitForIdleAsync(files, ct);
+            var list = Assert.Single(window.GetVisualDescendants().OfType<ListBox>());
+            window.UpdateLayout();
+            Assert.InRange(list.GetVisualDescendants().OfType<ListBoxItem>().Count(), 1, 100);
+            list.SelectedIndex = 255;
+            list.ScrollIntoView(255);
+            window.UpdateLayout();
+            Assert.Equal("/255", files.Selected?.Path);
+            var entries = files.Entries;
+            await files.OpenAsync();
+            Assert.True(files.IsEditing);
+            await files.ExitEditorAsync();
+            Assert.Same(entries, files.Entries);
+            await files.OpenAsync();
+            files.Text = "discard";
+            await files.ExitEditorAsync();
+            Assert.Same(entries, files.Entries);
+
+            await files.OpenAsync();
+            files.Text = "saved";
+            await files.SaveAsync();
+            Assert.False(files.HasError);
+            files.Text = "discard after save";
+            await files.ExitEditorAsync();
+            Assert.NotSame(entries, files.Entries);
+            Assert.Equal(5, files.Selected?.Size);
+            Assert.Equal("saved", await File.ReadAllTextAsync(Path.Join(host.Root.FullName, "255"), ct));
+
+            await File.WriteAllTextAsync(Path.Join(host.Root.FullName, "255"), "external", ct);
+            await files.RefreshAsync();
+            Assert.Equal(8, files.Selected?.Size);
+        }
+        finally
+        {
+            if (files.IsEditing)
+            {
+                await files.ExitEditorAsync();
+            }
+            window.Close();
+        }
+    }
+
     private static async Task WaitForIdleAsync(RemoteFilesViewModel files, CancellationToken ct)
     {
         while (files.IsBusy)

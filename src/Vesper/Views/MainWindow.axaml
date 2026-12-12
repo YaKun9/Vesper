@@ -9,7 +9,6 @@
                x:Class="Vesper.Views.MainWindow"
                x:DataType="vm:MainViewModel"
                Title="{loc:AppLangResource AppTitle}"
-               Icon="avares://Vesper/Assets/vesper-app-icon.png"
                Width="1280"
                Height="800"
                MinWidth="800"

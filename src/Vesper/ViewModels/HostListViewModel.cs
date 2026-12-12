@@ -41,13 +41,16 @@ public sealed partial class HostListViewModel : ObservableObject
     private readonly SessionManager _sessions;
     private readonly Func<List<HostProfile>, bool> _persist;
     private IReadOnlyList<HostProfile> _hosts = [];
+    private HostListRow[] _rows = [];
+    private ILookup<HostTarget, HostListRow>? _byTarget;
     private bool _selectingAll;
+    private bool _reloading;
 
     internal HostListViewModel(SessionManager sessions, IReadOnlyList<HostProfile> hosts, Func<List<HostProfile>, bool> persist)
     {
         _sessions = sessions;
         _persist = persist;
-        _sessions.SessionStatesChanged += RefreshConnectionStates;
+        _sessions.SessionStateChanged += RefreshConnectionState;
         Reload(hosts);
     }
 
@@ -90,16 +93,30 @@ public sealed partial class HostListViewModel : ObservableObject
 
     internal void Reload(IReadOnlyList<HostProfile> hosts)
     {
-        _hosts = hosts;
         var previous = SelectedGroup?.Name;
-        var names = hosts.Select(h => h.Group).Where(g => g.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase);
-        Groups =
-        [
-            new(null, AppLangResources.Get(AppLangResourceKind.HostsAllGroups)),
-            new(string.Empty, AppLangResources.Get(AppLangResourceKind.HostsUngrouped)),
-            .. names.Select(g => new HostGroupFilter(g, g)),
-        ];
-        SelectedGroup = Groups.FirstOrDefault(g => g.Name.EqualsIgnoreCase(previous)) ?? Groups[0];
+        if (_rows.Length == 0 || !ReferenceEquals(hosts, _hosts))
+        {
+            _hosts = hosts;
+            CreateRows();
+        }
+
+        // 更新选项时 Select 可能清空旧选择。等新选择就位再统一筛选一次。
+        _reloading = true;
+        try
+        {
+            var names = hosts.Select(h => h.Group).Where(g => g.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase);
+            Groups =
+            [
+                new(null, AppLangResources.Get(AppLangResourceKind.HostsAllGroups)),
+                new(string.Empty, AppLangResources.Get(AppLangResourceKind.HostsUngrouped)),
+                .. names.Select(g => new HostGroupFilter(g, g)),
+            ];
+            SelectedGroup = Groups.FirstOrDefault(g => g.Name.EqualsIgnoreCase(previous)) ?? Groups[0];
+        }
+        finally
+        {
+            _reloading = false;
+        }
         Filter();
     }
 
@@ -119,57 +136,98 @@ public sealed partial class HostListViewModel : ObservableObject
         }
     }
 
-    internal void RefreshConnectionStates()
+    private static void UpdateState(IEnumerable<HostListRow> rows, IEnumerable<SshSessionService> sessions)
     {
-        foreach (var row in Rows)
+        var connected = false;
+        var pending = false;
+        foreach (var session in sessions)
         {
-            var connected = false;
-            var pending = false;
-            foreach (var session in _sessions.Sessions)
+            if (session.IsConnected)
             {
-                if (!session.HasSameTarget(row.Profile))
-                {
-                    continue;
-                }
-
-                if (session.IsConnected)
-                {
-                    connected = true;
-                    break;
-                }
-
-                if (session.IsConnectionPending)
-                {
-                    pending = true;
-                }
+                connected = true;
+                break;
             }
-
+            pending |= session.IsConnectionPending;
+        }
+        foreach (var row in rows)
+        {
             row.IsConnected = connected;
             row.IsConnectionPending = !connected && pending;
         }
     }
 
-    partial void OnSelectedGroupChanged(HostGroupFilter? value) => Filter();
+    private void RefreshConnectionState(HostTarget target)
+    {
+        _byTarget ??= _rows.ToLookup(row => row.Profile.Target);
+        if (_byTarget.Contains(target))
+        {
+            UpdateState(_byTarget[target], _sessions.Sessions.Where(session => session.Target == target));
+        }
+    }
+
+    partial void OnSelectedGroupChanged(HostGroupFilter? value)
+    {
+        if (!_reloading)
+        {
+            Filter();
+        }
+    }
 
     partial void OnSearchChanged(string value) => Filter();
 
     partial void OnIsBatchModeChanged(bool value)
     {
         Destination = string.Empty;
+        CreateRows();
         Filter();
         OnPropertyChanged(nameof(BatchLabel));
     }
 
+    private void CreateRows()
+    {
+        Action selectionChanged = UpdateSelection;
+        _rows = [.. _hosts.Select(host => new HostListRow(host, IsBatchMode, selectionChanged))];
+        _byTarget = null;
+        foreach (var group in _sessions.Sessions.Where(session => session.CanDisconnect).GroupBy(session => session.Target))
+        {
+            _byTarget ??= _rows.ToLookup(row => row.Profile.Target);
+            UpdateState(_byTarget[group.Key], group);
+        }
+    }
+
     private void Filter()
     {
+        if (HasSelection)
+        {
+            _selectingAll = true;
+            try
+            {
+                foreach (var row in Rows)
+                {
+                    row.IsSelected = false;
+                }
+            }
+            finally
+            {
+                _selectingAll = false;
+            }
+        }
+
         var group = SelectedGroup?.Name;
         var search = Search.Trim();
-        Rows = [.. _hosts.Where(h =>
+        if (group is null && search.IsEmpty())
         {
-            return (group is null || h.Group.EqualsIgnoreCase(group)) && (h.Name.ContainsIgnoreCase(search) || h.Tag.ContainsIgnoreCase(search) || h.Host.ContainsIgnoreCase(search) || h.Group.ContainsIgnoreCase(search));
-        }).Select(h => new HostListRow(h, IsBatchMode, UpdateSelection))];
+            Rows = _rows;
+        }
+        else
+        {
+            Rows = [.. _rows.Where(row =>
+            {
+                var h = row.Profile;
+                return (group is null || h.Group.EqualsIgnoreCase(group)) && (h.Name.ContainsIgnoreCase(search) || h.Tag.ContainsIgnoreCase(search) || h.Host.ContainsIgnoreCase(search) || h.Group.ContainsIgnoreCase(search));
+            })];
+        }
         RefreshActiveHost();
-        RefreshConnectionStates();
         UpdateSelection();
     }
 
@@ -257,19 +315,21 @@ public sealed partial class HostListViewModel : ObservableObject
     [RelayCommand]
     private async Task ConnectSelectedAsync()
     {
-        var targets = Snapshot().Where(h => !_sessions.Sessions.Any(s => s.HasSameTarget(h) && s.CanDisconnect)).ToArray();
-        // 每个标签独立握手并核对指纹，等待确认或单机失败不阻塞其余主机。
-        var results = await Task.WhenAll(targets.Select(ConnectOneAsync));
+        var active = _sessions.Sessions.Where(s => s.CanDisconnect).Select(s => s.Target).ToHashSet();
+        var targets = Snapshot().Where(h => !active.Contains(h.Target)).ToArray();
+        // 标签独立确认。只请求激活末项，避免连续切换每一个中间标签。
+        using var batch = new SemaphoreSlim(8);
+        var results = await Task.WhenAll(targets.Select((host, index) => ConnectOneAsync(host, index == targets.Length - 1, batch)));
         var failed = results.Count(success => !success);
         var level = failed == 0 ? LogLevel.Info : LogLevel.Warning;
         _sessions.AppendLog(AppLangResources.Get(AppLangResourceKind.LogSourceHosts), AppLangResources.Format(AppLangResourceKind.HostsConnectResult, results.Length - failed, failed), level);
     }
 
-    private async Task<bool> ConnectOneAsync(HostProfile target)
+    private async Task<bool> ConnectOneAsync(HostProfile target, bool activate, SemaphoreSlim batch)
     {
         try
         {
-            var session = await _sessions.ConnectHostAsync(target);
+            var session = await _sessions.ConnectHostAsync(target, false, activate, batch, CancellationToken.None);
             return session.IsConnected;
         }
         catch (Exception)
@@ -282,8 +342,8 @@ public sealed partial class HostListViewModel : ObservableObject
     [RelayCommand]
     private void DisconnectSelected()
     {
-        var targets = Snapshot();
-        var matches = _sessions.Sessions.Where(s => targets.Any(s.HasSameTarget) && s.CanDisconnect).ToArray();
+        var targets = Snapshot().Select(h => h.Target).ToHashSet();
+        var matches = _sessions.Sessions.Where(s => s.CanDisconnect && targets.Contains(s.Target)).ToArray();
         foreach (var session in matches)
         {
             session.Disconnect();

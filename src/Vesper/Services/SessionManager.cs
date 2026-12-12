@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Globalization;
+using System.Text;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using TKCode.Terminal.Core;
@@ -13,6 +14,8 @@ namespace Vesper.Services;
 public sealed partial class SessionManager : ObservableObject, IDisposable
 {
     private const int MaxLogEntries = 500;
+    private long _broadcastRevision;
+    private Task _closing = Task.CompletedTask;
 
     public SessionManager()
     {
@@ -24,7 +27,7 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
     public event Action<SshSessionService>? ActivationRequested;
 
     /// <summary>会话集合或任一会话的连接状态变化时触发。</summary>
-    public event Action? SessionStatesChanged;
+    internal event Action<HostTarget>? SessionStateChanged;
 
     /// <summary>所有打开的终端会话标签页（双向绑定至 DockLayout.DocumentsSource）。</summary>
     public ObservableCollection<SshSessionService> Sessions { get; } = [];
@@ -53,23 +56,7 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
         return session;
     }
 
-    public async Task<SshSessionService> ConnectHostAsync(HostProfile profile, bool forceNewTab = false, CancellationToken ct = default)
-    {
-        SshSessionService session;
-        if (!forceNewTab && ActiveSession is { IsConnected: false, IsConnecting: false, IsAgentBusy: false } idle && idle.HasSameTarget(profile))
-        {
-            idle.RefreshSameTargetCredentials(profile);
-            session = idle;
-            ActivateSession(session);
-        }
-        else
-        {
-            session = CreateSession(profile, activate: true);
-        }
-
-        await session.ConnectAsync(ct);
-        return session;
-    }
+    public Task<SshSessionService> ConnectHostAsync(HostProfile profile, bool forceNewTab = false, CancellationToken ct = default) => ConnectHostAsync(profile, forceNewTab, true, null, ct);
 
     public void ActivateSession(SshSessionService? session)
     {
@@ -111,7 +98,15 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
 
     public void RouteText(SshSessionService source, string text)
     {
-        source.SendText(text);
+        if (text.IsEmpty())
+        {
+            return;
+        }
+        var data = Encoding.UTF8.GetBytes(text);
+        if (source.InputConnectionId is { } sourceId)
+        {
+            source.WriteToStream(sourceId, data);
+        }
         if (!IsBroadcastEnabled)
         {
             return;
@@ -119,9 +114,9 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
 
         foreach (var session in Sessions)
         {
-            if (!ReferenceEquals(session, source) && session.IsConnected)
+            if (!ReferenceEquals(session, source) && session.InputConnectionId is { } id)
             {
-                session.SendText(text);
+                session.WriteToStream(id, data);
             }
         }
     }
@@ -145,6 +140,33 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
         Sessions.Clear();
     }
 
+    internal Task CloseAsync()
+    {
+        Dispose();
+        return _closing;
+    }
+
+    internal async Task<SshSessionService> ConnectHostAsync(HostProfile profile, bool forceNewTab, bool activate, SemaphoreSlim? batch, CancellationToken ct)
+    {
+        SshSessionService session;
+        if (!forceNewTab && ActiveSession is { IsConnected: false, IsConnecting: false, IsAgentBusy: false } idle && idle.HasSameTarget(profile))
+        {
+            idle.RefreshSameTargetCredentials(profile);
+            session = idle;
+            if (activate)
+            {
+                ActivateSession(session);
+            }
+        }
+        else
+        {
+            session = CreateSession(profile, activate);
+        }
+
+        await session.ConnectAsync(batch, ct);
+        return session;
+    }
+
     internal void ActivateHost(HostProfile profile)
     {
         if (ActiveSession is { } active && active.HasSameTarget(profile))
@@ -164,7 +186,7 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
         ActivateSession(session);
     }
 
-    internal Action<string>? CapturePasteBroadcast(SshSessionService source)
+    internal Action<ReadOnlyMemory<byte>>? CapturePasteBroadcast(SshSessionService source)
     {
         if (!IsBroadcastEnabled)
         {
@@ -181,21 +203,23 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
             }
         }
 
-        return text =>
+        var revision = _broadcastRevision;
+        return data =>
         {
-            if (!IsBroadcastEnabled)
+            if (!IsBroadcastEnabled || revision != _broadcastRevision)
             {
                 return;
             }
             foreach (var (session, id) in targets)
             {
-                session.SendText(id, text);
+                session.WriteToStream(id, data);
             }
         };
     }
 
     partial void OnIsBroadcastEnabledChanged(bool value)
     {
+        _broadcastRevision++;
         AppendLog(
             AppLangResources.Get(AppLangResourceKind.LogSourceSystem),
             AppLangResources.Get(value ? AppLangResourceKind.BroadcastEnabled : AppLangResourceKind.BroadcastDisabled),
@@ -217,9 +241,9 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
         {
             AssignDockTitle((SshSessionService)sender!);
         }
-        else if (e.PropertyName is nameof(SshSessionService.IsConnected) or nameof(SshSessionService.IsConnectionPending))
+        else if (e.PropertyName is nameof(SshSessionService.IsConnected) or nameof(SshSessionService.IsConnectionPending) or nameof(SshSessionService.PreparingFiles))
         {
-            SessionStatesChanged?.Invoke();
+            SessionStateChanged?.Invoke(((SshSessionService)sender!).Target);
         }
     }
 
@@ -254,13 +278,22 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
             ActiveSession = Sessions.LastOrDefault();
         }
 
-        SessionStatesChanged?.Invoke();
+        // 新标签初始为离线，不影响同目标的聚合状态。
+        if (e.OldItems is not null)
+        {
+            foreach (SshSessionService session in e.OldItems)
+            {
+                SessionStateChanged?.Invoke(session.Target);
+            }
+        }
     }
 
     private void CleanupSession(SshSessionService session)
     {
         session.PropertyChanged -= OnSessionPropertyChanged;
-        session.Dispose();
+        // 关页立即返回，退出时等所有已摘除的会话完成清理。
+        var closing = session.DisposeAsync().AsTask();
+        _closing = _closing.IsCompletedSuccessfully ? closing : Task.WhenAll(_closing, closing);
 
         if (ReferenceEquals(ActiveSession, session))
         {

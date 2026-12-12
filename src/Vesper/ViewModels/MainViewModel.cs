@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Vesper.Localization;
@@ -42,6 +43,7 @@ public sealed partial class MainViewModel : ObservableObject
         HostList = new HostListViewModel(sessionManager, _hosts, PersistHostsAndVault);
         _selectedHost = _hosts.FirstOrDefault();
         SessionManager.PropertyChanged += OnSessionManagerPropertyChanged;
+        SessionManager.SessionStateChanged += _ => QuickConnectHostCommand.NotifyCanExecuteChanged();
         SessionManager.CreateSession(_selectedHost ?? new HostProfile(), activate: true);
     }
 
@@ -248,10 +250,12 @@ public sealed partial class MainViewModel : ObservableObject
         SessionManager.ActivateHost(row.Profile);
     }
 
-    [RelayCommand]
+    private bool CanQuickConnectHost(HostProfile? host) => host is not null && !SessionManager.Sessions.Any(s => (s.IsConnecting || s.PreparingFiles) && s.HasSameTarget(host));
+
+    [RelayCommand(AllowConcurrentExecutions = true, CanExecute = nameof(CanQuickConnectHost))]
     private Task QuickConnectHostAsync(HostProfile? host)
     {
-        return host is null ? Task.CompletedTask : ConnectHostAsync(host, forceNewTab: false);
+        return host is not null && CanQuickConnectHost(host) ? ConnectHostAsync(host, forceNewTab: false) : Task.CompletedTask;
     }
 
     [RelayCommand]
@@ -369,7 +373,7 @@ public sealed partial class MainViewModel : ObservableObject
         await ResolveApprovalTurnAsync(session, item, approved: false);
     }
 
-    private bool CanCancelAgentTurn() => SessionManager.ActiveSession is { IsAgentBusy: true };
+    private bool CanCancelAgentTurn() => SessionManager.ActiveSession is { CanStopAgent: true };
 
     [RelayCommand(CanExecute = nameof(CanCancelAgentTurn))]
     private void CancelAgentTurn() => SessionManager.ActiveSession?.CancelAgentTurn();
@@ -384,13 +388,13 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         // 回填直接键入 PTY，不能包含换行等控制字符，否则可能未经确认就执行。
-        if (!session.IsConnected || item.CommandPreview.Any(char.IsControl))
+        if (session.InputConnectionId is not { } id || item.ConnectionId != id || !ReferenceEquals(session.PendingApproval, item) || item.CommandPreview.Any(char.IsControl) ||
+            !session.WriteToStream(id, Encoding.UTF8.GetBytes(item.CommandPreview)))
         {
             SessionManager.AppendLog(session.HostName, AppLangResources.Get(AppLangResourceKind.CommandInsertRefused), LogLevel.Warning);
             return;
         }
 
-        session.SendText(item.CommandPreview);
         SessionManager.AppendLog(session.HostName, AppLangResources.Format(AppLangResourceKind.CommandInserted, item.CommandPreview), LogLevel.Info);
     }
 
@@ -424,10 +428,11 @@ public sealed partial class MainViewModel : ObservableObject
 
         var assistantMessage = AgentChatMessage.CreateStreamingAssistant();
         session.ChatMessages.Add(assistantMessage);
+        var settings = AppSettings.Current.Ai;
 
         try
         {
-            await _agent.AskAsync(session, AppSettings.Current.Ai, modelPrompt, assistantMessage);
+            await _agent.AskAsync(session, settings, modelPrompt, assistantMessage);
         }
         catch (OperationCanceledException)
         {
@@ -436,8 +441,9 @@ public sealed partial class MainViewModel : ObservableObject
         catch (Exception ex)
         {
             var error = AppLangResources.Get(AppLangResourceKind.TurnFailed);
-            assistantMessage.AppendDelta($"\n\n> **{error}**: {ex.Message}\n");
-            SessionManager.AppendLog(session.HostName, AppLangResources.Format(AppLangResourceKind.AgentRequestFailed, ex.Message), LogLevel.Error);
+            var detail = SensitiveDataRedactor.RedactModelError(ex, settings.ApiKey);
+            assistantMessage.AppendDelta($"\n\n> **{error}**: {detail}\n");
+            SessionManager.AppendLog(session.HostName, AppLangResources.Format(AppLangResourceKind.AgentRequestFailed, detail), LogLevel.Error);
         }
         finally
         {
@@ -452,11 +458,20 @@ public sealed partial class MainViewModel : ObservableObject
         session.ChatMessages.Add(CreateApprovalNotice(item.CommandPreview, approved));
 
         var assistantMessage = AgentChatMessage.CreateStreamingAssistant();
-        session.ChatMessages.Add(assistantMessage);
+        if (!item.HasNext)
+        {
+            session.ChatMessages.Add(assistantMessage);
+        }
+        var settings = AppSettings.Current.Ai;
 
         try
         {
-            await _agent.ResolveApprovalAsync(session, AppSettings.Current.Ai, item, approved, assistantMessage);
+            await _agent.ResolveApprovalAsync(session, settings, item, approved, assistantMessage);
+            if (item.HasNext)
+            {
+                // 先让卡片更新，再允许处理下一次决定。
+                await Task.Yield();
+            }
         }
         catch (OperationCanceledException)
         {
@@ -465,8 +480,9 @@ public sealed partial class MainViewModel : ObservableObject
         catch (Exception ex)
         {
             var error = AppLangResources.Get(AppLangResourceKind.ApprovalResumeError);
-            assistantMessage.AppendDelta($"\n\n> **{error}**: {ex.Message}\n");
-            SessionManager.AppendLog(session.HostName, AppLangResources.Format(AppLangResourceKind.ApprovalResumeFailed, ex.Message), LogLevel.Error);
+            var detail = SensitiveDataRedactor.RedactModelError(ex, settings.ApiKey);
+            assistantMessage.AppendDelta($"\n\n> **{error}**: {detail}\n");
+            SessionManager.AppendLog(session.HostName, AppLangResources.Format(AppLangResourceKind.ApprovalResumeFailed, detail), LogLevel.Error);
         }
         finally
         {

@@ -11,6 +11,7 @@ public partial class MainWindow : ArcWindow
     public MainWindow()
     {
         InitializeComponent();
+        Closing += (_, _) => WorkspaceView.CapturePendingLayout();
         AppSettings.Current.TrackWindow(this);
         // 等窗口打开后再访问原生 NSWindow，构造时平台句柄尚未就绪。
         Opened += (_, _) => MacPlatform.ApplyUnifiedTitleBar(this);
