@@ -57,7 +57,8 @@ internal sealed class ConversationHistoryStore
         var temporary = Path.Combine(_directory, $"{Guid.NewGuid():N}.tmp");
         try
         {
-            var next = summary is null ? null : Append(cipher, reset ? null : expected, summary, entries, added);
+            var previous = reset ? null : expected;
+            var next = summary is null ? null : Append(cipher, previous, summary, entries, added);
             using var writer = AcquireWriter();
             // 重新加载最新索引，只合并自己持有的修订，其他会话的增删保持原样。
             using var current = new HistoryCipher(_keyPath);
@@ -104,6 +105,19 @@ internal sealed class ConversationHistoryStore
             {
                 throw HistoryCipher.InvalidHistory();
             }
+        }
+        // 首版单目标记录只在读取索引的边界升级。重启不会重建连接或授权。
+        foreach (var (id, version) in index.Where(pair => pair.Value.Summary.HostId is not null).ToArray())
+        {
+            var summary = version.Summary;
+            index[id] = version with
+            {
+                Summary = summary with
+                {
+                    Targets = [new SavedTarget(summary.HostId!, string.Empty)],
+                    HostId = null,
+                },
+            };
         }
         return index;
     }

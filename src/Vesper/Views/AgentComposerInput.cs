@@ -120,8 +120,7 @@ internal sealed class AgentComposerInput
             var zoom = new TKCode.Arc.Button { Content = AppLangResources.Get(ComposerZoom), Variant = ButtonVariant.Secondary };
             zoom.Click += OnZoom;
             var panel = new StackPanel { Spacing = 6, Children = { viewport, zoom } };
-            await Dialog.ShowAsync(_input, AppLangResources.Get(ComposerPreview), panel, null,
-                new DialogAction(AppLangResources.Get(ComposerClose), true));
+            await Dialog.ShowAsync(_input, AppLangResources.Get(ComposerPreview), panel, null, new DialogAction(AppLangResources.Get(ComposerClose), true));
             zoom.Click -= OnZoom;
             photo.Source = null;
 
@@ -185,9 +184,12 @@ internal sealed class AgentComposerInput
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key is not (Key.Enter or Key.Tab or Key.Up or Key.Down or Key.Escape) ||
-            _composer is not { } vm || e.KeyModifiers != KeyModifiers.None ||
-            _input.GetVisualDescendants().OfType<TextPresenter>().FirstOrDefault() is { PreeditText.Length: > 0 })
+        if (e.Key is not (Key.Enter or Key.Tab or Key.Up or Key.Down or Key.Escape) || _composer is not { } vm || e.KeyModifiers != KeyModifiers.None)
+        {
+            return;
+        }
+        // 输入法组字时，这些按键应交给候选框处理。
+        if (_input.GetVisualDescendants().OfType<TextPresenter>().FirstOrDefault() is { PreeditText.Length: > 0 })
         {
             return;
         }

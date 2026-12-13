@@ -4,76 +4,26 @@
              xmlns:loc="using:Vesper.Localization"
              xmlns:vm="using:Vesper.ViewModels"
              x:Class="Vesper.Views.AiCapabilitiesView"
-             x:DataType="vm:AiSettingsEditor">
-    <StackPanel Spacing="8">
-        <Grid ColumnDefinitions="*,146,88" ColumnSpacing="8">
-            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <TextBlock Text="{loc:AppLangResource CatalogImages}" Classes="setting-title" />
-                <TextBlock Text="{loc:AppLangResource CatalogVerified}" Classes="setting-description"
-                           VerticalAlignment="Center" IsVisible="{Binding Selected.VerifiedImages}" />
-            </StackPanel>
-            <arc:Select Classes="field-value" Grid.Column="1" Size="Small" SelectedValue="{Binding Selected.Images, Mode=TwoWay}"
-                        AutomationProperties.Name="{loc:AppLangResource CatalogImages}">
-                <arc:SelectItem Content="{loc:AppLangResource CatalogUnknown}" Value="{x:Static vm:AiCapabilityState.Unknown}" />
-                <arc:SelectItem Content="{loc:AppLangResource CatalogSupported}" Value="{x:Static vm:AiCapabilityState.Supported}" />
-                <arc:SelectItem Content="{loc:AppLangResource CatalogUnsupported}" Value="{x:Static vm:AiCapabilityState.Unsupported}" />
-            </arc:Select>
-            <arc:Button Grid.Column="2" Size="Small" Variant="Secondary" Content="{loc:AppLangResource CatalogVerify}"
-                        Tag="Images" Click="OnVerify" IsEnabled="{Binding !VerifyCommand.IsRunning}" />
-        </Grid>
-        <Grid ColumnDefinitions="*,146,88" ColumnSpacing="8">
-            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <TextBlock Text="{loc:AppLangResource CatalogTools}" Classes="setting-title" />
-                <TextBlock Text="{loc:AppLangResource CatalogVerified}" Classes="setting-description"
-                           VerticalAlignment="Center" IsVisible="{Binding Selected.VerifiedTools}" />
-            </StackPanel>
-            <arc:Select Classes="field-value" Grid.Column="1" Size="Small" SelectedValue="{Binding Selected.Tools, Mode=TwoWay}"
-                        AutomationProperties.Name="{loc:AppLangResource CatalogTools}">
-                <arc:SelectItem Content="{loc:AppLangResource CatalogUnknown}" Value="{x:Static vm:AiCapabilityState.Unknown}" />
-                <arc:SelectItem Content="{loc:AppLangResource CatalogSupported}" Value="{x:Static vm:AiCapabilityState.Supported}" />
-                <arc:SelectItem Content="{loc:AppLangResource CatalogUnsupported}" Value="{x:Static vm:AiCapabilityState.Unsupported}" />
-            </arc:Select>
-            <arc:Button Grid.Column="2" Size="Small" Variant="Secondary" Content="{loc:AppLangResource CatalogVerify}"
-                        Tag="Tools" Click="OnVerify" IsEnabled="{Binding !VerifyCommand.IsRunning}" />
-        </Grid>
-        <Grid ColumnDefinitions="*,146,88" ColumnSpacing="8">
-            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <TextBlock Text="{loc:AppLangResource CatalogStreaming}" Classes="setting-title" />
-                <TextBlock Text="{loc:AppLangResource CatalogVerified}" Classes="setting-description"
-                           VerticalAlignment="Center" IsVisible="{Binding Selected.VerifiedStreaming}" />
-            </StackPanel>
-            <arc:Select Classes="field-value" Grid.Column="1" Size="Small" SelectedValue="{Binding Selected.Streaming, Mode=TwoWay}"
-                        AutomationProperties.Name="{loc:AppLangResource CatalogStreaming}">
-                <arc:SelectItem Content="{loc:AppLangResource CatalogUnknown}" Value="{x:Static vm:AiCapabilityState.Unknown}" />
-                <arc:SelectItem Content="{loc:AppLangResource CatalogSupported}" Value="{x:Static vm:AiCapabilityState.Supported}" />
-                <arc:SelectItem Content="{loc:AppLangResource CatalogUnsupported}" Value="{x:Static vm:AiCapabilityState.Unsupported}" />
-            </arc:Select>
-            <arc:Button Grid.Column="2" Size="Small" Variant="Secondary" Content="{loc:AppLangResource CatalogVerify}"
-                        Tag="Streaming" Click="OnVerify" IsEnabled="{Binding !VerifyCommand.IsRunning}" />
-        </Grid>
-        <Grid ColumnDefinitions="*,110,Auto,88" ColumnSpacing="8">
-            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <TextBlock Text="{loc:AppLangResource CatalogReasoning}" Classes="setting-title" />
-                <TextBlock Text="{loc:AppLangResource CatalogVerified}" Classes="setting-description"
-                           VerticalAlignment="Center" IsVisible="{Binding Selected.VerifiedEffort}" />
-            </StackPanel>
-            <arc:Select Classes="field-value" Grid.Column="1" Size="Small" SelectedValue="{Binding Selected.SelectedEffort, Mode=TwoWay}"
-                        AutomationProperties.Name="{loc:AppLangResource CatalogReasoning}">
-                <arc:SelectItem Content="{loc:AppLangResource CatalogLow}" Value="low" />
-                <arc:SelectItem Content="{loc:AppLangResource CatalogMedium}" Value="medium" />
-                <arc:SelectItem Content="{loc:AppLangResource CatalogHigh}" Value="high" />
-                <arc:SelectItem Content="{loc:AppLangResource CatalogExtraHigh}" Value="xhigh" />
-            </arc:Select>
-            <arc:Switch Grid.Column="2" VerticalAlignment="Center" IsChecked="{Binding Selected.SelectedEffortEnabled, Mode=TwoWay}"
-                        Content="{loc:AppLangResource CatalogSupported}" />
-            <arc:Button Grid.Column="3" Size="Small" Variant="Secondary" Content="{loc:AppLangResource CatalogVerify}"
-                        Tag="SelectedEffort" Click="OnVerify" IsEnabled="{Binding !VerifyCommand.IsRunning}" />
-        </Grid>
+             x:DataType="vm:AiModelDraft">
+    <StackPanel Spacing="12" Loaded="OnLoaded">
+        <StackPanel Spacing="6">
+            <TextBlock Text="{loc:AppLangResource ModelFeatures}" Classes="setting-title" />
+            <WrapPanel ItemSpacing="26" LineSpacing="5">
+                <arc:Checkbox Padding="0" Content="{loc:AppLangResource CatalogImages}" IsChecked="{Binding Images, Mode=TwoWay, TargetNullValue=False}"
+                              x:Name="Images" />
+                <arc:Checkbox Padding="0" Content="{loc:AppLangResource CatalogTools}" IsChecked="{Binding Tools, Mode=TwoWay, TargetNullValue=False}"
+                              x:Name="Tools" />
+            </WrapPanel>
+        </StackPanel>
+        <StackPanel Spacing="5">
+            <TextBlock Text="{loc:AppLangResource CatalogReasoning}" Classes="setting-title" />
+            <WrapPanel x:Name="Levels" ItemSpacing="15" LineSpacing="5" />
+        </StackPanel>
         <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
             <arc:Input Classes="field-value" Label="{loc:AppLangResource CatalogContext}" Size="Small" Placeholder="{loc:AppLangResource CatalogUnknown}"
-                       Text="{Binding Selected.ContextWindow, Mode=TwoWay}" />
+                       Text="{Binding ContextWindow, Mode=TwoWay}" />
             <arc:Input Grid.Column="1" Classes="field-value" Label="{loc:AppLangResource CatalogOutput}" Size="Small" Placeholder="{loc:AppLangResource CatalogUnknown}"
-                       Text="{Binding Selected.MaxOutputTokens, Mode=TwoWay}" />
+                       Text="{Binding MaxOutputTokens, Mode=TwoWay}" />
         </Grid>
     </StackPanel>
 </UserControl>

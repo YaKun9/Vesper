@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Text.RegularExpressions;
 using Avalonia.Threading;
 using Microsoft.Agents.AI;
@@ -39,8 +38,12 @@ public sealed partial class OpsAgentService
         sessionManager.Conversations.Closing += OnClosing;
     }
 
+    internal static AgentTurnContext? CurrentTurn => _turnContext.Value;
+
     public Task AskAsync(AgentConversation conversation, AiSettings aiSettings, string userPrompt, AgentChatMessage assistantMessage, CancellationToken ct = default)
-        => AskAsync(conversation, aiSettings, userPrompt, assistantMessage, [], conversation.InputConnectionId, conversation.Authorization, ct);
+    {
+        return AskAsync(conversation, aiSettings, userPrompt, assistantMessage, [], conversation.InputConnectionId, conversation.Authorization, ct);
+    }
 
     /// <summary>
     /// 恢复被 <see cref="ToolApprovalRequestContent"/> 挂起的工具调用回合。
@@ -49,22 +52,28 @@ public sealed partial class OpsAgentService
     /// </summary>
     public Task ResolveApprovalAsync(AgentConversation conversation, AiSettings aiSettings, PendingApprovalItem pending, bool approved, AgentChatMessage assistantMessage, CancellationToken ct = default)
     {
-        if (!ReferenceEquals(pending.Conversation, conversation) || pending.ConnectionId != conversation.InputConnectionId || !conversation.TryDecideApproval(pending, approved, ct))
+        if (ReferenceEquals(pending, conversation.PendingApproval) && !pending.Batch.Current(aiSettings))
+        {
+            conversation.InvalidateAgentContext();
+            throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.ApprovalExpired));
+        }
+        if (!ReferenceEquals(pending.Conversation, conversation) || conversation.Plan.Paused)
         {
             throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.ApprovalExpired));
         }
 
+        var continuation = conversation.Execution.Decide(pending, approved, ct);
         if (!approved)
         {
             conversation.LogAgentAction(AppLangResources.Format(AppLangResourceKind.CommandDeniedLog, pending.ToolName));
         }
 
         // SDK 会在下一轮自动拒绝本轮所有缺少答复的审批请求，不能在中间决定时续接。
-        if (pending.HasNext)
+        if (continuation is null)
         {
             return Task.CompletedTask;
         }
-        return RunTurnAsync(conversation, pending.ConnectionId, pending.Authorization, aiSettings, assistantMessage, new ChatMessage(ChatRole.User, pending.Responses), ct);
+        return RunTurnAsync(conversation, conversation.InputConnectionId, pending.Authorization, aiSettings, assistantMessage, null, continuation, ct);
     }
 
     internal static string SummarizeCommand(string command)
@@ -88,12 +97,18 @@ public sealed partial class OpsAgentService
         return count > 1 ? AppLangResources.Format(AppLangResourceKind.CommandSummaryMoreLines, first, count - 1) : first;
     }
 
+    // 仅用于审批卡片的高危视觉标识，不参与授权。
+    internal static AppLangResourceKind ClassifyRisk(string command)
+    {
+        var isHighRisk = HighRiskRegex().IsMatch(command);
+        return isHighRisk ? AppLangResourceKind.HighRisk : AppLangResourceKind.CommandRequiresApproval;
+    }
+
     internal AiClientLease RentClient(AiSettings settings) => _clients.Rent(settings);
 
     internal void RetireClients(Func<AiModelRef, long, bool> keep) => _clients.Retire(keep);
 
-    internal Task AskAsync(AgentConversation conversation, AiSettings aiSettings, string userPrompt, AgentChatMessage assistantMessage,
-        IReadOnlyList<AgentImage> images, long? connectionId, AgentAuthorization authorization, CancellationToken ct = default)
+    internal Task AskAsync(AgentConversation conversation, AiSettings aiSettings, string userPrompt, AgentChatMessage assistantMessage, IReadOnlyList<AgentImage> images, long? connectionId, AgentAuthorization authorization, CancellationToken ct = default)
     {
         ChatMessage message;
         if (images.Count == 0)
@@ -113,102 +128,78 @@ public sealed partial class OpsAgentService
             }
             message = new ChatMessage(ChatRole.User, contents);
         }
-        return RunTurnAsync(conversation, connectionId, authorization, aiSettings, assistantMessage, message, ct);
-    }
-
-    private static AgentTurnContext RequireTurnContext()
-    {
-        var context = _turnContext.Value ?? throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.MissingAgentContext));
-        context.EnsureCurrent();
-        return context;
-    }
-
-    private static (string Command, string Reason) ExtractShellCommandArgs(FunctionCallContent? fnCall)
-    {
-        if (fnCall?.Arguments is { Count: > 0 } args)
-        {
-            var cmd = args.TryGetValue("command", out var c) && c is not null ? c.ToString() ?? string.Empty : string.Empty;
-            var reason = args.TryGetValue("reason", out var r) && r is not null ? r.ToString() ?? string.Empty : string.Empty;
-            if (cmd.IsNotEmpty())
-            {
-                return (cmd, reason);
-            }
-
-            return (string.Join(", ", args.Select(kv => $"{kv.Key}={kv.Value}")), reason);
-        }
-
-        return (fnCall?.Name ?? AppLangResources.Get(AppLangResourceKind.UnknownOperation), string.Empty);
-    }
-
-    // 仅用于审批卡片的高危视觉标识，不参与授权。
-    private static AppLangResourceKind ClassifyRisk(string command)
-    {
-        var isHighRisk = HighRiskRegex().IsMatch(command);
-        return isHighRisk ? AppLangResourceKind.HighRisk : AppLangResourceKind.CommandRequiresApproval;
+        return RunTurnAsync(conversation, connectionId, authorization, aiSettings, assistantMessage, message, null, ct);
     }
 
     [GeneratedRegex(@"(?i)\b(rm\s+-rf|mkfs|dd\s+if=|reboot|shutdown|poweroff|iptables\s+-F|chmod\s+777|DROP\s+DATABASE)\b", RegexOptions.Compiled)]
     private static partial Regex HighRiskRegex();
 
-    [Description("Run a custom shell command on the current SSH host under the session's active access policy.")]
-    private static async Task<string> ExecShellCommandAsync(
-        [Description("Complete Linux shell command to run.")] string command,
-        [Description("Briefly explain the command's purpose, scope of impact, and how to roll back.")] string reason,
-        CancellationToken ct)
+    private static ChatClientAgent CreateAgent(IChatClient client, AgentAccessMode? mode)
     {
-        await Dispatcher.UIThread.Resume();
-        var ctx = RequireTurnContext();
-        var automatic = ctx.Authorization.Mode == AgentAccessMode.Full;
-        var running = automatic ? AppLangResourceKind.AutomaticCommandRunning : AppLangResourceKind.ApprovedCommandRunning;
-        var trace = ctx.AssistantMessage.RecordToolCall("exec_shell_command", SummarizeCommand(command), AppLangResources.Get(running));
-        var began = false;
-        var submitted = false;
-        var completed = false;
-        try
+        // 所有工具和指令均由本次 RunOptions 提供。混批完整交给应用，避免 SDK 提前提交自动项。
+        return new ChatClientAgent(client, new ChatClientAgentOptions
         {
-            ct.ThrowIfCancellationRequested();
-            if (ctx.ConnectionId is not { } id)
-            {
-                throw new InvalidOperationException(AppLangResources.Format(AppLangResourceKind.SessionNotConnected, ctx.Session.HostName));
-            }
-            await ctx.Conversation.Records.BeforeExecutionAsync();
-            began = true;
-            ctx.EnsureCurrent();
-            var (exitCode, stdout, stderr) = await ctx.Session.ExecuteRemoteCommandAsync(id, command, ct, AuthorizeSubmission);
-            completed = true;
-            trace.Status = AppLangResources.Format(AppLangResourceKind.CommandExecuted, exitCode);
-            // 先按各段长度分配一次。大输出用插值会在共享池里留下两次扩容的字符数组。
-            return string.Concat(trace.Status, "\nSTDOUT:\n", stdout, "\nSTDERR:\n", stderr);
-        }
-        catch (Exception) when (ct.IsCancellationRequested)
-        {
-            trace.Status = AppLangResources.Get(submitted ? AppLangResourceKind.CommandResultUnknown : AppLangResourceKind.TurnCanceled);
-            throw;
-        }
-        catch (Exception ex)
-        {
-            trace.Status = AppLangResources.Get(submitted ? AppLangResourceKind.CommandResultUnknown : AppLangResourceKind.ToolFailed);
-            return AppLangResources.Format(AppLangResourceKind.CommandExecutionFailed, SensitiveDataRedactor.Redact(ex.Message));
-        }
-        finally
-        {
-            var log = automatic ? AppLangResourceKind.AutomaticCommandLog : AppLangResourceKind.ApprovedCommandLog;
-            ctx.Session.LogAgentAction(AppLangResources.Format(log, trace.ToolName, trace.Status));
-            if (began)
-            {
-                await ctx.Conversation.Records.ExecutionFinishedAsync(trace.Status, submitted, completed);
-            }
-        }
+            Name = "VesperOps",
+            DisableApprovalNotRequiredFunctionBypassing = true,
+        });
+    }
 
-        void AuthorizeSubmission()
+    private static async Task<ApprovalBatch?> ReceiveTurnAsync(AgentTurnContext context, ChatClientAgent agent, AgentSession session, ChatClientAgentRunOptions options, IReadOnlyList<ChatMessage> messages)
+    {
+        while (true)
         {
-            ctx.EnsureCurrent();
-            if (ctx.Authorization.Mode == AgentAccessMode.ReadOnly)
+            var batch = await ReceiveAsync(context, agent, session, options, messages);
+            context.EnsureCurrent();
+            context.Conversation.Execution.AcceptResponse(session, messages[^1].Contents.Any(c => c is DataContent));
+            if (batch is null || batch.Manual.Count > 0)
             {
-                throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.ApprovalExpired));
+                return batch;
             }
-            submitted = true;
+            // 整批只有策略自动处理的项目。只续接本批结果，不重复传入历史和提问。
+            messages = [batch.Responses()];
+            context.Batch = batch;
         }
+    }
+
+    private static Task<ApprovalBatch?> ReceiveAsync(AgentTurnContext context, ChatClientAgent agent, AgentSession session, ChatClientAgentRunOptions options, IReadOnlyList<ChatMessage> messages)
+    {
+        return Task.Run(async () =>
+        {
+            ApprovalBatch? batch = null;
+            var ct = context.Token;
+            try
+            {
+                await foreach (var update in agent.RunStreamingAsync(messages, session, options, ct))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    foreach (var content in update.Contents)
+                    {
+                        switch (content)
+                        {
+                            case TextContent text when text.Text.IsNotEmpty():
+                                context.AssistantMessage.AppendDelta(text.Text);
+                                break;
+                            case ToolApprovalRequestContent request:
+                                await Dispatcher.UIThread.Resume();
+                                context.EnsureCurrent();
+                                batch ??= new ApprovalBatch(context);
+                                batch.Add(request);
+                                break;
+                        }
+                    }
+                }
+                return batch;
+            }
+            catch when (batch is not null)
+            {
+                await Dispatcher.UIThread.Resume();
+                foreach (var item in batch.Manual)
+                {
+                    item.Trace!.Status = AppLangResources.Get(ct.IsCancellationRequested ? AppLangResourceKind.TurnCanceled : AppLangResourceKind.ToolFailed);
+                }
+                throw;
+            }
+        }, context.Token);
     }
 
     private void OnCatalogChanged()
@@ -223,221 +214,86 @@ public sealed partial class OpsAgentService
         _clients.Close();
     }
 
-    private async Task RunTurnAsync(AgentConversation conversation, long? connectionId, AgentAuthorization authorization, AiSettings settings, AgentChatMessage assistantMessage, ChatMessage message, CancellationToken externalCt)
+    private async Task RunTurnAsync(AgentConversation conversation, long? connectionId, AgentAuthorization authorization, AiSettings settings, AgentChatMessage assistantMessage, ChatMessage? question, ApprovalContinuation? continuation, CancellationToken externalCt)
     {
         await Dispatcher.UIThread.Resume();
         using var turnCts = CancellationTokenSource.CreateLinkedTokenSource(externalCt);
         var ct = turnCts.Token;
-        var context = new AgentTurnContext(conversation, assistantMessage, connectionId, authorization, settings, ct);
-        List<ApprovalCommand>? approvals = null;
-        var previousContext = _turnContext.Value;
+        var previous = _turnContext.Value;
         var completed = false;
-        conversation.RegisterAgentTurn(turnCts);
-        // 最后一项决定已移除卡片。即使在续接调度期间取消，也必须归还该批租约。
-        var resuming = message.Contents.FirstOrDefault() is ToolApprovalResponseContent;
-        var lease = resuming ? conversation.TakeApprovalLease() : null;
+        // 在技能正文注入前保留可见提问。审批续接仍归入原问题。
+        var prompt = assistantMessage.Question?.Text ?? question?.Text;
+        // 最后一张审批卡和租约一起移交。即使生成拒绝记录或校验预算时失败，也必须归还租约。
+        var lease = continuation?.Lease;
         try
         {
-            // 在 UI 调度和登记期间可能已换连接、配置或权限。后续失效由会话取消本轮。
+            var (history, reconnecting) = conversation.Execution.Register(turnCts);
+            var resuming = continuation?.Item.Batch;
+            var context = new AgentTurnContext(conversation, assistantMessage, authorization, settings, resuming, ct);
+            if (connectionId != conversation.InputConnectionId)
+            {
+                throw new OperationCanceledException(ct);
+            }
             context.EnsureCurrent();
-            if (resuming)
+            if (resuming is not null && (lease is null || !lease.Matches(settings) || !resuming.Current(settings)))
             {
-                if (lease is null || !lease.Matches(settings))
+                throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.ApprovalExpired));
+            }
+
+            conversation.Plan.BeginTurn(resuming is not null);
+            var message = resuming is null ? question! : resuming.Responses();
+            lease ??= RentClient(settings);
+            var tools = AgentTools.Build(context);
+            var chat = AiRequestPolicy.Options(settings);
+            chat.Instructions = AgentTools.Instructions(context);
+            chat.Tools = tools;
+            if (resuming is null)
+            {
+                var available = tools.Select(t => t.Name);
+                if (context.ToolsAllowed)
                 {
-                    throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.ApprovalExpired));
+                    available = available.Concat(context.External.Select(t => t.ToolName));
                 }
+                await conversation.Skills.PrepareAsync(message, available, ct);
+                context.EnsureCurrent();
             }
-            else
+            var agent = lease.GetAgent(tools.Count == 0 ? null : conversation.AgentAccess, CreateAgent);
+            var session = conversation.AgentSession ?? await agent.CreateSessionAsync(ct);
+            context.EnsureCurrent();
+            IReadOnlyList<ChatMessage> messages = [message];
+            if (reconnecting && history.HasTurns)
             {
-                lease = RentClient(settings);
+                chat.Instructions += $"\n{AppLangResources.Get(AppLangResourceKind.AgentReconnectInstructions)}";
+                messages = history.Restore(message);
             }
-            var options = new ChatClientAgentRunOptions(AiRequestPolicy.Options(settings));
-            var allowTools = conversation.HasTarget && settings.Capabilities.Tools != false;
-            var agent = lease.GetAgent(allowTools ? authorization.Mode : null, CreateAgent);
-            var agentSession = conversation.AgentSession ?? await agent.CreateSessionAsync(ct);
-            ct.ThrowIfCancellationRequested();
-            conversation.AgentSession = agentSession;
-            // 工具沿本回合的异步上下文取目标，不读取界面当前选中的会话。
             _turnContext.Value = context;
-
-            // 大输出续接时 SDK 会同步拼装请求。每个回合只调度一次，分片直接推入线程安全的流，
-            // 只有审批记录与工具状态回到 UI 更新。AsyncLocal 随执行上下文保留原会话。
-            await Task.Run(async () =>
+            try
             {
-                await foreach (var update in agent.RunStreamingAsync([message], agentSession, options, ct))
+                var options = new ChatClientAgentRunOptions(chat);
+                var batch = await ReceiveTurnAsync(context, agent, session, options, messages);
+                if (batch is null)
                 {
-                    ct.ThrowIfCancellationRequested();
-                    foreach (var content in update.Contents)
-                    {
-                        switch (content)
-                        {
-                            case TextContent text when text.Text.IsNotEmpty():
-                                assistantMessage.AppendDelta(text.Text);
-                                break;
-
-                            case ToolApprovalRequestContent approval:
-                                await Dispatcher.UIThread.Resume();
-                                context.EnsureCurrent();
-                                if (authorization.Mode != AgentAccessMode.Standard || approval.ToolCall is not FunctionCallContent { Name: "exec_shell_command" } fnCall)
-                                {
-                                    throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.ApprovalExpired));
-                                }
-                                var toolName = fnCall.Name;
-                                var (cmdPreview, reason) = ExtractShellCommandArgs(fnCall);
-                                var risk = ClassifyRisk(cmdPreview);
-
-                                var trace = assistantMessage.RecordToolCall(
-                                    toolName,
-                                    SummarizeCommand(cmdPreview),
-                                    AppLangResources.Format(AppLangResourceKind.AwaitingApproval, AppLangResources.Get(risk)));
-                                approvals ??= [];
-                                approvals.Add(new ApprovalCommand(approval, toolName, cmdPreview, reason, risk, trace));
-                                conversation.LogAgentAction(AppLangResources.Format(AppLangResourceKind.AwaitingApprovalLog, toolName, AppLangResources.Get(risk)));
-                                break;
-                        }
-                    }
+                    completed = true;
                 }
-            }, ct);
-            context.EnsureCurrent();
-            if (message.Contents is [.., DataContent])
-            {
-                conversation.RecordImageHistory(agentSession);
+                else
+                {
+                    conversation.Execution.Publish(new PendingApprovalItem(conversation, authorization, batch), lease);
+                    lease = null;
+                }
             }
-            completed = approvals is null;
-            if (approvals is not null)
+            finally
             {
-                conversation.PublishApproval(new PendingApprovalItem(conversation, connectionId, authorization, approvals), lease);
-                lease = null;
+                if (context.Targets.Length != 0)
+                {
+                    history.Record(prompt, context);
+                }
             }
-        }
-        catch when (approvals is not null)
-        {
-            foreach (var command in approvals)
-            {
-                command.Trace.Status = AppLangResources.Get(ct.IsCancellationRequested ? AppLangResourceKind.TurnCanceled : AppLangResourceKind.ToolFailed);
-            }
-            throw;
         }
         finally
         {
-            _turnContext.Value = previousContext;
+            _turnContext.Value = previous;
             lease?.Dispose();
-            conversation.UnregisterAgentTurn(turnCts, completed);
-        }
-    }
-
-    private ChatClientAgent CreateAgent(IChatClient client, AgentAccessMode? mode)
-    {
-        if (mode is null)
-        {
-            return new ChatClientAgent(client, instructions: AppLangResources.Get(AppLangResourceKind.AgentChatOnlyInstructions), name: "VesperOps");
-        }
-
-        // 客户端只负责协议。工具集合按模式构造，绝不在共享实例上切换审批开关。
-        List<AITool> tools = [
-            AIFunctionFactory.Create(ReadTerminalTailAsync, "read_terminal_tail"),
-            AIFunctionFactory.Create(RunReadOnlyProbeAsync, "run_readonly_probe"),
-            AIFunctionFactory.Create(RunHealthCheckAsync, "run_health_check"),
-            AIFunctionFactory.Create(ReadRemoteFileAsync, "read_remote_file"),
-        ];
-        var policy = mode switch
-        {
-            AgentAccessMode.ReadOnly => AppLangResourceKind.AgentReadOnlyInstructions,
-            AgentAccessMode.Standard => AppLangResourceKind.AgentStandardInstructions,
-            AgentAccessMode.Full => AppLangResourceKind.AgentFullInstructions,
-            _ => throw new ArgumentOutOfRangeException(nameof(mode)),
-        };
-        if (mode != AgentAccessMode.ReadOnly)
-        {
-            var shell = AIFunctionFactory.Create(ExecShellCommandAsync, "exec_shell_command");
-            tools.Add(mode == AgentAccessMode.Standard ? new ApprovalRequiredAIFunction(shell) : shell);
-        }
-        var instructions = AppLangResources.Format(AppLangResourceKind.AgentInstructions, AppLangResources.Get(policy));
-        return new ChatClientAgent(client, instructions: instructions, name: "VesperOps", tools: tools);
-    }
-
-    [Description("Read recent terminal output from the current SSH session with secrets redacted.")]
-    private async Task<string> ReadTerminalTailAsync(
-        [Description("Number of recent lines to read. Prefer 40 to 120.")] int maxLines = 80, CancellationToken ct = default)
-    {
-        await Dispatcher.UIThread.Resume();
-        var ctx = RequireTurnContext();
-        var trace = ctx.AssistantMessage.RecordToolCall("read_terminal_tail", AppLangResources.Format(AppLangResourceKind.RecentTerminalLines, maxLines));
-        try
-        {
-            ct.ThrowIfCancellationRequested();
-            _sessionManager.AppendLog(ctx.Session.HostName, AppLangResources.Format(AppLangResourceKind.ReadTerminalToolLog, "read_terminal_tail", maxLines), LogLevel.Agent);
-            var output = await Task.Run(() => ctx.Session.ReadTerminalTail(maxLines), ct);
-            ct.ThrowIfCancellationRequested();
-            trace.Status = AppLangResources.Get(AppLangResourceKind.ToolCompleted);
-            return output;
-        }
-        catch
-        {
-            trace.Status = AppLangResources.Get(ct.IsCancellationRequested ? AppLangResourceKind.TurnCanceled : AppLangResourceKind.ToolFailed);
-            throw;
-        }
-    }
-
-    [Description("Run a predefined read-only check on the current SSH host without approval. " +
-        "Only listed probeKind values are accepted.")]
-    private async Task<string> RunReadOnlyProbeAsync(
-        [Description("Read-only check: system_overview | cpu_and_load | memory_usage | disk_usage | top_processes | " +
-            "listening_ports | network_interfaces | failed_services | service_status | service_logs | docker_ps | kernel_dmesg")]
-        string probeKind,
-        [Description("Required for service_status and service_logs: a systemd unit name such as nginx or ssh.service. " +
-            "Use ASCII letters, digits, dots, underscores, hyphens, and @.")]
-        string target = "",
-        CancellationToken ct = default)
-    {
-        await Dispatcher.UIThread.Resume();
-        var ctx = RequireTurnContext();
-        var normalizedKind = (probeKind ?? string.Empty).Trim().ToLowerInvariant();
-        var trimmedTarget = (target ?? string.Empty).Trim();
-
-        return await ReadOnlyChecks.RunAsync(_sessionManager, ctx.Session, ctx.AssistantMessage, ctx.ConnectionId, normalizedKind, trimmedTarget, ct);
-    }
-
-    [Description("Run one health check of system overview, CPU and load, memory, disk and failed services. Returns ordered results for all five checks.")]
-    private async Task<string> RunHealthCheckAsync(CancellationToken ct)
-    {
-        await Dispatcher.UIThread.Resume();
-        var ctx = RequireTurnContext();
-        return await ReadOnlyChecks.HealthAsync(_sessionManager, ctx.Session, ctx.AssistantMessage, ctx.ConnectionId, ct);
-    }
-
-    [Description("Read a remote configuration file or log over the current session's SFTP channel. " +
-        "Limited to 128 KB with secrets redacted.")]
-    private async Task<string> ReadRemoteFileAsync(
-        [Description("Absolute remote file path, for example /etc/nginx/nginx.conf.")] string remotePath,
-        CancellationToken ct)
-    {
-        await Dispatcher.UIThread.Resume();
-        var ctx = RequireTurnContext();
-        var trace = ctx.AssistantMessage.RecordToolCall("read_remote_file", remotePath);
-
-        try
-        {
-            // 回合可能开始于指纹确认期。后来建立的文件通道不属于这个回合。
-            ct.ThrowIfCancellationRequested();
-            if (ctx.ConnectionId is not { } id || ctx.Session.InputConnectionId != id)
-            {
-                throw new InvalidOperationException(AppLangResources.Format(AppLangResourceKind.SessionSftpNotConnected, ctx.Session.HostName));
-            }
-            _sessionManager.AppendLog(ctx.Session.HostName, AppLangResources.Format(AppLangResourceKind.ReadFileLog, trace.ToolName), LogLevel.Agent);
-            var content = await ctx.Session.ReadRemoteFileAsync(id, remotePath, ct);
-            trace.Status = AppLangResources.Format(AppLangResourceKind.FileCharactersRead, content.Length);
-            return content;
-        }
-        catch (Exception) when (ct.IsCancellationRequested)
-        {
-            trace.Status = AppLangResources.Get(AppLangResourceKind.TurnCanceled);
-            throw;
-        }
-        catch (Exception ex)
-        {
-            trace.Status = AppLangResources.Get(AppLangResourceKind.ToolFailed);
-            return AppLangResources.Format(AppLangResourceKind.FileReadFailed, SensitiveDataRedactor.Redact(ex.Message));
+            conversation.Execution.Unregister(turnCts, completed);
         }
     }
 }

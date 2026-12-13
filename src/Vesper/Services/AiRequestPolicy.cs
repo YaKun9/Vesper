@@ -12,6 +12,10 @@ internal sealed class AiRequestPolicy(IChatClient innerClient, AiProtocol protoc
 {
     public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
+        if (OpsAgentService.CurrentTurn is { } turn)
+        {
+            await turn.BeforeRequestAsync(cancellationToken).ConfigureAwait(false);
+        }
         if (options?.AdditionalProperties?.TryGetValue(nameof(AiRequestPolicy), out var limits) == true)
         {
             // 同一个回合的多次工具续接共用原选项。仅在发给协议客户端的副本中移除本地预算。
@@ -20,29 +24,22 @@ internal sealed class AiRequestPolicy(IChatClient innerClient, AiProtocol protoc
             messages = FitContext(messages, options, (AiModelCapabilities)limits!);
         }
 
-        if (protocol == AiProtocol.Messages && options?.Reasoning?.Effort is { } effort)
+        if (protocol == AiProtocol.Messages && options?.AdditionalProperties?.TryGetValue(nameof(EffortLevel), out var effort) == true)
         {
             // tryAGI 3.8.4-dev.71 不读取 Reasoning，且请求工厂的 MaxTokens 优先级更高。
             // 工具返回后可用空间可能已减少，必须在每次预算计算之后创建工厂。
             options = options.Clone();
-            options.Reasoning = null;
+            options.AdditionalProperties!.Remove(nameof(EffortLevel));
             var maxTokens = options.MaxOutputTokens ?? 4096;
-            options.RawRepresentationFactory = _ => new CreateMessageParams
+            options.RawRepresentationFactory = _ =>
             {
-                Model = model,
-                Messages = [],
-                MaxTokens = maxTokens,
-                OutputConfig = new OutputConfig
+                return new CreateMessageParams
                 {
-                    Effort = effort switch
-                    {
-                        ReasoningEffort.Low => EffortLevel.Low,
-                        ReasoningEffort.Medium => EffortLevel.Medium,
-                        ReasoningEffort.High => EffortLevel.High,
-                        ReasoningEffort.ExtraHigh => EffortLevel.Xhigh,
-                        _ => throw new ArgumentOutOfRangeException(nameof(options)),
-                    },
-                },
+                    Model = model,
+                    Messages = [],
+                    MaxTokens = maxTokens,
+                    OutputConfig = new OutputConfig { Effort = (EffortLevel)effort! },
+                };
             };
         }
 
@@ -66,16 +63,11 @@ internal sealed class AiRequestPolicy(IChatClient innerClient, AiProtocol protoc
         }
     }
 
-    internal static ChatOptions Options(AiSettings settings, bool probe = false)
+    internal static ChatOptions Options(AiSettings settings)
     {
         var capabilities = settings.Capabilities;
-        if (!probe && capabilities.Streaming == false)
-        {
-            throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.AiStreamingRequired));
-        }
-
         var options = new ChatOptions { MaxOutputTokens = capabilities.MaxOutputTokens };
-        if (!probe && (capabilities.ContextWindow.HasValue || capabilities.Images == false))
+        if (capabilities.ContextWindow.HasValue || capabilities.Images == false)
         {
             options.AdditionalProperties = new() { [nameof(AiRequestPolicy)] = capabilities };
         }
@@ -91,22 +83,61 @@ internal sealed class AiRequestPolicy(IChatClient innerClient, AiProtocol protoc
         {
             return options;
         }
-        if (!probe && !capabilities.ReasoningEfforts.Contains(level, StringComparer.Ordinal))
+        if (!capabilities.ReasoningEfforts.Contains(level, StringComparer.Ordinal))
         {
             throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.AiEffortUnavailable));
         }
 
-        options.Reasoning = new ReasoningOptions
+        if (settings.Protocol == AiProtocol.Messages)
         {
-            Effort = level switch
+            options.AdditionalProperties ??= [];
+            options.AdditionalProperties[nameof(EffortLevel)] = level switch
             {
-                "low" => ReasoningEffort.Low,
-                "medium" => ReasoningEffort.Medium,
-                "high" => ReasoningEffort.High,
-                "xhigh" => ReasoningEffort.ExtraHigh,
-                _ => throw new ArgumentOutOfRangeException(nameof(settings)),
-            },
-        };
+                "low" => EffortLevel.Low,
+                "medium" => EffortLevel.Medium,
+                "high" => EffortLevel.High,
+                "xhigh" => EffortLevel.Xhigh,
+                "max" => EffortLevel.Max,
+                _ => throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.AiEffortUnavailable)),
+            };
+        }
+        else if (level is "max" or "ultra" or "persistent")
+        {
+            // MEAI 的 ReasoningEffort 枚举止于 xhigh。经 SDK 原生可扩展类型逐字发送网关声明的档位。
+            if (settings.Protocol == AiProtocol.ChatCompletions)
+            {
+#pragma warning disable OPENAI001 // 锁定的 SDK 将原生推理强度属性标为实验 API。
+                options.RawRepresentationFactory = _ => new OpenAI.Chat.ChatCompletionOptions { ReasoningEffortLevel = level };
+#pragma warning restore OPENAI001
+            }
+            else
+            {
+#pragma warning disable OPENAI001 // 同上，保留当前上下文预算对服务端历史的限制。
+                options.RawRepresentationFactory = _ =>
+                {
+                    return new OpenAI.Responses.CreateResponseOptions
+                    {
+                        StoredOutputEnabled = capabilities.ContextWindow.HasValue ? false : null,
+                        ReasoningOptions = new OpenAI.Responses.ResponseReasoningOptions { ReasoningEffortLevel = level },
+                    };
+                };
+#pragma warning restore OPENAI001
+            }
+        }
+        else
+        {
+            options.Reasoning = new ReasoningOptions
+            {
+                Effort = level switch
+                {
+                    "low" => ReasoningEffort.Low,
+                    "medium" => ReasoningEffort.Medium,
+                    "high" => ReasoningEffort.High,
+                    "xhigh" => ReasoningEffort.ExtraHigh,
+                    _ => throw new ArgumentOutOfRangeException(nameof(settings)),
+                },
+            };
+        }
         return options;
     }
 

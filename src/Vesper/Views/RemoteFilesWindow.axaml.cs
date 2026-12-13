@@ -179,14 +179,38 @@ public partial class RemoteFilesWindow : ArcWindow
         }
     }
 
+    private async Task<ConversationTarget?> ChooseRecipientAsync()
+    {
+        var targets = ViewModel.AnalysisTargets();
+        if (targets is [var only])
+        {
+            return only;
+        }
+        _confirming = true;
+        Recipients.ItemsSource = targets;
+        try
+        {
+            return await RecipientDialog.ShowAsync(this) as ConversationTarget;
+        }
+        finally
+        {
+            Recipients.ItemsSource = null;
+            _confirming = false;
+        }
+    }
+
     private async void OnAnalyze(object? sender, RoutedEventArgs e)
     {
         if (ViewModel.Selected is not { } entry || !ViewModel.CanRead)
         {
             return;
         }
+        if (_confirming || await ChooseRecipientAsync() is not { } target)
+        {
+            return;
+        }
         // 文件窗口和设置窗口可以并存，发送时必须使用确认框展示的服务。
-        if (ViewModel.CaptureRecipient() is not { } recipient)
+        if (ViewModel.CaptureRecipient(target) is not { } recipient)
         {
             ViewModel.SetError(ChooseChatModel);
             return;

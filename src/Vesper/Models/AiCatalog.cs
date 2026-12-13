@@ -6,41 +6,58 @@ namespace Vesper.Models;
 
 public sealed record AiModelRef(Guid ServiceId, string ModelId);
 
-/// <summary>能力未声明时保持未知。显式验证只记录成功结果，失败不推断能力。</summary>
+/// <summary>图片与工具未声明时保持未知，目录刷新保留用户的手动设置。</summary>
 public sealed record AiModelCapabilities
 {
     public bool? Images { get; init; }
     public bool? Tools { get; init; }
-    public bool? Streaming { get; init; }
-    public bool VerifiedImages { get; init; }
-    public bool VerifiedTools { get; init; }
-    public bool VerifiedStreaming { get; init; }
+    public bool DeclaredImages { get; init; }
+    public bool DeclaredTools { get; init; }
+    public bool DeclaredContextWindow { get; init; }
+    public bool DeclaredMaxOutputTokens { get; init; }
     public string[] ReasoningEfforts { get; init; } = [];
-    public string[] VerifiedReasoningEfforts { get; init; } = [];
+    public string[] DeclaredReasoningEfforts { get; init; } = [];
+    public string[] DisabledReasoningEfforts { get; init; } = [];
     public int? ContextWindow { get; init; }
     public int? MaxOutputTokens { get; init; }
 
-    internal bool IsValid()
+    internal bool IsValid(AiProtocol protocol)
     {
-        return ContextWindow is not (<= 0 or > 100_000_000) &&
-            MaxOutputTokens is not (<= 0 or > 100_000_000) && !(MaxOutputTokens > ContextWindow) &&
-            (!VerifiedImages || Images == true) && (!VerifiedTools || Tools == true) && (!VerifiedStreaming || Streaming == true) &&
-            ReasoningEfforts.All(level => level is "low" or "medium" or "high" or "xhigh") &&
-            ReasoningEfforts.Distinct(StringComparer.Ordinal).Count() == ReasoningEfforts.Length &&
-            VerifiedReasoningEfforts.All(level => ReasoningEfforts.Contains(level, StringComparer.Ordinal));
+        if (ContextWindow is <= 0 or > 100_000_000 || MaxOutputTokens is <= 0 or > 100_000_000 || MaxOutputTokens > ContextWindow)
+        {
+            return false;
+        }
+        if ((DeclaredImages && !Images.HasValue) || (DeclaredTools && !Tools.HasValue))
+        {
+            return false;
+        }
+        if ((DeclaredContextWindow && !ContextWindow.HasValue) || (DeclaredMaxOutputTokens && !MaxOutputTokens.HasValue))
+        {
+            return false;
+        }
+        if (ReasoningEfforts.Any(level => !AiReasoning.Supports(protocol, level)) || DeclaredReasoningEfforts.Any(level => !AiReasoning.Supports(protocol, level)))
+        {
+            return false;
+        }
+        if (DisabledReasoningEfforts.Any(level => ReasoningEfforts.Contains(level, StringComparer.Ordinal) || !AiReasoning.Supports(protocol, level)))
+        {
+            return false;
+        }
+        return ReasoningEfforts.Distinct(StringComparer.Ordinal).Count() == ReasoningEfforts.Length;
     }
 }
 
 public sealed record AiModelProfile
 {
     public required string ModelId { get; init; }
+    public string CatalogName { get; init; } = string.Empty;
     public string Alias { get; init; } = string.Empty;
     public bool Enabled { get; init; } = true;
     public bool Favorite { get; init; }
     public AiModelCapabilities Capabilities { get; init; } = new();
 
     [JsonIgnore]
-    public string DisplayName => Alias.OrDefault(ModelId);
+    public string DisplayName => Alias.OrDefault(CatalogName).OrDefault(ModelId);
 }
 
 public sealed record AiServiceProfile
@@ -61,16 +78,26 @@ public sealed record AiServiceProfile
     public bool Configured => ApiKey.HasValue() && AiModelService.TryGetEndpoint(Endpoint, out _);
 
     [JsonIgnore]
-    internal string[] Directory { get; init; } = [];
+    internal AiModelProfile[] Directory { get; init; } = [];
 
     // record 的默认 ToString 会打印属性，禁止把服务密钥带入日志。
     public override string ToString() => Name;
 
     internal bool HasSameConnection(AiProtocol protocol, string endpoint, string apiKey)
     {
-        return Protocol == protocol && ApiKey == apiKey && (Endpoint == endpoint ||
-            (AiModelService.TryGetEndpoint(Endpoint, out var oldAddress) && AiModelService.TryGetEndpoint(endpoint, out var newAddress) &&
-            oldAddress.AbsoluteUri.TrimEnd('/') == newAddress.AbsoluteUri.TrimEnd('/')));
+        if (Protocol != protocol || ApiKey != apiKey)
+        {
+            return false;
+        }
+        if (Endpoint == endpoint)
+        {
+            return true;
+        }
+        if (!AiModelService.TryGetEndpoint(Endpoint, out var oldAddress) || !AiModelService.TryGetEndpoint(endpoint, out var newAddress))
+        {
+            return false;
+        }
+        return oldAddress.AbsoluteUri.TrimEnd('/') == newAddress.AbsoluteUri.TrimEnd('/');
     }
 }
 
@@ -83,8 +110,11 @@ public sealed record AiCatalog
 
     public AiSettings? Resolve(AiModelRef? model)
     {
-        if (model is null || Services.Find(s => s.ServiceId == model.ServiceId && s.Enabled) is not { Configured: true } service ||
-            service.Models.Find(m => m.ModelId == model.ModelId && m.Enabled) is not { } profile)
+        if (model is null || Services.Find(s => s.ServiceId == model.ServiceId && s.Enabled) is not { Configured: true } service)
+        {
+            return null;
+        }
+        if (service.Models.Find(m => m.ModelId == model.ModelId && m.Enabled) is not { } profile)
         {
             return null;
         }
@@ -129,8 +159,7 @@ public sealed record AiCatalog
         var services = new HashSet<Guid>();
         foreach (var service in Services)
         {
-            if (service.ServiceId == Guid.Empty || !services.Add(service.ServiceId) || service.Revision <= 0 ||
-                service.Name.IsBlank() || !Enum.IsDefined(service.Protocol) || service.Endpoint is null)
+            if (service.ServiceId == Guid.Empty || !services.Add(service.ServiceId) || service.Revision <= 0 || service.Name.IsBlank() || !Enum.IsDefined(service.Protocol) || service.Endpoint is null)
             {
                 throw new JsonException("Invalid AI service.");
             }
@@ -138,7 +167,7 @@ public sealed record AiCatalog
             var models = new HashSet<string>(StringComparer.Ordinal);
             foreach (var model in service.Models)
             {
-                if (model.ModelId.IsBlank() || !models.Add(model.ModelId) || model.Alias is null || !model.Capabilities.IsValid())
+                if (model.ModelId.IsBlank() || !models.Add(model.ModelId) || model.Alias is null || model.CatalogName is null || !model.Capabilities.IsValid(service.Protocol))
                 {
                     throw new JsonException("Invalid AI model.");
                 }

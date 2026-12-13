@@ -8,6 +8,7 @@ using TKCode.Arc;
 using TKCode.Arc.Localization;
 using TKCode.Terminal.Core;
 using Vesper.Localization;
+using Vesper.Models;
 using Vesper.Services;
 using Vesper.Settings;
 using Vesper.ViewModels;
@@ -28,9 +29,7 @@ public partial class GlobalSettingsWindow : ArcWindow
 
         TerminalFontPicker.FilterPredicate = (item, query) =>
         {
-            return item is TerminalFontOption option &&
-                TerminalFontPicker.TextSelector?.Invoke(option) is { } label &&
-                label.ContainsIgnoreCase(query);
+            return item is TerminalFontOption option && TerminalFontPicker.TextSelector?.Invoke(option) is { } label && label.ContainsIgnoreCase(query);
         };
 
         InterfaceFontPicker.FilterPredicate = (item, query) =>
@@ -66,9 +65,54 @@ public partial class GlobalSettingsWindow : ArcWindow
     {
         var settings = (GlobalSettingsViewModel)DataContext!;
         settings.SelectSectionCommand.Execute(SettingsSection.Ai);
-        if (addService)
+        var profile = _settings.Ai.Services.Find(item => item.ServiceId == _settings.Ai.DefaultModel?.ServiceId) ?? _settings.Ai.Services.FirstOrDefault();
+        if (addService || profile is not null)
         {
-            settings.OpenServiceCommand.Execute(null);
+            settings.OpenServiceCommand.Execute(addService ? null : profile);
+        }
+    }
+
+    internal async Task<bool> CanLeaveServiceAsync()
+    {
+        var settings = (GlobalSettingsViewModel)DataContext!;
+        if (!settings.Catalog.Editing || !settings.Ai.HasEdits)
+        {
+            return true;
+        }
+        var action = AppLangResources.Get(AppLangResourceKind.ModelDiscard);
+        return await Dialog.ConfirmAsync(this, action, AppLangResources.Get(AppLangResourceKind.ModelDiscardWarning), action, AppLangResources.Get(AppLangResourceKind.Cancel), isDanger: true);
+    }
+
+    internal async Task BackToAiAsync()
+    {
+        if (await CanLeaveServiceAsync())
+        {
+            ((GlobalSettingsViewModel)DataContext!).SelectSectionCommand.Execute(SettingsSection.Ai);
+        }
+    }
+
+    internal async Task SaveServiceAsync()
+    {
+        var settings = (GlobalSettingsViewModel)DataContext!;
+        var catalog = settings.Catalog;
+        if (catalog.Prepare() is not { } next)
+        {
+            return;
+        }
+        var count = catalog.Main.Conversations.CountAffected(next);
+        if (count > 0)
+        {
+            var save = AppLangResources.Get(AppLangResourceKind.SaveAndApply);
+            var notice = AppLangResources.Format(AppLangResourceKind.CatalogApplyWarning, count);
+            if (!await Dialog.ConfirmAsync(this, save, notice, save, AppLangResources.Get(AppLangResourceKind.Cancel), isDanger: true))
+            {
+                return;
+            }
+        }
+        catalog.Apply(next, count);
+        if (!catalog.Editing)
+        {
+            settings.OpenServiceCommand.Execute(next.Services.Single(item => item.ServiceId == settings.Ai.ServiceId));
         }
     }
 
@@ -113,7 +157,7 @@ public partial class GlobalSettingsWindow : ArcWindow
             }
             if (DataContext is GlobalSettingsViewModel { ShowsCommands: true } or GlobalSettingsViewModel { Catalog.Editing: true })
             {
-                OpenAiSettings();
+                ReturnToAi();
                 return;
             }
             Close();
@@ -195,27 +239,38 @@ public partial class GlobalSettingsWindow : ArcWindow
         ((GlobalSettingsViewModel)DataContext!).OpenServiceCommand.Execute(row.Profile);
     }
 
-    private async void OnSaveService(object? sender, RoutedEventArgs e)
+    private void OnToggleSettingsSidebar(object? sender, RoutedEventArgs e) => SettingsSidebar.IsVisible = !SettingsSidebar.IsVisible;
+
+    private async void OnSelectSection(object? sender, RoutedEventArgs e)
     {
         var settings = (GlobalSettingsViewModel)DataContext!;
-        var catalog = settings.Catalog;
-        if (catalog.Prepare() is not { } next)
+        var section = (SettingsSection)((TKCode.Arc.Button)sender!).CommandParameter!;
+        if (section == SettingsSection.Ai && !settings.Catalog.Editing)
         {
-            return;
+            OpenAiSettings();
         }
-        var count = catalog.Main.Conversations.CountAffected(next);
-        if (count == 0)
+        else if (await CanLeaveServiceAsync())
         {
-            catalog.Apply(next, 0);
-            return;
-        }
-        var save = AppLangResources.Get(AppLangResourceKind.SaveAndApply);
-        var notice = AppLangResources.Format(AppLangResourceKind.CatalogApplyWarning, count);
-        if (await Dialog.ConfirmAsync(this, save, notice, save, AppLangResources.Get(AppLangResourceKind.Cancel), isDanger: true))
-        {
-            catalog.Apply(next, count);
+            settings.SelectSectionCommand.Execute(section);
         }
     }
+
+    private async void ReturnToAi()
+    {
+        var settings = (GlobalSettingsViewModel)DataContext!;
+        if (settings.Catalog.EditingConnection && settings.Ai.IsExisting)
+        {
+            settings.Catalog.ShowModels();
+        }
+        else
+        {
+            await BackToAiAsync();
+        }
+    }
+
+    private void OnConnectionBack(object? sender, RoutedEventArgs e) => ReturnToAi();
+
+    private async void OnSaveService(object? sender, RoutedEventArgs e) => await SaveServiceAsync();
 
     private async void OnDeleteService(object? sender, RoutedEventArgs e)
     {
@@ -231,6 +286,18 @@ public partial class GlobalSettingsWindow : ArcWindow
         {
             catalog.Apply(next, 0);
         }
+    }
+
+    private async void OnSkills(object? sender, RoutedEventArgs e)
+    {
+        var main = ((GlobalSettingsViewModel)DataContext!).Catalog.Main;
+        await SkillSettingsWindow.ShowAsync(this, main.Conversations.Skills);
+    }
+
+    private async void OnMcp(object? sender, RoutedEventArgs e)
+    {
+        var main = ((GlobalSettingsViewModel)DataContext!).Catalog.Main;
+        await McpSettingsWindow.ShowAsync(this, main.Conversations.Mcp);
     }
 
     private async void OnManageHistory(object? sender, RoutedEventArgs e)
@@ -253,8 +320,8 @@ public partial class GlobalSettingsWindow : ArcWindow
             if (enabled)
             {
                 var action = AppLangResources.Get(AppLangResourceKind.CatalogSaveHistory);
-                if (await Dialog.ConfirmAsync(this, action, AppLangResources.Get(AppLangResourceKind.CatalogSaveNotice),
-                    AppLangResources.Get(AppLangResourceKind.Save), AppLangResources.Get(AppLangResourceKind.Cancel)))
+                var notice = AppLangResources.Get(AppLangResourceKind.CatalogSaveNotice);
+                if (await Dialog.ConfirmAsync(this, action, notice, AppLangResources.Get(AppLangResourceKind.Save), AppLangResources.Get(AppLangResourceKind.Cancel)))
                 {
                     catalog.SetHistory(true);
                 }
@@ -262,8 +329,8 @@ public partial class GlobalSettingsWindow : ArcWindow
             else if (catalog.SetHistory(false))
             {
                 var action = AppLangResources.Get(AppLangResourceKind.CatalogClearHistory);
-                if (await Dialog.ConfirmAsync(this, action, AppLangResources.Get(AppLangResourceKind.CatalogClearNotice),
-                    AppLangResources.Get(AppLangResourceKind.Delete), AppLangResources.Get(AppLangResourceKind.CatalogKeepHistory), isDanger: true))
+                var notice = AppLangResources.Get(AppLangResourceKind.CatalogClearNotice);
+                if (await Dialog.ConfirmAsync(this, action, notice, action, AppLangResources.Get(AppLangResourceKind.CatalogKeepHistory), isDanger: true))
                 {
                     await catalog.Main.Conversations.DeleteSavedHistoryAsync();
                 }
@@ -307,14 +374,14 @@ public partial class GlobalSettingsWindow : ArcWindow
         }
     }
 
-    private void OnModelTapped(object? sender, TappedEventArgs e) => SelectModel((string)((Control)sender!).DataContext!);
+    private void OnModelTapped(object? sender, TappedEventArgs e) => SelectModel(((AiModelProfile)((Control)sender!).DataContext!).ModelId);
 
     private void OnModelKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key is Key.Enter or Key.Space && ModelList.SelectedItem is string model)
+        if (e.Key is Key.Enter or Key.Space && ModelList.SelectedItem is AiModelProfile model)
         {
             e.Handled = true;
-            SelectModel(model);
+            SelectModel(model.ModelId);
         }
         else if (e.Key == Key.Escape)
         {

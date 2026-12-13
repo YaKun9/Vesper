@@ -48,8 +48,7 @@ public partial class ConversationLibrary : ArcWindow
     private AgentConversationManager Manager => Main.Conversations;
     private AgentConversation? Selected => Chats.SelectedItem as AgentConversation;
 
-    internal static Task ShowAsync(Window owner, MainViewModel main) =>
-        new ConversationLibrary { DataContext = main }.ShowDialog(owner);
+    internal static Task ShowAsync(Window owner, MainViewModel main) => new ConversationLibrary { DataContext = main }.ShowDialog(owner);
 
     private async void OnOpened(object? sender, EventArgs e)
     {
@@ -72,9 +71,12 @@ public partial class ConversationLibrary : ArcWindow
     {
         var selected = Selected ?? Manager.Current;
         var query = Query.Text?.Trim() ?? string.Empty;
-        var rows = Manager.Items.Where(c => c.Archived == (Archived.IsChecked == true) &&
-            (c.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase) || c.HostName.Contains(query, StringComparison.CurrentCultureIgnoreCase)))
-            .OrderByDescending(c => c.Pinned).ThenByDescending(c => c.Records.Updated).ToArray();
+        var rows = Manager.Items
+            .Where(c => c.Archived == (Archived.IsChecked == true))
+            .Where(c => c.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase) || c.HostName.Contains(query, StringComparison.CurrentCultureIgnoreCase))
+            .OrderByDescending(c => c.Pinned)
+            .ThenByDescending(c => c.Records.Updated)
+            .ToArray();
         Chats.ItemsSource = rows;
         Chats.SelectedItem = rows.Contains(selected) ? selected : rows.FirstOrDefault();
         Empty.IsVisible = rows.Length == 0;
@@ -98,8 +100,8 @@ public partial class ConversationLibrary : ArcWindow
             Persist.IsChecked = item.Records.Enabled;
             Targets.ItemsSource = new TargetOption[] { new(null, AppLangResources.Get(PureChat)) }
                 .Concat(Main.SessionManager.Sessions.Select(s => new TargetOption(s, $"{s.DockTitle} · {s.EndpointSummary}"))).ToArray();
-            Targets.SelectedItem = Targets.ItemsSource.Cast<TargetOption>().Single(x => x.Terminal == item.Terminal);
-            Targets.IsEnabled = !item.Archived && item.CanChangeModel;
+            Targets.SelectedItem = Targets.ItemsSource.Cast<TargetOption>().SingleOrDefault(x => x.Terminal == item.Terminal);
+            Targets.IsEnabled = !item.Archived && item.CanChangeModel && item.Targets.Items.Count <= 1 && item.Terminal?.HasTerminal != false;
             Persist.IsEnabled = item.CanChangeModel;
             Archive.Content = AppLangResources.Get(item.Archived ? RestoreChat : ArchiveChat);
             Archive.IsEnabled = item.CanChangeModel;
@@ -143,9 +145,9 @@ public partial class ConversationLibrary : ArcWindow
         _writing = true;
         try
         {
-            if (await Dialog.ConfirmAsync(this, AppLangResources.Get(LocalChatHistory),
-                AppLangResources.Get(enable ? EnableChatHistory : DisableChatHistory),
-                AppLangResources.Get(enable ? Save : Delete), AppLangResources.Get(Cancel), isDanger: !enable) && item.CanChangeModel)
+            var notice = AppLangResources.Get(enable ? EnableChatHistory : DisableChatHistory);
+            var action = AppLangResources.Get(enable ? Save : Delete);
+            if (await Dialog.ConfirmAsync(this, AppLangResources.Get(LocalChatHistory), notice, action, AppLangResources.Get(Cancel), isDanger: !enable) && item.CanChangeModel)
             {
                 await (enable ? item.Records.EnableAsync() : item.Records.DeleteAsync());
             }
@@ -188,8 +190,8 @@ public partial class ConversationLibrary : ArcWindow
         _writing = true;
         try
         {
-            if (await Dialog.ConfirmAsync(this, AppLangResources.Get(DeleteChat), AppLangResources.Format(DeleteChatPrompt, item.Title),
-                AppLangResources.Get(Delete), AppLangResources.Get(Cancel), isDanger: true))
+            var notice = AppLangResources.Format(DeleteChatPrompt, item.Title);
+            if (await Dialog.ConfirmAsync(this, AppLangResources.Get(DeleteChat), notice, AppLangResources.Get(Delete), AppLangResources.Get(Cancel), isDanger: true))
             {
                 await Manager.DeleteAsync(item);
                 Refresh();

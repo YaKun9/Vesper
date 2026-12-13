@@ -1,0 +1,215 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+             xmlns:loc="using:Vesper.Localization"
+             xmlns:services="using:Vesper.Services"
+             xmlns:lucide="https://github.com/AIDotNet/TKCode.Arc/lucide"
+             xmlns:views="using:Vesper.Views"
+             xmlns:vm="using:Vesper.ViewModels"
+             x:Class="Vesper.Views.WorkspaceHostPicker"
+             x:DataType="vm:MainViewModel">
+    <Grid>
+        <Button x:Name="Trigger" Classes="picker-button" Click="OnOpen"
+                ToolTip.Tip="{Binding Conversations.Current.Targets.Summary}"
+                AutomationProperties.Name="{loc:AppLangResource WorkspaceHost}">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                <Panel VerticalAlignment="Center">
+                    <lucide:LucideIcon Kind="Server" Size="16" Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
+                    <Border IsVisible="{Binding Conversations.Current.Targets.OnlyTarget.Terminal.IsConnected, FallbackValue=False}"
+                            Background="{arc:ArcDesignTokenResource Success}" BorderBrush="{arc:ArcDesignTokenResource Surface}"
+                            Width="8" Height="8" CornerRadius="4" BorderThickness="1.5" Margin="0,0,-3,-2"
+                            HorizontalAlignment="Right" VerticalAlignment="Bottom" />
+                </Panel>
+                <TextBlock Grid.Column="1" Text="{Binding Conversations.Current.Targets.Label}" TextTrimming="CharacterEllipsis"
+                           FontSize="{arc:ArcDesignTokenResource TypeBase}" FontWeight="Normal" VerticalAlignment="Center" />
+                <lucide:LucideIcon Grid.Column="2" Kind="ChevronDown" Size="13" VerticalAlignment="Center" />
+            </Grid>
+        </Button>
+        <Popup x:Name="Picker" PlacementTarget="{Binding #Trigger}" IsLightDismissEnabled="True" Closed="OnClosed">
+            <Border Width="376" Padding="8" CornerRadius="12" Background="{arc:ArcDesignTokenResource Surface}"
+                    BorderBrush="{arc:ArcDesignTokenResource BorderSubtle}" BorderThickness="1">
+                <Panel x:Name="Menu">
+                    <StackPanel Spacing="6" IsVisible="{Binding #Actions.Content, Converter={x:Static ObjectConverters.IsNull}}">
+                        <arc:Input x:Name="Query" Size="Small" IsLabelVisible="False" Label="{loc:AppLangResource WorkspaceHost}"
+                                   Placeholder="{loc:AppLangResource WorkspaceHost}">
+                            <arc:Input.Prefix><lucide:LucideIcon Kind="Search" Size="15" /></arc:Input.Prefix>
+                        </arc:Input>
+                        <TextBlock Text="{Binding Conversations.Current.Targets.Previous}" ToolTip.Tip="{Binding Conversations.Current.Targets.Previous}"
+                                   IsVisible="{Binding Conversations.Current.Targets.Previous, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                   Foreground="{arc:ArcDesignTokenResource TextSecondary}" FontSize="{arc:ArcDesignTokenResource TypeSM}"
+                                   Margin="6,0" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="Empty" Margin="6" Text="{loc:AppLangResource HostsEmpty}"
+                                   Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
+                        <ScrollViewer MaxHeight="252" HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl x:Name="Choices">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:WorkspaceHost">
+                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="2" Margin="0,1">
+                                            <Button Classes="picker-button" Padding="8,0" Height="44" HorizontalAlignment="Stretch"
+                                                    IsEnabled="{Binding #Choices.((vm:MainViewModel)DataContext).Conversations.Current.CanChangeModel}"
+                                                    Click="OnChoose" ToolTip.Tip="{Binding Label}">
+                                                <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="9">
+                                                    <Panel VerticalAlignment="Center">
+                                                        <lucide:LucideIcon Kind="Terminal" Size="16" IsVisible="{Binding IsTerminal}" />
+                                                        <lucide:LucideIcon Kind="Server" Size="16" IsVisible="{Binding !IsTerminal}" />
+                                                        <Border IsVisible="{Binding Binding.Terminal.IsConnected, FallbackValue=False}"
+                                                                Background="{arc:ArcDesignTokenResource Success}" BorderBrush="{arc:ArcDesignTokenResource Surface}"
+                                                                Width="8" Height="8" CornerRadius="4" BorderThickness="1.5" Margin="0,0,-3,-2"
+                                                                HorizontalAlignment="Right" VerticalAlignment="Bottom" />
+                                                    </Panel>
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding Address}" TextTrimming="CharacterEllipsis"
+                                                                   FontSize="{arc:ArcDesignTokenResource TypeSM}" Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
+                                                    </StackPanel>
+                                                    <lucide:LucideIcon Grid.Column="2" Kind="Check" Size="15" VerticalAlignment="Center"
+                                                                       Foreground="{arc:ArcDesignTokenResource Accent}" IsVisible="{Binding Binding.IsSelected, FallbackValue=False}" />
+                                                </Grid>
+                                            </Button>
+                                            <ContentControl Grid.Column="1" Content="{Binding Binding}" VerticalAlignment="Center">
+                                                <ContentControl.ContentTemplate>
+                                                    <DataTemplate x:DataType="services:ConversationTarget">
+                                                        <views:AgentAccessSelector>
+                                                            <views:AgentAccessSelector.IsVisible>
+                                                                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                                    <Binding Path="IsSelected" />
+                                                                    <Binding Path="Owner.CanUseTools" />
+                                                                    <Binding Path="Owner.Targets.Multiple" />
+                                                                </MultiBinding>
+                                                            </views:AgentAccessSelector.IsVisible>
+                                                        </views:AgentAccessSelector>
+                                                    </DataTemplate>
+                                                </ContentControl.ContentTemplate>
+                                            </ContentControl>
+                                            <Button Grid.Column="2" Classes="picker-button" Width="28" VerticalAlignment="Center"
+                                                    IsVisible="{Binding HasActions}" Click="OnMore" ToolTip.Tip="{loc:AppLangResource HostActions}"
+                                                    AutomationProperties.Name="{loc:AppLangResource HostActions}">
+                                                <lucide:LucideIcon Kind="Ellipsis" Size="16" HorizontalAlignment="Center" />
+                                            </Button>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </StackPanel>
+                    <ContentControl x:Name="Actions" HorizontalContentAlignment="Stretch" IsVisible="{Binding #Actions.Content, Converter={x:Static ObjectConverters.IsNotNull}}">
+                        <ContentControl.ContentTemplate>
+                            <DataTemplate x:DataType="vm:WorkspaceHost">
+                                <StackPanel Spacing="3">
+                                    <Button Classes="picker-button" Height="46" HorizontalAlignment="Stretch" Click="OnBack"
+                                            AutomationProperties.Name="{loc:AppLangResource WorkspaceHost}">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                            <lucide:LucideIcon Kind="ChevronLeft" Size="15" VerticalAlignment="Center" />
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" ToolTip.Tip="{Binding Label}">
+                                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding Address}" TextTrimming="CharacterEllipsis"
+                                                           FontSize="{arc:ArcDesignTokenResource TypeSM}" Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="2" Text="{Binding Binding.Terminal.ConnectionStateText, FallbackValue=''}" VerticalAlignment="Center"
+                                                       FontSize="{arc:ArcDesignTokenResource TypeSM}" Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
+                                        </Grid>
+                                    </Button>
+                                    <StackPanel IsVisible="{Binding HasTerminals}">
+                                        <Border Height="1" Margin="4,2" Background="{arc:ArcDesignTokenResource BorderSubtle}" />
+                                        <ScrollViewer MaxHeight="124" HorizontalScrollBarVisibility="Disabled">
+                                            <ItemsControl ItemsSource="{Binding Connections}">
+                                                <ItemsControl.IsEnabled>
+                                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                        <Binding Path="#Actions.((vm:MainViewModel)DataContext).Conversations.Current.CanChangeModel" />
+                                                        <Binding Path="!Binding.Manual" FallbackValue="True" />
+                                                    </MultiBinding>
+                                                </ItemsControl.IsEnabled>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:WorkspaceConnection">
+                                                        <Button Classes="picker-button" Height="31" HorizontalAlignment="Stretch" Click="OnConnection"
+                                                                ToolTip.Tip="{Binding Label}">
+                                                            <Grid ColumnDefinitions="15,*,Auto" ColumnSpacing="10">
+                                                                <lucide:LucideIcon Kind="Server" Size="15" VerticalAlignment="Center"
+                                                                                   IsVisible="{Binding Terminal, Converter={x:Static ObjectConverters.IsNull}}" />
+                                                                <lucide:LucideIcon Kind="Terminal" Size="15" VerticalAlignment="Center"
+                                                                                   IsVisible="{Binding Terminal, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                                                <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                                <lucide:LucideIcon Grid.Column="2" Kind="Check" Size="15" VerticalAlignment="Center"
+                                                                                   Foreground="{arc:ArcDesignTokenResource Accent}" IsVisible="{Binding Selected}" />
+                                                            </Grid>
+                                                        </Button>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </StackPanel>
+                                    <ContentControl Content="{Binding Binding}" HorizontalContentAlignment="Stretch">
+                                        <ContentControl.ContentTemplate>
+                                            <DataTemplate x:DataType="services:ConversationTarget">
+                                                <StackPanel Spacing="3">
+                                                    <TextBlock Text="{Binding Terminal.ConnectionWarning}" TextWrapping="Wrap" Margin="8,0" MaxLines="3"
+                                                               ToolTip.Tip="{Binding Terminal.ConnectionWarning}" Foreground="{arc:ArcDesignTokenResource Danger}"
+                                                               IsVisible="{Binding Terminal.ConnectionWarning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                    <Border Height="1" Margin="4,2" Background="{arc:ArcDesignTokenResource BorderSubtle}" />
+                                                    <Button Classes="picker-button" HorizontalAlignment="Stretch" Click="OnAction" CommandParameter="Alias"
+                                                            IsEnabled="{Binding Owner.CanChangeModel}">
+                                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                                            <lucide:LucideIcon Kind="Pencil" Size="15" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{loc:AppLangResource WorkspaceAlias}" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                    <Button Classes="picker-button" HorizontalAlignment="Stretch" Click="OnAction" CommandParameter="Connect"
+                                                            IsEnabled="{Binding Owner.CanChangeModel}" IsVisible="{Binding CanConnect}">
+                                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                                            <lucide:LucideIcon Kind="Plug" Size="15" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{loc:AppLangResource Connect}" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                    <Button Classes="picker-button" HorizontalAlignment="Stretch" Click="OnAction" CommandParameter="Takeover"
+                                                            IsEnabled="{Binding Terminal.IsConnected}" IsVisible="{Binding !Manual}">
+                                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                                            <lucide:LucideIcon Kind="Terminal" Size="15" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{loc:AppLangResource WorkspaceTakeover}" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                    <Button Classes="picker-button" HorizontalAlignment="Stretch" Click="OnAction" CommandParameter="Release" IsVisible="{Binding Manual}">
+                                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                                            <lucide:LucideIcon Kind="Undo2" Size="15" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{loc:AppLangResource WorkspaceRelease}" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                    <Button Classes="picker-button" HorizontalAlignment="Stretch" Click="OnAction" CommandParameter="Disconnect"
+                                                            IsVisible="{Binding Terminal.CanDisconnect}">
+                                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                                            <lucide:LucideIcon Kind="Unplug" Size="15" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{loc:AppLangResource Disconnect}" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                    <Border Height="1" Margin="4,2" Background="{arc:ArcDesignTokenResource BorderSubtle}" />
+                                                    <Button Classes="picker-button" HorizontalAlignment="Stretch" Click="OnAction" CommandParameter="Remove"
+                                                            IsEnabled="{Binding Owner.CanChangeModel}" Foreground="{arc:ArcDesignTokenResource Danger}">
+                                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                                            <lucide:LucideIcon Kind="X" Size="15" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{loc:AppLangResource WorkspaceUnlink}" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ContentControl.ContentTemplate>
+                                    </ContentControl>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ContentControl.ContentTemplate>
+                    </ContentControl>
+                </Panel>
+            </Border>
+        </Popup>
+        <arc:Dialog x:Name="AliasDialog" Title="{loc:AppLangResource WorkspaceAlias}">
+            <arc:Input x:Name="AliasInput" IsLabelVisible="False" Label="{loc:AppLangResource WorkspaceAlias}" />
+            <arc:Dialog.Actions>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <arc:Button Content="{loc:AppLangResource Cancel}" Variant="Secondary" arc:Dialog.Result="{x:False}" />
+                    <arc:Button Content="{loc:AppLangResource Save}" Variant="Primary" arc:Dialog.Result="{x:True}" />
+                </StackPanel>
+            </arc:Dialog.Actions>
+        </arc:Dialog>
+    </Grid>
+</UserControl>

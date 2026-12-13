@@ -10,6 +10,7 @@ public enum AgentSlashExecution
 {
     Model,
     ClearChat,
+    Migration,
 }
 
 public sealed class AgentSlashCommand
@@ -17,7 +18,7 @@ public sealed class AgentSlashCommand
     private readonly AppLangResourceKind _description;
     private readonly AppLangResourceKind _keywords;
 
-    internal AgentSlashCommand(string id, string name, LucideIconKind icon, AppLangResourceKind category, string[] aliases, AppLangResourceKind description, AppLangResourceKind keywords, AppLangResourceKind? parameterHint, AppLangResourceKind? prompt)
+    internal AgentSlashCommand(string id, string name, LucideIconKind icon, AppLangResourceKind category, string[] aliases, AppLangResourceKind description, AppLangResourceKind keywords, AppLangResourceKind? parameterHint, AppLangResourceKind? prompt, AgentSlashExecution execution)
     {
         Id = id;
         Text = $"/{name}";
@@ -28,6 +29,7 @@ public sealed class AgentSlashCommand
         _keywords = keywords;
         ParameterHint = parameterHint;
         Prompt = prompt;
+        Execution = execution;
     }
 
     internal AgentSlashCommand(CommandTemplate template, LucideIconKind icon)
@@ -48,8 +50,8 @@ public sealed class AgentSlashCommand
     public bool IsCustom => Template is not null;
     public bool RequiresArgument => Prompt == AppLangResourceKind.SlashServicePrompt;
     public bool RequiresConnection => Prompt is not (null or AppLangResourceKind.DiagnoseTerminalPrompt);
-    public bool AllowNotes => IsCustom || Prompt.HasValue;
-    public AgentSlashExecution Execution => AllowNotes ? AgentSlashExecution.Model : AgentSlashExecution.ClearChat;
+    public bool AllowNotes => Execution == AgentSlashExecution.Model;
+    public AgentSlashExecution Execution { get; } = AgentSlashExecution.Model;
 
     internal CommandTemplate? Template { get; }
     internal AppLangResourceKind Category { get; }
@@ -107,6 +109,7 @@ public static class AgentSlashCommands
     public static AgentSlashCommand Diagnose => Registry.Builtin("diagnose");
     public static AgentSlashCommand Health => Registry.Builtin("health");
     public static AgentSlashCommand Clear => Registry.Builtin("clear");
+    internal static AgentSlashCommand Migrate => Registry.Builtin("migrate");
 
     internal static CommandRegistry Registry { get; } = new(AppPaths.CommandsFile, AppSettings.Current);
     internal static string CommandFileError => Registry.FileError;

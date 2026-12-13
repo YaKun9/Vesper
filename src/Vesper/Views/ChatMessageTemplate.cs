@@ -9,6 +9,7 @@ public sealed class ChatMessageTemplate : IDataTemplate
 {
     public IDataTemplate User { get; set; } = null!;
     public IDataTemplate ImageQuestion { get; set; } = null!;
+    public IDataTemplate Connection { get; set; } = null!;
     public IDataTemplate Notice { get; set; } = null!;
     public IDataTemplate Assistant { get; set; } = null!;
 
@@ -20,7 +21,7 @@ public sealed class ChatMessageTemplate : IDataTemplate
         return message.Role switch
         {
             AgentMessageRole.User => (message.Images.Count > 0 ? ImageQuestion : User).Build(param),
-            AgentMessageRole.Notice => Notice.Build(param),
+            AgentMessageRole.Notice => (message.Pending is null ? Notice : Connection).Build(param),
             AgentMessageRole.Assistant => Assistant.Build(param),
             _ => throw new ArgumentOutOfRangeException(nameof(param)),
         };

@@ -1,13 +1,13 @@
 <UserControl xmlns="https://github.com/avaloniaui"
-                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
-                xmlns:loc="using:Vesper.Localization"
-                xmlns:lucide="https://github.com/AIDotNet/TKCode.Arc/lucide"
-                xmlns:vm="using:Vesper.ViewModels"
-                xmlns:services="using:Vesper.Services"
-                xmlns:views="using:Vesper.Views"
-                x:Class="Vesper.Views.ChatModelPicker"
-                x:DataType="vm:MainViewModel">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+             xmlns:loc="using:Vesper.Localization"
+             xmlns:lucide="https://github.com/AIDotNet/TKCode.Arc/lucide"
+             xmlns:vm="using:Vesper.ViewModels"
+             xmlns:services="using:Vesper.Services"
+             xmlns:views="using:Vesper.Views"
+             x:Class="Vesper.Views.ChatModelPicker"
+             x:DataType="vm:MainViewModel">
     <UserControl.Styles>
         <Style Selector="ListBox.catalog-list">
             <Setter Property="Template">
@@ -39,15 +39,15 @@
         </Style>
     </UserControl.Styles>
     <Grid>
-        <arc:Button x:Name="Trigger" Variant="Ghost" Size="Small" Padding="5,0" HorizontalAlignment="Right"
-                    ToolTip.Tip="{Binding Conversations.Current.ModelLabel}" Click="OnChoose"
-                    AutomationProperties.Name="{loc:AppLangResource ChooseChatModel}">
+        <Button x:Name="Trigger" Classes="picker-button" HorizontalAlignment="Right"
+                ToolTip.Tip="{Binding Conversations.Current.ModelLabel}" Click="OnChoose"
+                AutomationProperties.Name="{loc:AppLangResource ChooseChatModel}">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="3">
-                <TextBlock Text="{Binding Conversations.Current.ModelLabel}" TextTrimming="CharacterEllipsis"
+                <TextBlock Text="{Binding Conversations.Current.ModelLabel}" TextTrimming="CharacterEllipsis" FontWeight="Normal" Foreground="{arc:ArcDesignTokenResource Foreground}"
                            FontSize="{arc:ArcDesignTokenResource TypeBase}" VerticalAlignment="Center" />
                 <lucide:LucideIcon Grid.Column="1" Kind="ChevronDown" Size="12" VerticalAlignment="Center" />
             </Grid>
-        </arc:Button>
+        </Button>
         <Popup x:Name="Picker" PlacementTarget="{Binding #Trigger}" IsLightDismissEnabled="True"
                Placement="TopEdgeAlignedRight" VerticalOffset="-5" Closed="OnClosed">
             <Border Background="{arc:ArcDesignTokenResource Surface}" BorderBrush="{arc:ArcDesignTokenResource BorderSubtle}"

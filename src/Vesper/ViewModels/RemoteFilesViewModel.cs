@@ -165,15 +165,32 @@ internal sealed partial class RemoteFilesViewModel : ObservableObject
         });
     }
 
-    internal LogRecipient? CaptureRecipient()
+    internal ConversationTarget[] AnalysisTargets()
     {
-        var item = _main.Conversations.For(Session);
-        return item.Settings is { } settings ? new LogRecipient(item, item.Revision, item.InputConnectionId, settings) : null;
+        var conversations = _main.Conversations;
+        var targets = conversations.Items.Where(item => !item.Archived)
+            .SelectMany(item => item.Targets.Selected)
+            .Where(target => target.Terminal == Session)
+            .OrderByDescending(target => target.Owner.IsCurrent)
+            .ThenByDescending(target => target.Owner.Records.Updated)
+            .ToArray();
+        // 仅首次从该终端发起对话时借用侧栏的空白会话。不能为已绑定的多主机会话另建接收方。
+        return targets.Length == 0 ? conversations.For(Session).Targets.Selected : targets;
     }
 
-    internal async Task<bool> AnalyzeAsync(RemoteEntry entry, LogRecipient confirmedService)
+    internal LogRecipient? CaptureRecipient(ConversationTarget target)
     {
-        if (!confirmedService.Matches(_main.Conversations.For(Session)))
+        var item = target.Owner;
+        if (item.Settings is not { } settings)
+        {
+            return null;
+        }
+        return new LogRecipient(target, item.Revision, target.Generation, Session.AgentConnectionId, settings, _main.Conversations.Current);
+    }
+
+    internal async Task<bool> AnalyzeAsync(RemoteEntry entry, LogRecipient recipient)
+    {
+        if (!recipient.Matches(Session))
         {
             SetError(LogAnalysisSettingsChanged);
             return false;
@@ -184,7 +201,12 @@ internal sealed partial class RemoteFilesViewModel : ObservableObject
         {
             try
             {
-                await _main.AnalyzeRemoteLogAsync(Session, _workspace, entry.Path, ct);
+                await _main.AnalyzeRemoteLogAsync(Session, _workspace, entry.Path, recipient, ct);
+                // 用户在文件窗口选择了另一份对话时显示结果，读取期间切到其他终端则保留焦点。
+                if (_main.Conversations.Current == recipient.Selection && (_main.Workspace.Active || _main.SessionManager.ActiveSession == Session))
+                {
+                    _main.Conversations.Select(recipient.Conversation);
+                }
                 sent = true;
                 Status = AppLangResources.Get(FilesAnalysisSent);
             }

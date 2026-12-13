@@ -19,9 +19,9 @@ namespace Vesper.ViewModels;
 /// AI 工具调用与待审批命令回填（<c>InjectPendingToTerminal</c>）始终严格限定在单个目标会话，绝不随广播扩散到其他主机。
 /// </para>
 /// <para>
-/// <b>多标签页并发与审批编排</b>：发送、斜杠执行与审批命令由所有标签页共用，均开启 <c>AllowConcurrentExecutions = true</c>，
+/// <b>多对话并发与审批编排</b>：发送、斜杠执行与审批命令由所有对话共用，均开启 <c>AllowConcurrentExecutions = true</c>，
 /// 按各自会话的 <see cref="AgentConversation.IsAgentBusy"/> 与 <see cref="AgentConversation.HasPendingApproval"/> 独立门控，
-/// 避免一个标签页运行 AI 回合时阻塞其余标签页。会话存在挂起审批时禁止发起新模型回合（仅放行本地 <c>/clear</c> 重置），
+/// 避免一个对话运行 AI 回合时阻塞其余对话。会话存在挂起审批时禁止发起新模型回合（仅放行本地 <c>/clear</c> 重置），
 /// 并在审批入口捕获 <see cref="AgentConversation"/> 与 <see cref="PendingApprovalItem"/> 快照交给
 /// <see cref="OpsAgentService.ResolveApprovalAsync"/> 做引用级防串会话校验。
 /// </para>
@@ -46,20 +46,26 @@ public sealed partial class MainViewModel : ObservableObject
         _selectedHost = _hosts.FirstOrDefault();
         SessionManager.PropertyChanged += OnSessionManagerPropertyChanged;
         SessionManager.SessionStateChanged += _ => QuickConnectHostCommand.NotifyCanExecuteChanged();
-        SessionManager.CreateSession(_selectedHost ?? new HostProfile(), activate: true);
+        Workspace = new AiWorkspace(this);
+        if (!Workspace.Active)
+        {
+            SessionManager.CreateSession(_selectedHost ?? new HostProfile(), activate: true);
+        }
     }
 
     public SessionManager SessionManager { get; }
 
     public AgentConversationManager Conversations => SessionManager.Conversations;
 
+    public AiWorkspace Workspace { get; }
+
     public HostListViewModel HostList { get; }
 
     public AgentComposerViewModel Composer { get; }
 
-    internal Task AnalyzeRemoteLogAsync(SshSessionService session, SftpWorkspace workspace, string path, CancellationToken ct)
+    internal Task AnalyzeRemoteLogAsync(SshSessionService session, SftpWorkspace workspace, string path, LogRecipient recipient, CancellationToken ct)
     {
-        return RemoteLogAnalysis.StartAsync(SessionManager, _agent, session, workspace, path, ct);
+        return RemoteLogAnalysis.StartAsync(SessionManager, _agent, session, workspace, path, recipient, ct);
     }
 
     internal HostEditorViewModel CreateHostEditor(HostProfile? host)
@@ -98,7 +104,7 @@ public sealed partial class MainViewModel : ObservableObject
                 Conversations.RemoveTarget(original);
             }
             // 改回曾用的端点时，仍打开的旧标签也要同步本次保存的凭据和重连设置。
-            foreach (var session in SessionManager.Sessions)
+            foreach (var session in SessionManager.AllSessions)
             {
                 if (session.HasSameTarget(host))
                 {
@@ -125,7 +131,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         Conversations.RemoveTarget(host);
-        foreach (var session in SessionManager.Sessions.Where(s => s.HasSameTarget(host)))
+        foreach (var session in SessionManager.AllSessions.Where(s => s.HasSameTarget(host)))
         {
             session.DisableAutoReconnect();
         }
@@ -150,6 +156,24 @@ public sealed partial class MainViewModel : ObservableObject
         {
             // 连接异常已在 SshSessionService.ConnectAsync 内部写入终端与结构化日志。
         }
+    }
+
+    internal void RefreshAgentCommands()
+    {
+        Composer.RefreshState();
+        CancelAgentTurnCommand.NotifyCanExecuteChanged();
+        ApprovePendingCommand.NotifyCanExecuteChanged();
+        RejectPendingCommand.NotifyCanExecuteChanged();
+    }
+
+    private static bool TryInject(AgentConversation session, PendingApprovalItem item)
+    {
+        if (!item.CanInject || item.Target is not { } target || target.Terminal.AgentConnectionId is not { } id || item.ConnectionId != id)
+        {
+            return false;
+        }
+        // 断连会同步撤销审批。写入前复核原审批，传输层再按原连接代际定位 PTY。
+        return ReferenceEquals(session.PendingApproval, item) && target.Terminal.WriteToStream(id, Encoding.UTF8.GetBytes(item.CommandPreview));
     }
 
     private static AgentChatMessage CreateApprovalNotice(string command, bool approved)
@@ -199,19 +223,10 @@ public sealed partial class MainViewModel : ObservableObject
         {
             Composer.ConnectionChanged();
         }
-        if (e.PropertyName is nameof(AgentConversation.IsAgentBusy) or nameof(AgentConversation.PendingApproval)
-            or nameof(AgentConversation.IsConnected) or nameof(AgentConversation.AgentAccess) or nameof(AgentConversation.ModelLabel))
+        if (e.PropertyName is nameof(AgentConversation.IsAgentBusy) or nameof(AgentConversation.PendingApproval) or nameof(AgentConversation.IsConnected) or nameof(AgentConversation.AgentAccess) or nameof(AgentConversation.ModelLabel))
         {
             RefreshAgentCommands();
         }
-    }
-
-    private void RefreshAgentCommands()
-    {
-        Composer.RefreshState();
-        CancelAgentTurnCommand.NotifyCanExecuteChanged();
-        ApprovePendingCommand.NotifyCanExecuteChanged();
-        RejectPendingCommand.NotifyCanExecuteChanged();
     }
 
     [RelayCommand]
@@ -248,13 +263,13 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void ClearLogs() => SessionManager.ClearLogs();
 
-    private bool CanResolveApproval() => Conversations.Current is { IsAgentBusy: false, HasPendingApproval: true };
+    private bool CanResolveApproval() => Conversations.Current is { IsAgentBusy: false, HasPendingApproval: true, Plan.Paused: false };
 
     [RelayCommand(CanExecute = nameof(CanResolveApproval), AllowConcurrentExecutions = true)]
     private async Task ApprovePendingAsync()
     {
         var session = Conversations.Current;
-        if (session?.PendingApproval is not { } item || session.IsAgentBusy)
+        if (session.PendingApproval is not { } item || session.IsAgentBusy)
         {
             return;
         }
@@ -266,7 +281,7 @@ public sealed partial class MainViewModel : ObservableObject
     private async Task RejectPendingAsync()
     {
         var session = Conversations.Current;
-        if (session?.PendingApproval is not { } item || session.IsAgentBusy)
+        if (session.PendingApproval is not { } item || session.IsAgentBusy)
         {
             return;
         }
@@ -277,20 +292,19 @@ public sealed partial class MainViewModel : ObservableObject
     private bool CanCancelAgentTurn() => Conversations.Current is { CanStopAgent: true };
 
     [RelayCommand(CanExecute = nameof(CanCancelAgentTurn))]
-    private void CancelAgentTurn() => Conversations.Current?.CancelAgentTurn();
+    private void CancelAgentTurn() => Conversations.Current.CancelAgentTurn();
 
     [RelayCommand]
     private void InjectPendingToTerminal()
     {
         var session = Conversations.Current;
-        if (session?.PendingApproval is not { } item)
+        if (session.PendingApproval is not { } item)
         {
             return;
         }
 
         // 回填直接键入 PTY，不能包含换行等控制字符，否则可能未经确认就执行。
-        if (session.AgentAccess != AgentAccessMode.Standard || session.InputConnectionId is not { } id || item.ConnectionId != id || !ReferenceEquals(session.PendingApproval, item) || item.CommandPreview.Any(char.IsControl) ||
-            !session.Terminal!.WriteToStream(id, Encoding.UTF8.GetBytes(item.CommandPreview)))
+        if (!TryInject(session, item))
         {
             SessionManager.AppendLog(session.HostName, AppLangResources.Get(AppLangResourceKind.CommandInsertRefused), LogLevel.Warning);
             return;
@@ -302,9 +316,17 @@ public sealed partial class MainViewModel : ObservableObject
     private async Task ResolveApprovalTurnAsync(AgentConversation session, PendingApprovalItem item, bool approved)
     {
         session.IsAgentBusy = true;
-        session.ChatMessages.Add(CreateApprovalNotice(item.CommandPreview, approved));
+        if (item.IsMcp)
+        {
+            var decision = approved ? AppLangResourceKind.CommandApproved : AppLangResourceKind.CommandRejected;
+            session.ChatMessages.Add(AgentChatMessage.CreateNotice(AppLangResources.Format(decision, $"{item.Source} · {item.ToolName}")));
+        }
+        else
+        {
+            session.ChatMessages.Add(CreateApprovalNotice(item.CommandPreview, approved));
+        }
 
-        var assistantMessage = AgentChatMessage.CreateStreamingAssistant(record: true);
+        var assistantMessage = AgentChatMessage.CreateStreamingAssistant();
         if (!item.HasNext)
         {
             session.ChatMessages.Add(assistantMessage);
@@ -340,6 +362,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             assistantMessage.Complete();
             session.Records.Finish(item.HasNext ? null : assistantMessage, state);
+            session.Plan.FinishTurn(state);
             session.IsAgentBusy = false;
         }
     }

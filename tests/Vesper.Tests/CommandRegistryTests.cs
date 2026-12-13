@@ -106,7 +106,7 @@ public sealed class CommandRegistryTests : IDisposable
         editor.Reload();
         Assert.False(editor.CanEdit);
         Assert.NotEmpty(editor.Error);
-        Assert.Equal(7, registry.GetSuggestions("/").Length);
+        Assert.Equal(8, registry.GetSuggestions("/").Length);
         Assert.Equal("{", File.ReadAllText(FilePath));
     }
 

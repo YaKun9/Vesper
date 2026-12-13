@@ -161,7 +161,7 @@ public sealed partial class HostListViewModel : ObservableObject
         _byTarget ??= _rows.ToLookup(row => row.Profile.Target);
         if (_byTarget.Contains(target))
         {
-            UpdateState(_byTarget[target], _sessions.Sessions.Where(session => session.Target == target));
+            UpdateState(_byTarget[target], _sessions.AllSessions.Where(session => session.Target == target));
         }
     }
 
@@ -188,7 +188,7 @@ public sealed partial class HostListViewModel : ObservableObject
         Action selectionChanged = UpdateSelection;
         _rows = [.. _hosts.Select(host => new HostListRow(host, IsBatchMode, selectionChanged))];
         _byTarget = null;
-        foreach (var group in _sessions.Sessions.Where(session => session.CanDisconnect).GroupBy(session => session.Target))
+        foreach (var group in _sessions.AllSessions.Where(session => session.CanDisconnect).GroupBy(session => session.Target))
         {
             _byTarget ??= _rows.ToLookup(row => row.Profile.Target);
             UpdateState(_byTarget[group.Key], group);
@@ -343,7 +343,7 @@ public sealed partial class HostListViewModel : ObservableObject
     private void DisconnectSelected()
     {
         var targets = Snapshot().Select(h => h.Target).ToHashSet();
-        var matches = _sessions.Sessions.Where(s => s.CanDisconnect && targets.Contains(s.Target)).ToArray();
+        var matches = _sessions.AllSessions.Where(s => s.CanDisconnect && targets.Contains(s.Target)).ToArray();
         foreach (var session in matches)
         {
             session.Disconnect();

@@ -10,8 +10,7 @@ internal static partial class LinuxFonts
 {
     internal static void Configure()
     {
-        if (!OperatingSystem.IsLinux() || Environment.GetEnvironmentVariable("FONTCONFIG_FILE") is not null ||
-            Environment.GetEnvironmentVariable("FONTCONFIG_PATH") is not null || !File.Exists("/etc/fonts/fonts.conf"))
+        if (!OperatingSystem.IsLinux() || Environment.GetEnvironmentVariable("FONTCONFIG_FILE") is not null || Environment.GetEnvironmentVariable("FONTCONFIG_PATH") is not null || !File.Exists("/etc/fonts/fonts.conf"))
         {
             return;
         }

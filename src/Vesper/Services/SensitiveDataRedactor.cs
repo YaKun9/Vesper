@@ -7,6 +7,8 @@ namespace Vesper.Services;
 /// </summary>
 public static partial class SensitiveDataRedactor
 {
+    private const string SecretName = "(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|ACCESS_KEY)";
+
     public static string Redact(string input)
     {
         if (input.IsEmpty())
@@ -24,6 +26,9 @@ public static partial class SensitiveDataRedactor
         result = OpenAiKeyRegex().Replace(result, "[REDACTED_API_KEY]");
         return result;
     }
+
+    // 结构化结果按字段名结尾判断，保留 token_count 等度量值的类型及数值。
+    internal static bool IsSecretField(string name) => SecretFieldRegex().IsMatch(name);
 
     internal static string RedactTerminalTail(string raw, int start, int end)
     {
@@ -114,8 +119,11 @@ public static partial class SensitiveDataRedactor
     private static partial Regex JwtRegex();
 
     // 先在字段名内确认关键词，再一次匹配完整字段。值缺失时不再回溯尝试字段里每个 TOKEN。
-    [GeneratedRegex("""(?i)\b(?=[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|ACCESS_KEY))([A-Z0-9_]+)(['"]?\s*[:=]\s*)([^\s'"`]+|'(?:\\[\s\S]|[^'\\])*(?:'|\\?\z)|"(?:\\[\s\S]|[^"\\])*(?:"|\\?\z))""", RegexOptions.Compiled)]
+    [GeneratedRegex($"""(?i)\b(?=[A-Z0-9_]*{SecretName})([A-Z0-9_]+)(['"]?\s*[:=]\s*)([^\s'"`]+|'(?:\\[\s\S]|[^'\\])*(?:'|\\?\z)|"(?:\\[\s\S]|[^"\\])*(?:"|\\?\z))""", RegexOptions.Compiled)]
     private static partial Regex SecretAssignRegex();
+
+    [GeneratedRegex($"(?i)(?:{SecretName}|APIKEY|ACCESSKEY|CREDENTIAL)$", RegexOptions.Compiled)]
+    private static partial Regex SecretFieldRegex();
 
     [GeneratedRegex(@"\bsk-[A-Za-z0-9_-]{20,}\b", RegexOptions.Compiled)]
     private static partial Regex OpenAiKeyRegex();

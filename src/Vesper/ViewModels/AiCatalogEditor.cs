@@ -31,7 +31,14 @@ public sealed partial class AiCatalogEditor : ObservableObject
     public partial AiDefaultOption[] Defaults { get; private set; } = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Managing))]
     public partial bool Editing { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Managing))]
+    public partial bool EditingConnection { get; private set; }
+
+    public bool Managing => Editing && !EditingConnection;
 
     [ObservableProperty]
     public partial bool ShowDefaultHint { get; private set; }
@@ -69,15 +76,30 @@ public sealed partial class AiCatalogEditor : ObservableObject
     {
         Service.CancelRequests();
         Service = new AiSettingsEditor(service);
+        EditingConnection = service is null;
         Editing = true;
         ShowDefaultHint = false;
         Error = null;
+    }
+
+    internal void EditConnection() => EditingConnection = true;
+
+    internal void ShowModels()
+    {
+        Service.CancelRequests();
+        if (Service.Model.HasValue())
+        {
+            Service.AddModelCommand.Execute(null);
+        }
+        Service.SetStatus(null);
+        EditingConnection = false;
     }
 
     internal void Close()
     {
         Service.CancelRequests();
         Editing = false;
+        EditingConnection = false;
     }
 
     internal void Refresh()
@@ -148,12 +170,13 @@ public sealed partial class AiCatalogEditor : ObservableObject
                 services[index] = service;
             }
         }
-        if (current.DefaultModel is { } selected && !services.Exists(s => s.Enabled && s.ServiceId == selected.ServiceId && s.Models.Exists(m => m.Enabled && m.ModelId == selected.ModelId)))
+        var defaultModel = Service.Directory.Default;
+        if (defaultModel is { } selected && !services.Exists(s => s.Enabled && s.ServiceId == selected.ServiceId && s.Models.Exists(m => m.Enabled && m.ModelId == selected.ModelId)))
         {
             Service.SetStatus(AppLangResourceKind.CatalogChangeDefaultFirst);
             return null;
         }
-        var next = current with { Services = services };
+        var next = current with { Services = services, DefaultModel = defaultModel };
         if (Main.Conversations.HasBusyRemoval(next))
         {
             Service.SetStatus(AppLangResourceKind.CatalogBusyRemoval);

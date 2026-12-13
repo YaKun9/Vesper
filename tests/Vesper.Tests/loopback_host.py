@@ -55,6 +55,8 @@ class Chat(BaseHTTPRequestHandler):
             }
             if model == "access":
                 call["arguments"] = json.dumps({"command": "printf TOKEN=synthetic-marker", "reason": "synthetic-marker"})
+            elif model == "multiline":
+                call["arguments"] = json.dumps({"command": "forbidden\n", "reason": "fixture"})
             elif model == "health":
                 call = {"name": "run_health_check", "arguments": "{}"}
             elif model == "file-error":

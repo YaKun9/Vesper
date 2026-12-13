@@ -14,12 +14,15 @@ namespace Vesper.Services;
 public sealed partial class SessionManager : ObservableObject, IDisposable
 {
     private const int MaxLogEntries = 500;
+    private readonly ObservableCollection<SshSessionService> _aiSessions = [];
+    private readonly HashSet<SshSessionService> _openingTerminals = [];
     private AgentConversationManager? _conversations;
     private long _broadcastRevision;
     private Task _closing = Task.CompletedTask;
 
     public SessionManager()
     {
+        AiSessions = new ReadOnlyObservableCollection<SshSessionService>(_aiSessions);
         Sessions.CollectionChanged += OnSessionsCollectionChanged;
         AppendLog(AppLangResources.Get(AppLangResourceKind.LogSourceSystem), AppLangResources.Get(AppLangResourceKind.WorkspaceReady));
     }
@@ -33,6 +36,11 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
     /// <summary>所有打开的终端会话标签页（双向绑定至 DockLayout.DocumentsSource）。</summary>
     public ObservableCollection<SshSessionService> Sessions { get; } = [];
 
+    /// <summary>由对话独占的连接，不参与 Dock、广播、粘贴和终端焦点路由。</summary>
+    public ReadOnlyObservableCollection<SshSessionService> AiSessions { get; }
+
+    public IEnumerable<SshSessionService> AllSessions => Sessions.Concat(_aiSessions);
+
     public ObservableCollection<LogEntry> Logs { get; } = [];
 
     [ObservableProperty]
@@ -43,6 +51,8 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
     public partial bool IsBroadcastEnabled { get; set; }
 
     public AgentConversationManager Conversations => _conversations ??= new AgentConversationManager(this);
+
+    internal bool InWorkspace { get; set; }
 
     public SshSessionService CreateSession(HostProfile profile, bool activate = true) => OpenTerminal(profile, activate);
 
@@ -128,7 +138,58 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
             CleanupSession(session);
         }
         Sessions.Clear();
+        foreach (var session in _aiSessions.ToArray())
+        {
+            ReleaseAiSession(session);
+        }
         _conversations?.Dispose();
+    }
+
+    internal SshSessionService CreateAiSession(HostProfile profile)
+    {
+        var session = new SshSessionService(profile, AppendLog, interactive: false);
+        session.PropertyChanged += OnSessionPropertyChanged;
+        _aiSessions.Add(session);
+        return session;
+    }
+
+    // 对话先解除自己的绑定。已移交给用户的终端独立存活，不能随对话关闭。
+    internal void ReleaseAiSession(SshSessionService session)
+    {
+        if (_aiSessions.Remove(session))
+        {
+            DisposeSession(session);
+            SessionStateChanged?.Invoke(session.Target);
+        }
+    }
+
+    internal async Task TakeOverAsync(SshSessionService session, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (Sessions.Contains(session))
+        {
+            ActivateSession(session);
+            return;
+        }
+        if (!_aiSessions.Contains(session) || !_openingTerminals.Add(session))
+        {
+            throw new InvalidOperationException(AppLangResources.Get(AppLangResourceKind.ApprovalExpired));
+        }
+        try
+        {
+            await session.AttachTerminalAsync(ct);
+            if (!_aiSessions.Remove(session))
+            {
+                throw new OperationCanceledException(ct);
+            }
+            AssignDockTitle(session);
+            Sessions.Add(session);
+            ActivateSession(session);
+        }
+        finally
+        {
+            _openingTerminals.Remove(session);
+        }
     }
 
     internal FullAccessRequest? CaptureFullAccess() => Conversations.CaptureFullAccess();
@@ -215,7 +276,7 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
     partial void OnActiveSessionChanged(SshSessionService? value)
     {
         // 最后一扇终端关闭后继续展示原对话。选择另一扇终端才切换到它最近使用的对话。
-        if (value is not null || _conversations?.Current.Listed != true)
+        if (!InWorkspace && (value is not null || _conversations?.Current.Listed != true))
         {
             _conversations?.Follow(value);
         }
@@ -224,10 +285,8 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
     partial void OnIsBroadcastEnabledChanged(bool value)
     {
         _broadcastRevision++;
-        AppendLog(
-            AppLangResources.Get(AppLangResourceKind.LogSourceSystem),
-            AppLangResources.Get(value ? AppLangResourceKind.BroadcastEnabled : AppLangResourceKind.BroadcastDisabled),
-            value ? LogLevel.Warning : LogLevel.Info);
+        var message = value ? AppLangResourceKind.BroadcastEnabled : AppLangResourceKind.BroadcastDisabled;
+        AppendLog(AppLangResources.Get(AppLangResourceKind.LogSourceSystem), AppLangResources.Get(message), value ? LogLevel.Warning : LogLevel.Info);
     }
 
     private SshSessionService OpenTerminal(HostProfile profile, bool activate)
@@ -256,7 +315,7 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
 
     private void OnSessionPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(SshSessionService.HostName))
+        if (e.PropertyName == nameof(SshSessionService.HostName) && ((SshSessionService)sender!).HasTerminal)
         {
             AssignDockTitle((SshSessionService)sender!);
         }
@@ -309,15 +368,20 @@ public sealed partial class SessionManager : ObservableObject, IDisposable
 
     private void CleanupSession(SshSessionService session)
     {
-        session.PropertyChanged -= OnSessionPropertyChanged;
         _conversations?.Detach(session);
-        // 关页立即返回，退出时等所有已摘除的会话完成清理。
-        var closing = session.DisposeAsync().AsTask();
-        _closing = _closing.IsCompletedSuccessfully ? closing : Task.WhenAll(_closing, closing);
+        DisposeSession(session);
 
         if (ReferenceEquals(ActiveSession, session))
         {
             ActiveSession = Sessions.LastOrDefault();
         }
+    }
+
+    private void DisposeSession(SshSessionService session)
+    {
+        session.PropertyChanged -= OnSessionPropertyChanged;
+        // 关页立即返回，退出时等所有已摘除的会话完成清理。
+        var closing = session.DisposeAsync().AsTask();
+        _closing = _closing.IsCompletedSuccessfully ? closing : Task.WhenAll(_closing, closing);
     }
 }

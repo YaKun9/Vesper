@@ -1,0 +1,12 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+             xmlns:loc="using:Vesper.Localization"
+             x:Class="Vesper.Views.VesperBrand">
+    <StackPanel Orientation="Horizontal" Height="34" Spacing="6" Margin="16,0,0,0">
+        <Image Source="/Assets/vesper-app-icon.png" Width="30" Height="30"
+               VerticalAlignment="Center" RenderOptions.BitmapInterpolationMode="HighQuality" />
+        <TextBlock Text="{loc:AppLangResource AppTitle}" FontWeight="SemiBold" FontSize="{arc:ArcDesignTokenResource TypeLG}"
+                   VerticalAlignment="Center" Foreground="{arc:ArcDesignTokenResource Foreground}" />
+    </StackPanel>
+</UserControl>

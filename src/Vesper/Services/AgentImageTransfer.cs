@@ -9,16 +9,20 @@ internal static class AgentImageTransfer
 {
     internal static ValueTask<IStorageItem?[]> ReadFilesAsync(IDataTransfer data, int available)
     {
-        return data.Formats.Contains(DataFormat.File)
-            ? ReadFilesAsync(data.Items.Where(item => item.Formats.Contains(DataFormat.File)), data.Formats, available, static item => ValueTask.FromResult(item.TryGetFile()))
-            : ValueTask.FromResult<IStorageItem?[]>([]);
+        if (!data.Formats.Contains(DataFormat.File))
+        {
+            return ValueTask.FromResult<IStorageItem?[]>([]);
+        }
+        return ReadFilesAsync(data.Items.Where(item => item.Formats.Contains(DataFormat.File)), data.Formats, available, static item => ValueTask.FromResult(item.TryGetFile()));
     }
 
     internal static ValueTask<IStorageItem?[]> ReadFilesAsync(IAsyncDataTransfer data, int available)
     {
-        return data.Formats.Contains(DataFormat.File)
-            ? ReadFilesAsync(data.Items.Where(item => item.Formats.Contains(DataFormat.File)), data.Formats, available, static item => new ValueTask<IStorageItem?>(item.TryGetFileAsync()))
-            : ValueTask.FromResult<IStorageItem?[]>([]);
+        if (!data.Formats.Contains(DataFormat.File))
+        {
+            return ValueTask.FromResult<IStorageItem?[]>([]);
+        }
+        return ReadFilesAsync(data.Items.Where(item => item.Formats.Contains(DataFormat.File)), data.Formats, available, static item => new ValueTask<IStorageItem?>(item.TryGetFileAsync()));
     }
 
     // Windows OLE 可将同一张图同时表示为虚拟文件和位图。不能打开该文件流，也不能吞掉本地文件的读取错误。

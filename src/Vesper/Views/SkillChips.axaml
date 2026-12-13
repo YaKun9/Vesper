@@ -1,0 +1,52 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+             xmlns:loc="using:Vesper.Localization"
+             xmlns:lucide="https://github.com/AIDotNet/TKCode.Arc/lucide"
+             xmlns:skills="using:Vesper.Skills"
+             xmlns:vm="using:Vesper.ViewModels"
+             x:Class="Vesper.Views.SkillChips"
+             x:DataType="vm:MainViewModel">
+    <StackPanel Spacing="3">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5" Margin="4,2">
+            <Grid.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                    <Binding Path="Composer.Skills.HasSkills" />
+                    <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                        <Binding Path="Composer.Menu.IsOpen" />
+                        <Binding Path="!!Composer.Skills.Items.Length" />
+                    </MultiBinding>
+                </MultiBinding>
+            </Grid.IsVisible>
+            <ScrollViewer MaxHeight="64" HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding Composer.Skills.Items}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel ItemSpacing="4" LineSpacing="3" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="skills:SelectedSkill">
+                            <arc:Button Size="Small" Variant="Secondary" Padding="6,0" MaxWidth="165"
+                                        ToolTip.Tip="{Binding Name}" Click="OnRemove"
+                                        AutomationProperties.Name="{loc:AppLangResource SkillRemove}">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="4">
+                                    <lucide:LucideIcon IsVisible="{Binding Automatic}" Kind="Sparkles" Size="12"
+                                                       Foreground="{arc:ArcDesignTokenResource Accent}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis"
+                                               FontSize="{arc:ArcDesignTokenResource TypeSM}" VerticalAlignment="Center" />
+                                    <lucide:LucideIcon Grid.Column="2" Kind="X" Size="12" VerticalAlignment="Center" />
+                                </Grid>
+                            </arc:Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+            <arc:Switch Grid.Column="1" IsVisible="{Binding Composer.Menu.IsOpen}" VerticalAlignment="Center" Focusable="False" Content="{loc:AppLangResource SkillAutoMatch}"
+                        ToolTip.Tip="{loc:AppLangResource SkillAutoTip}" IsChecked="{Binding Composer.Skills.Automatic, Mode=TwoWay}" />
+        </Grid>
+        <TextBlock Margin="4,0" Text="{Binding Composer.Skills.Warning}" TextWrapping="Wrap"
+                   MaxLines="2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Composer.Skills.Warning}" IsVisible="{Binding !!Composer.Skills.Warning}"
+                   Foreground="{arc:ArcDesignTokenResource Warning}" FontSize="{arc:ArcDesignTokenResource TypeSM}" />
+    </StackPanel>
+</UserControl>

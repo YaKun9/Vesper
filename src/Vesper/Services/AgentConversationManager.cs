@@ -2,13 +2,13 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using Vesper.Localization;
 using Vesper.Models;
 using Vesper.Settings;
+using Vesper.Skills;
 
 namespace Vesper.Services;
 
 /// <summary>侧栏只投影选中对话。终端到对话的关联决定显示位置，不参与工具路由。</summary>
 public sealed partial class AgentConversationManager : ObservableObject, IDisposable
 {
-    private readonly SessionManager _sessions;
     private readonly List<AgentConversation> _items = [];
     private readonly Dictionary<SshSessionService, AgentConversation> _recent = [];
     private Task? _opening;
@@ -18,18 +18,23 @@ public sealed partial class AgentConversationManager : ObservableObject, IDispos
 
     internal AgentConversationManager(SessionManager sessions)
     {
-        _sessions = sessions;
+        Sessions = sessions;
         Current = For(sessions.ActiveSession);
+        Current.IsCurrent = true;
     }
 
     internal event Action? CatalogChanged;
     internal event Action? Closing;
+    internal event Action? LibraryChanged;
 
     [ObservableProperty]
     public partial AgentConversation Current { get; private set; }
 
     public bool HasWaiting => _items.Any(item => item != Current && item.HasPendingApproval);
     internal IEnumerable<AgentConversation> Items => _items.Where(item => item.Listed);
+    internal SkillCatalog Skills { get; } = new();
+    internal McpRegistry Mcp { get; } = new();
+    internal SessionManager Sessions { get; }
     internal ConversationHistoryStore Store { get; } = new();
 
     public void Dispose()
@@ -40,7 +45,7 @@ public sealed partial class AgentConversationManager : ObservableObject, IDispos
         }
         _disposed = true;
         Closing?.Invoke();
-        _closing = Task.WhenAll(_items.Select(item => item.Records.FlushAsync()));
+        _closing = Task.WhenAll(_items.Select(item => item.Records.FlushAsync()).Append(Mcp.CloseAsync()));
         foreach (var item in _items)
         {
             item.PropertyChanged -= Observe;
@@ -63,7 +68,7 @@ public sealed partial class AgentConversationManager : ObservableObject, IDispos
 
     internal AgentConversation For(SshSessionService? terminal)
     {
-        if (terminal is not null && _recent.TryGetValue(terminal, out var recent))
+        if (terminal is not null && _recent.TryGetValue(terminal, out var recent) && recent.Terminal == terminal)
         {
             return recent;
         }
@@ -94,6 +99,7 @@ public sealed partial class AgentConversationManager : ObservableObject, IDispos
         {
             item.List();
             item.Records.Start();
+            LibraryChanged?.Invoke();
         }
     }
 
@@ -104,12 +110,12 @@ public sealed partial class AgentConversationManager : ObservableObject, IDispos
             return;
         }
 
-        if (item.Terminal is { } terminal)
+        if (item.Terminal is { HasTerminal: true } terminal)
         {
             _recent[terminal] = item;
-            if (_sessions.ActiveSession != terminal)
+            if (!Sessions.InWorkspace && Sessions.ActiveSession != terminal)
             {
-                _sessions.ActivateSession(terminal);
+                Sessions.ActivateSession(terminal);
             }
         }
         Display(item);
@@ -123,12 +129,12 @@ public sealed partial class AgentConversationManager : ObservableObject, IDispos
         }
     }
 
-    internal bool HasActivity(SshSessionService terminal) => _items.Any(item => item.Terminal == terminal && item.IsAgentBusy);
+    internal bool HasActivity(SshSessionService terminal) => _items.Any(item => item.Targets.Contains(terminal) && item.IsAgentBusy);
 
     internal void Detach(SshSessionService terminal)
     {
         _recent.Remove(terminal);
-        foreach (var item in _items.Where(item => item.Terminal == terminal).ToArray())
+        foreach (var item in _items.Where(item => item.Targets.Contains(terminal)).ToArray())
         {
             if (!item.Listed && item.Draft.IsEmpty && !item.HasChatMessages)
             {
@@ -136,14 +142,13 @@ public sealed partial class AgentConversationManager : ObservableObject, IDispos
                 continue;
             }
             Include(item);
-            item.SetTerminal(null);
-            item.Records.Changed();
+            item.Targets.Remove(item.Targets.Items.Single(t => t.Terminal == terminal), keepReference: true);
         }
     }
 
     internal void RemoveTarget(HostProfile profile)
     {
-        foreach (var terminal in _sessions.Sessions.Where(s => s.HasSameTarget(profile)))
+        foreach (var terminal in Sessions.AllSessions.Where(s => s.HasSameTarget(profile)).ToArray())
         {
             Detach(terminal);
         }
@@ -156,11 +161,11 @@ public sealed partial class AgentConversationManager : ObservableObject, IDispos
 
     internal void Bind(AgentConversation item, SshSessionService? terminal)
     {
-        if (!item.CanChangeModel || (terminal is not null && !_sessions.Sessions.Contains(terminal)))
+        if (!item.CanChangeModel || (terminal is not null && !Sessions.Sessions.Contains(terminal)))
         {
             return;
         }
-        if (ReferenceEquals(item.Terminal, terminal) && (terminal is not null || item.HostId is null))
+        if (item.Targets.Items.Count <= 1 && ReferenceEquals(item.Terminal, terminal) && (terminal is not null || item.Targets.References.Length == 0))
         {
             return;
         }
@@ -189,7 +194,7 @@ public sealed partial class AgentConversationManager : ObservableObject, IDispos
         Remove(item);
         if (ReferenceEquals(Current, item))
         {
-            Follow(terminal);
+            Follow(terminal is { HasTerminal: true } ? terminal : null);
         }
         OnPropertyChanged(nameof(HasWaiting));
     }
@@ -202,16 +207,10 @@ public sealed partial class AgentConversationManager : ObservableObject, IDispos
         }
         var terminal = item.Terminal;
         Forget(item);
-        if (terminal is null)
-        {
-            item.InvalidateAgentContext(revokeAccess: true);
-        }
-        else
-        {
-            item.SetTerminal(null);
-        }
+        item.InvalidateAgentContext(revokeAccess: true);
+        item.SetTerminal(null);
         item.Records.Changed();
-        Follow(terminal);
+        Follow(terminal is { HasTerminal: true } && Sessions.Sessions.Contains(terminal) ? terminal : null);
     }
 
     internal void Archive(AgentConversation item, bool archived)
@@ -221,6 +220,7 @@ public sealed partial class AgentConversationManager : ObservableObject, IDispos
             return;
         }
         item.Archived = archived;
+        LibraryChanged?.Invoke();
         if (archived)
         {
             var terminal = item.Terminal;
@@ -228,7 +228,7 @@ public sealed partial class AgentConversationManager : ObservableObject, IDispos
             item.SetTerminal(null);
             if (ReferenceEquals(Current, item))
             {
-                Follow(terminal);
+                Follow(terminal is { HasTerminal: true } ? terminal : null);
             }
         }
         item.Records.Changed();
@@ -281,28 +281,63 @@ public sealed partial class AgentConversationManager : ObservableObject, IDispos
         CatalogChanged?.Invoke();
     }
 
-    internal FullAccessRequest? CaptureFullAccess()
+    internal FullAccessRequest? CaptureFullAccess() => Current.Targets.OnlyTarget is { } target ? CaptureFullAccess(target) : null;
+
+    internal FullAccessRequest? CaptureFullAccess(ConversationTarget target)
     {
         var item = Current;
-        if (!item.CanGrantFullAccess || item.InputConnectionId is not { } id || item.Settings is not { } settings)
+        if (target.Owner != item || !target.CanGrant || target.Terminal.AgentConnectionId is not { } id || item.Settings is not { } settings)
         {
             return null;
         }
         Include(item);
-        return new FullAccessRequest(item, _activation, id, settings);
+        return new FullAccessRequest(item, target, _activation, id, settings);
     }
 
-    internal bool TryGrantFullAccess(FullAccessRequest request) =>
-        request.IsCurrent(Current, _activation) && request.Conversation.TryGrantFullAccess(request);
+    internal bool TryGrantFullAccess(FullAccessRequest request)
+    {
+        return request.IsCurrent(Current, _activation) && request.Conversation.TryGrantFullAccess(request);
+    }
+
+    internal void Release(ConversationTarget target)
+    {
+        var terminal = target.Terminal;
+        if (_recent.GetValueOrDefault(terminal) == target.Owner)
+        {
+            _recent.Remove(terminal);
+        }
+        if (!terminal.HasTerminal)
+        {
+            Sessions.ReleaseAiSession(terminal);
+        }
+    }
+
+    internal void SetManual(SshSessionService terminal, bool manual)
+    {
+        terminal.ManualControl = manual;
+        foreach (var item in _items.Where(item => item.Targets.Contains(terminal)))
+        {
+            var binding = item.Targets.Items.Single(t => t.Terminal == terminal);
+            if (manual)
+            {
+                if (binding.IsSelected)
+                {
+                    item.Plan.Pause();
+                }
+                _ = binding.InvalidateConnectionAsync(preserveHistory: false);
+            }
+            binding.NotifyAccess();
+            item.RefreshTarget();
+        }
+    }
 
     private static bool Affected(AiCatalog previous, AiCatalog current, AiModelRef? model)
     {
         var before = previous.Resolve(model);
         var after = current.Resolve(model);
         // Responses 设置窗口后由本地管理历史，不能续接旧的服务端响应 ID。
-        return (before?.Protocol == AiProtocol.Responses && before.Capabilities.ContextWindow.HasValue != after?.Capabilities.ContextWindow.HasValue) ||
-            before?.Revision != after?.Revision || before?.Capabilities.Tools != after?.Capabilities.Tools ||
-            before?.Capabilities.Images != after?.Capabilities.Images || before?.Capabilities.Streaming != after?.Capabilities.Streaming;
+        var historyChanged = before?.Protocol == AiProtocol.Responses && before.Capabilities.ContextWindow.HasValue != after?.Capabilities.ContextWindow.HasValue;
+        return historyChanged || before?.Revision != after?.Revision || before?.Capabilities.Tools != after?.Capabilities.Tools || before?.Capabilities.Images != after?.Capabilities.Images;
     }
 
     private async Task ReadIndexAsync()
@@ -328,7 +363,10 @@ public sealed partial class AgentConversationManager : ObservableObject, IDispos
             return;
         }
         _activation++;
+        Current.IsCurrent = false;
         Current = item;
+        item.IsCurrent = true;
+        LibraryChanged?.Invoke();
         OnPropertyChanged(nameof(HasWaiting));
     }
 
@@ -342,6 +380,10 @@ public sealed partial class AgentConversationManager : ObservableObject, IDispos
 
     private void Observe(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(AgentConversation.Title) or nameof(AgentConversation.HasPendingApproval) or nameof(AgentConversation.IsAgentBusy))
+        {
+            LibraryChanged?.Invoke();
+        }
         if (e.PropertyName == nameof(AgentConversation.HasPendingApproval))
         {
             OnPropertyChanged(nameof(HasWaiting));
@@ -362,5 +404,6 @@ public sealed partial class AgentConversationManager : ObservableObject, IDispos
         item.PropertyChanged -= Observe;
         _items.Remove(item);
         item.Dispose();
+        LibraryChanged?.Invoke();
     }
 }

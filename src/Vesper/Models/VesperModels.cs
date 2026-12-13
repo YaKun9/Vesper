@@ -33,9 +33,10 @@ public enum AgentMessageRole
     Notice,
 }
 
-// 标签、筛选行、快连与批量操作共享目标判定。用户名、配置 Id 保持大小写敏感。
+// 发送前冻结对话、主机绑定与模型服务的身份，异步返回后按原目标复核。
 internal readonly record struct AgentDestination(Guid Conversation, Guid Binding, long Revision, long? Connection, AiModelRef? Model, long? ServiceRevision);
 
+// 标签、筛选行、快连与批量操作共享目标判定。用户名、配置 Id 保持大小写敏感。
 internal readonly record struct HostTarget(string Id, string Host, int Port, string Username)
 {
     public bool Equals(HostTarget other) => Id == other.Id && Host.EqualsIgnoreCase(other.Host) && Port == other.Port && Username == other.Username;
@@ -98,10 +99,15 @@ public sealed class HostProfile
 
     internal bool HasSameConfiguration(HostProfile other)
     {
-        return Id == other.Id && Name == other.Name && Tag == other.Tag && Group == other.Group &&
-            Host == other.Host && Port == other.Port && Username == other.Username && AutoReconnect == other.AutoReconnect &&
-            Password == other.Password && PrivateKeyPath == other.PrivateKeyPath &&
-            PrivateKeyPassphrase == other.PrivateKeyPassphrase && LegacyCredential == other.LegacyCredential;
+        if (Id != other.Id || Name != other.Name || Tag != other.Tag || Group != other.Group)
+        {
+            return false;
+        }
+        if (Host != other.Host || Port != other.Port || Username != other.Username || AutoReconnect != other.AutoReconnect)
+        {
+            return false;
+        }
+        return Password == other.Password && PrivateKeyPath == other.PrivateKeyPath && PrivateKeyPassphrase == other.PrivateKeyPassphrase && LegacyCredential == other.LegacyCredential;
     }
 }
 
@@ -158,6 +164,11 @@ public sealed partial class AgentToolCallItem : ObservableObject
     }
 
     public string ToolName { get; }
+    public string Timestamp { get; } = DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DisplayText))]
+    public partial bool Checked { get; internal set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DisplayText))]
@@ -167,12 +178,35 @@ public sealed partial class AgentToolCallItem : ObservableObject
     [NotifyPropertyChangedFor(nameof(DisplayText))]
     public partial string Status { get; set; }
 
-    public string DisplayText => Detail.IsBlank() ? $"{ToolName} · {Status}" : $"{ToolName} ({Detail}) · {Status}";
+    public string DisplayText
+    {
+        get
+        {
+            // 外部工具保持服务提供的名称，不把同名的 MCP 调用标成内置操作。
+            if (Host is null)
+            {
+                return Detail.IsBlank() ? $"{ToolName} · {Status}" : $"{Detail} · {ToolName} · {Status}";
+            }
+
+            var name = ToolName switch
+            {
+                "run_readonly_probe" => ReadOnlyChecks.DisplayName(Detail),
+                "read_terminal_tail" => $"{AppLangResources.Get(AppLangResourceKind.ChatTerminal)} · {Detail}",
+                "read_remote_file" => $"{AppLangResources.Get(AppLangResourceKind.ChatReadFile)} · {Detail}",
+                "exec_shell_command" => $"{AppLangResources.Get(AppLangResourceKind.ChatRun)} · {Detail}",
+                _ => ToolName,
+            };
+            return Checked ? $"{Host} · {name}" : $"{Host} · {name} · {Status}";
+        }
+    }
+
+    internal string? Host { get; init; }
 }
 
 public sealed partial class AgentChatMessage : ObservableObject
 {
     private MarkdownStream? _stream;
+    private int _awaitingText;
     // 画面平滑播放可能晚于网络完成。普通问答保留本轮完整文字，不能拿尚未播完的文档落盘。
     private StringBuilder? _recording;
 
@@ -183,6 +217,7 @@ public sealed partial class AgentChatMessage : ObservableObject
         NoticeDetail = noticeDetail;
         _stream = stream;
         IsStreaming = stream is not null;
+        _awaitingText = IsStreaming ? 1 : 0;
         stream?.Completed += StoreResponse;
     }
 
@@ -213,6 +248,7 @@ public sealed partial class AgentChatMessage : ObservableObject
 
     public bool IsUser => Role == AgentMessageRole.User;
 
+    public PendingSend? Pending { get; private init; }
     public string NoticeDetail { get; }
     public bool HasNoticeDetail => NoticeDetail.Length > 0;
 
@@ -225,18 +261,30 @@ public sealed partial class AgentChatMessage : ObservableObject
     {
         get
         {
-            if (IsStreaming)
+            if (RunningTools)
             {
-                return AppLangResources.Get(AppLangResourceKind.ToolCallsRunning);
+                var checking = ToolCalls[^1].ToolName is "run_readonly_probe" or "run_health_check" or "read_terminal_tail" or "read_remote_file";
+                return AppLangResources.Get(checking ? AppLangResourceKind.SendChecking : AppLangResourceKind.ToolCallsRunning);
             }
 
+            if (HasToolCalls && ToolCalls.All(call => call.Checked))
+            {
+                return ToolCalls.Count == 1 ? AppLangResources.Get(AppLangResourceKind.ChatCheckedOne) : AppLangResources.Format(AppLangResourceKind.ChatChecked, ToolCalls.Count);
+            }
             return AppLangResources.Format(AppLangResourceKind.ToolCallSummary, ToolCalls.Count);
         }
     }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ToolCallSummary))]
+    public partial bool RunningTools { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WaitingForReply))]
     public partial bool IsStreaming { get; set; }
+
+    public bool WaitingForReply => IsStreaming && Volatile.Read(ref _awaitingText) == 1;
+    public string WaitingText => AppLangResources.Get(HasToolCalls ? AppLangResourceKind.SendReviewing : AppLangResourceKind.SendThinking);
 
     [ObservableProperty]
     public partial bool IsToolCallsExpanded { get; set; }
@@ -244,22 +292,26 @@ public sealed partial class AgentChatMessage : ObservableObject
     [ObservableProperty]
     public partial bool CanCopyResponse { get; set; }
 
+    public bool CanReuseQuestion => Question is not null;
+
+    // 仅本轮原始提问可回填。历史恢复、日志分析和审批续接均不附带原提问。
+    internal AgentChatMessage? Question { get; private init; }
     internal DateTimeOffset CreatedUtc { get; private init; } = DateTimeOffset.UtcNow;
     internal Guid MessageId { get; private init; } = Guid.NewGuid();
     internal bool Transferable { get; set; }
     internal AiModelRef? SourceModel { get; set; }
     internal string? SourceHost { get; set; }
 
-    internal AgentDestination Destination { get; private init; }
+    internal AgentDestination Destination { get; set; }
 
     public static AgentChatMessage CreateStatic(AgentMessageRole role, string text) => new(role, text);
 
     public static AgentChatMessage CreateNotice(string summary, string detail = "") => new(AgentMessageRole.Notice, summary, noticeDetail: detail);
 
-    public static AgentChatMessage CreateStreamingAssistant(bool record = false)
+    public static AgentChatMessage CreateStreamingAssistant(bool record = true, AgentChatMessage? question = null)
     {
         var stream = TKCode.Arc.Markdown.DefaultServices.CreateStream();
-        return new(AgentMessageRole.Assistant, string.Empty, stream) { _recording = record ? new StringBuilder() : null };
+        return new(AgentMessageRole.Assistant, string.Empty, stream) { _recording = record ? new StringBuilder() : null, Question = question };
     }
 
     public string GetResponseMarkdown() => _stream is { } stream ? stream.Document.GetText(0, stream.Document.Length) : Text;
@@ -271,14 +323,19 @@ public sealed partial class AgentChatMessage : ObservableObject
     {
         if (delta.IsNotEmpty())
         {
+            // 模型在后台推流。每次请求只在首个有效文本到达时通知一次 UI。
+            if (Volatile.Read(ref _awaitingText) == 1 && delta.HasValue() && Interlocked.Exchange(ref _awaitingText, 0) == 1)
+            {
+                Dispatcher.UIThread.InvokeOrPost(() => OnPropertyChanged(nameof(WaitingForReply)));
+            }
             _recording?.Append(delta);
             _stream!.Push(delta);
         }
     }
 
-    public AgentToolCallItem RecordToolCall(string toolName, string detail = "", string? status = null)
+    public AgentToolCallItem RecordToolCall(string toolName, string detail = "", string? status = null, string? host = null)
     {
-        var item = new AgentToolCallItem(toolName, detail, status);
+        var item = new AgentToolCallItem(toolName, detail, status) { Host = host };
         Dispatcher.UIThread.InvokeOrPost(() => AddToolCall(item));
         return item;
     }
@@ -287,37 +344,67 @@ public sealed partial class AgentChatMessage : ObservableObject
     {
         // 网络流已经结束，立即放出平滑播放积压的尾段。流式阶段仍由 StreamMark 按显示帧合并。
         var stream = _stream!;
-        if (_recording is { } recording)
-        {
-            Text = recording.ToString();
-            _recording = null;
-        }
+        CaptureText();
+        _recording = null;
         stream.Complete();
         stream.Flush();
         Dispatcher.UIThread.InvokeOrPost(CompleteOnUiThread);
     }
 
-    internal static AgentChatMessage Restore(HistoryEntry entry) => new(entry.Role, entry.Text)
+    internal static AgentChatMessage CreatePending(PendingSend pending) => new(AgentMessageRole.Notice, string.Empty) { Pending = pending };
+
+    internal static AgentChatMessage Restore(HistoryEntry entry)
     {
-        CreatedUtc = entry.CreatedUtc,
-        MessageId = entry.Id,
-        SourceModel = entry.ServiceId is { } service && entry.ModelId is { } model ? new AiModelRef(service, model) : null,
-        SourceHost = entry.HostId,
-        Transferable = entry.Role != AgentMessageRole.Notice,
-        CanCopyResponse = entry.Role == AgentMessageRole.Assistant,
-    };
+        return new AgentChatMessage(entry.Role, entry.Text)
+        {
+            CreatedUtc = entry.CreatedUtc,
+            MessageId = entry.Id,
+            SourceModel = entry.ServiceId is { } service && entry.ModelId is { } model ? new AiModelRef(service, model) : null,
+            SourceHost = entry.HostId,
+            Transferable = entry.Role != AgentMessageRole.Notice,
+            CanCopyResponse = entry.Role == AgentMessageRole.Assistant,
+        };
+    }
 
-    internal static AgentChatMessage CreateQuestion(string text, AgentImage[] images, AgentDestination destination) =>
-        new(AgentMessageRole.User, text) { Images = images, Destination = destination };
+    internal static AgentChatMessage CreateQuestion(string text, AgentImage[] images, AgentDestination destination)
+    {
+        return new AgentChatMessage(AgentMessageRole.User, text) { Images = images, Destination = destination };
+    }
 
-    internal void RefreshToolCallSummary() => OnPropertyChanged(nameof(ToolCallSummary));
+    // 模型回复和界面共用同一份文本。中断后界面追加的错误提示不属于模型回复。
+    internal string CaptureText()
+    {
+        if (_recording is { } recording && recording.Length != Text.Length)
+        {
+            Text = recording.ToString();
+        }
+        return Text;
+    }
+
+    internal void WaitForToolSummary()
+    {
+        if (HasToolCalls)
+        {
+            RunningTools = false;
+            Volatile.Write(ref _awaitingText, 1);
+            OnPropertyChanged(nameof(WaitingForReply));
+        }
+    }
+
+    internal void RefreshToolCallSummary()
+    {
+        OnPropertyChanged(nameof(ToolCallSummary));
+        OnPropertyChanged(nameof(WaitingText));
+    }
 
     private void AddToolCall(AgentToolCallItem item)
     {
         ToolCalls.Add(item);
+        Volatile.Write(ref _awaitingText, 0);
+        OnPropertyChanged(nameof(WaitingForReply));
+        RunningTools = IsStreaming;
         if (ToolCalls.Count == 1)
         {
-            IsToolCallsExpanded = IsStreaming;
             OnPropertyChanged(nameof(HasToolCalls));
         }
         RefreshToolCallSummary();
@@ -336,7 +423,7 @@ public sealed partial class AgentChatMessage : ObservableObject
 
     private void CompleteOnUiThread()
     {
+        RunningTools = false;
         IsStreaming = false;
-        IsToolCallsExpanded = false;
     }
 }

@@ -1,8 +1,11 @@
 using Avalonia.Automation;
+using Avalonia.Controls;
 using Avalonia.Interactivity;
 using TKCode.Arc;
 using Vesper.Localization;
+using Vesper.Services;
 using Vesper.Settings;
+using Vesper.ViewModels;
 
 namespace Vesper.Views;
 
@@ -37,6 +40,46 @@ public partial class MainWindow : ArcWindow
         SyncPaneButton(HostsActivity, WorkspaceView.HostsPaneState);
         SyncPaneButton(LogsActivity, WorkspaceView.LogsPaneState);
         SyncPaneButton(AgentActivity, WorkspaceView.AgentPaneState);
+    }
+
+    private async void OnWaiting(object? sender, RoutedEventArgs e) => await ConversationLibrary.ShowAsync(this, (MainViewModel)DataContext!);
+
+    private async void OnChatAction(object? sender, MenuEntryClickedEventArgs e)
+    {
+        var main = (MainViewModel)DataContext!;
+        if (e.Entry == LibraryAction)
+        {
+            await ConversationLibrary.ShowAsync(this, main);
+        }
+        else if (e.Entry == McpAction)
+        {
+            await McpSettingsWindow.ShowAsync(this, main.Conversations.Mcp, main.Conversations.Current.Mcp);
+        }
+        else if (e.Entry == TransferAction && main.Conversations.Current.CanChangeModel)
+        {
+            await WorkspaceView.ShowHandoffAsync();
+        }
+        else if (e.Entry == PauseAction && main.Workspace.Current.Plan.CanPause)
+        {
+            main.Workspace.Current.Plan.Pause();
+            main.RefreshAgentCommands();
+        }
+        else if (e.Entry == EndAction && main.Workspace.Current.Plan.HasTask)
+        {
+            main.Workspace.EndCommand.Execute(null);
+        }
+        else if (e.Entry == ResetAction && !main.Conversations.Current.IsAgentBusy)
+        {
+            await WorkspaceView.ClearConversationAsync();
+        }
+    }
+
+    private void OnTerminalMenu(object? sender, RoutedEventArgs e) => TakeoverMenu.IsOpen = true;
+
+    private async void OnTakeover(object? sender, RoutedEventArgs e)
+    {
+        TakeoverMenu.IsOpen = false;
+        await WorkspaceView.ConfirmTakeoverAsync((ConversationTarget)((Control)sender!).DataContext!);
     }
 
     private void OnToggleHostsPane(object? sender, RoutedEventArgs e) => WorkspaceView.ToggleHostsPane();

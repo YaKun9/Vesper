@@ -28,6 +28,8 @@ internal sealed class KnownHostsStore(string path)
 {
     private static readonly Lock _writerLock = new();
 
+    internal event Action<KnownHostEntry>? TrustRemoved;
+
     internal static KnownHostsStore Current { get; } = new(AppPaths.KnownHostsFile);
 
     internal static string Fingerprint(byte[] key) => "SHA256:" + Convert.ToBase64String(SHA256.HashData(key)).TrimEnd('=');
@@ -42,7 +44,7 @@ internal sealed class KnownHostsStore(string path)
 
     internal KnownHostEntry Approve(HostKeyPrompt prompt, CancellationToken ct)
     {
-        return Update(prompt.Expected, current =>
+        var approved = Update(prompt.Expected, current =>
         {
             var next = checked(prompt.Expected.TrustRevision + 1);
             if (current.TrustRevision == next && current.Matches(prompt.Key))
@@ -57,6 +59,11 @@ internal sealed class KnownHostsStore(string path)
             var now = DateTimeOffset.UtcNow;
             return current with { TrustRevision = next, Algorithm = prompt.Algorithm, PublicKeyBase64 = prompt.Key, FingerprintSha256 = prompt.Fingerprint, FirstTrustedUtc = now, LastSeenUtc = now };
         }, ct);
+        if (prompt.Expected.PublicKeyBase64 is not null)
+        {
+            TrustRemoved?.Invoke(prompt.Expected);
+        }
+        return approved;
     }
 
     internal void Revoke(KnownHostEntry expected)
@@ -69,6 +76,7 @@ internal sealed class KnownHostsStore(string path)
             }
             return KnownHostEntry.Empty(current.Host, current.Port) with { TrustRevision = checked(current.TrustRevision + 1) };
         }, CancellationToken.None);
+        TrustRemoved?.Invoke(expected);
     }
 
     internal void Seen(KnownHostEntry expected, CancellationToken ct) => Update(expected, current => current.SameTrust(expected) ? current with { LastSeenUtc = DateTimeOffset.UtcNow } : current, ct);
@@ -87,7 +95,7 @@ internal sealed class KnownHostsStore(string path)
         var result = new Dictionary<(string, int), KnownHostEntry>();
         foreach (var entry in entries)
         {
-            if (entry is null || string.IsNullOrWhiteSpace(entry.Host) || !entry.Host.EqualsOrdinal(entry.Host.Trim().ToLowerInvariant()) || entry.Port is < 1 or > 65535 || entry.TrustRevision < 1)
+            if (entry is null || entry.Host.IsBlank() || !entry.Host.EqualsOrdinal(entry.Host.Trim().ToLowerInvariant()) || entry.Port is < 1 or > 65535 || entry.TrustRevision < 1)
             {
                 throw new JsonException("Invalid known host endpoint or revision.");
             }

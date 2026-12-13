@@ -92,6 +92,19 @@
         "allowNotes": true
     },
     {
+        "id": "migrate",
+        "name": "migrate",
+        "aliases": [],
+        "icon": "Database",
+        "category": "Session",
+        "description": "SlashMigrateDescription",
+        "keywords": "SlashMigrateKeywords",
+        "execution": "Migration",
+        "handler": "Migration",
+        "parameters": [],
+        "allowNotes": false
+    },
+    {
         "id": "clear",
         "name": "clear",
         "aliases": [],

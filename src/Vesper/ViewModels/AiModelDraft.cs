@@ -1,42 +1,62 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Vesper.Localization;
 using Vesper.Models;
 
 namespace Vesper.ViewModels;
 
-public enum AiCapabilityState
-{
-    Unknown,
-    Supported,
-    Unsupported,
-}
-
 public sealed partial class AiModelDraft : ObservableObject
 {
     private readonly HashSet<string> _efforts;
-    private readonly HashSet<string> _verifiedEfforts;
+    private readonly HashSet<string> _disabledEfforts;
+    private string[] _declaredEfforts;
+    private bool _declaredContextWindow;
+    private bool _declaredMaxOutputTokens;
 
     internal AiModelDraft(AiModelProfile model)
     {
         ModelId = model.ModelId;
         Alias = model.Alias;
+        CatalogName = model.CatalogName;
         Favorite = model.Favorite;
         Enabled = model.Enabled;
         var caps = model.Capabilities;
-        Images = ToState(caps.Images);
-        Tools = ToState(caps.Tools);
-        Streaming = ToState(caps.Streaming);
-        VerifiedImages = caps.VerifiedImages;
-        VerifiedTools = caps.VerifiedTools;
-        VerifiedStreaming = caps.VerifiedStreaming;
+        Images = caps.Images;
+        Tools = caps.Tools;
         ContextWindow = caps.ContextWindow?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
         MaxOutputTokens = caps.MaxOutputTokens?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+        DeclaredImages = caps.DeclaredImages;
+        DeclaredTools = caps.DeclaredTools;
+        _declaredContextWindow = caps.DeclaredContextWindow;
+        _declaredMaxOutputTokens = caps.DeclaredMaxOutputTokens;
+        _declaredEfforts = caps.DeclaredReasoningEfforts;
+        _disabledEfforts = new HashSet<string>(caps.DisabledReasoningEfforts, StringComparer.Ordinal);
         _efforts = new HashSet<string>(caps.ReasoningEfforts, StringComparer.Ordinal);
-        _verifiedEfforts = new HashSet<string>(caps.VerifiedReasoningEfforts, StringComparer.Ordinal);
     }
 
     public string ModelId { get; }
-    public string DisplayName => Alias.OrDefault(ModelId);
+    public string DisplayName => Alias.OrDefault(CatalogName).OrDefault(ModelId);
+    public bool HasReasoning => _efforts.Count != 0;
+    public string ReasoningTip => AppLangResources.Format(AppLangResourceKind.ModelReasoningLevels, string.Join(" · ", _efforts.Select(AiReasoning.Label)));
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DisplayName))]
+    public partial string CatalogName { get; private set; }
+
+    [ObservableProperty]
+    public partial bool DeclaredImages { get; private set; }
+
+    [ObservableProperty]
+    public partial bool DeclaredTools { get; private set; }
+
+    [ObservableProperty]
+    public partial bool Included { get; internal set; }
+
+    [ObservableProperty]
+    public partial bool CanMoveUp { get; internal set; }
+
+    [ObservableProperty]
+    public partial bool CanMoveDown { get; internal set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DisplayName))]
@@ -49,22 +69,10 @@ public sealed partial class AiModelDraft : ObservableObject
     public partial bool Favorite { get; set; }
 
     [ObservableProperty]
-    public partial AiCapabilityState Images { get; set; }
+    public partial bool? Images { get; set; }
 
     [ObservableProperty]
-    public partial AiCapabilityState Tools { get; set; }
-
-    [ObservableProperty]
-    public partial AiCapabilityState Streaming { get; set; }
-
-    [ObservableProperty]
-    public partial bool VerifiedImages { get; private set; }
-
-    [ObservableProperty]
-    public partial bool VerifiedTools { get; private set; }
-
-    [ObservableProperty]
-    public partial bool VerifiedStreaming { get; private set; }
+    public partial bool? Tools { get; set; }
 
     [ObservableProperty]
     public partial string ContextWindow { get; set; }
@@ -72,72 +80,74 @@ public sealed partial class AiModelDraft : ObservableObject
     [ObservableProperty]
     public partial string MaxOutputTokens { get; set; }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SelectedEffortEnabled), nameof(VerifiedEffort))]
-    public partial string SelectedEffort { get; set; } = "low";
+    internal string[] EffortOptions => ["low", "medium", "high", "xhigh", .. _declaredEfforts.Union(_efforts).Union(_disabledEfforts).Where(e => e is "max" or "ultra" or "persistent")];
 
-    public bool SelectedEffortEnabled
+    internal bool HasEffort(string level) => _efforts.Contains(level);
+
+    internal void SetEffort(string level, bool enabled)
     {
-        get => _efforts.Contains(SelectedEffort);
-        set
+        if (enabled == _efforts.Contains(level))
         {
-            if (value)
-            {
-                _efforts.Add(SelectedEffort);
-            }
-            else
-            {
-                _efforts.Remove(SelectedEffort);
-                _verifiedEfforts.Remove(SelectedEffort);
-            }
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(VerifiedEffort));
+            return;
         }
+        if (enabled)
+        {
+            _disabledEfforts.Remove(level);
+            _efforts.Add(level);
+        }
+        else
+        {
+            _disabledEfforts.Add(level);
+            _efforts.Remove(level);
+        }
+        OnPropertyChanged(nameof(HasReasoning));
+        OnPropertyChanged(nameof(ReasoningTip));
     }
 
-    public bool VerifiedEffort => _verifiedEfforts.Contains(SelectedEffort);
-
-    internal void ClearVerification()
+    // 目录与手工输入共用表单。刷新仅替换上次由目录填充的值，换服务时撤销旧声明。
+    internal void ApplyDirectory(AiModelProfile? model)
     {
-        // 换服务身份后，旧服务实测的结果不能继续充当新服务的能力声明。
-        if (VerifiedImages)
+        var caps = model?.Capabilities;
+        CatalogName = model?.CatalogName ?? string.Empty;
+        if (Images is null || DeclaredImages)
         {
-            Images = AiCapabilityState.Unknown;
+            Images = caps?.Images;
+            DeclaredImages = caps?.Images.HasValue == true;
         }
-        if (VerifiedTools)
+        if (Tools is null || DeclaredTools)
         {
-            Tools = AiCapabilityState.Unknown;
+            Tools = caps?.Tools;
+            DeclaredTools = caps?.Tools.HasValue == true;
         }
-        if (VerifiedStreaming)
+        if (_declaredContextWindow || ContextWindow.IsBlank())
         {
-            Streaming = AiCapabilityState.Unknown;
+            ContextWindow = caps?.ContextWindow?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+            _declaredContextWindow = ContextWindow.HasValue();
         }
-        _efforts.ExceptWith(_verifiedEfforts);
-        _verifiedEfforts.Clear();
-        OnPropertyChanged(nameof(SelectedEffortEnabled));
-        OnPropertyChanged(nameof(VerifiedEffort));
-    }
+        if (_declaredMaxOutputTokens || MaxOutputTokens.IsBlank())
+        {
+            MaxOutputTokens = caps?.MaxOutputTokens?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+            _declaredMaxOutputTokens = MaxOutputTokens.HasValue();
+        }
 
-    internal void MarkVerified(string capability)
-    {
-        Streaming = AiCapabilityState.Supported;
-        VerifiedStreaming = true;
-        switch (capability)
+        var declared = caps?.ReasoningEfforts ?? [];
+        if (model is not null && _declaredEfforts.SequenceEqual(declared, StringComparer.Ordinal))
         {
-            case nameof(Images):
-                Images = AiCapabilityState.Supported;
-                VerifiedImages = true;
-                break;
-            case nameof(Tools):
-                Tools = AiCapabilityState.Supported;
-                VerifiedTools = true;
-                break;
-            case nameof(SelectedEffort):
-                SelectedEffortEnabled = true;
-                _verifiedEfforts.Add(SelectedEffort);
-                OnPropertyChanged(nameof(VerifiedEffort));
-                break;
+            return;
         }
+        _efforts.ExceptWith(_declaredEfforts);
+        _declaredEfforts = [.. declared.Except(_efforts, StringComparer.Ordinal)];
+        _efforts.UnionWith(_declaredEfforts);
+        _efforts.ExceptWith(_disabledEfforts);
+        if (model is null)
+        {
+            // 扩展档位由原网关额外提供，不跨协议复用。
+            _disabledEfforts.Clear();
+            _efforts.RemoveWhere(level => level is "max" or "ultra" or "persistent");
+        }
+        OnPropertyChanged(nameof(HasReasoning));
+        OnPropertyChanged(nameof(ReasoningTip));
+        OnPropertyChanged(nameof(EffortOptions));
     }
 
     internal AiModelProfile? Build()
@@ -148,18 +158,19 @@ public sealed partial class AiModelDraft : ObservableObject
         }
         var caps = new AiModelCapabilities
         {
-            Images = ToFlag(Images),
-            Tools = ToFlag(Tools),
-            Streaming = ToFlag(Streaming),
-            VerifiedImages = VerifiedImages,
-            VerifiedTools = VerifiedTools,
-            VerifiedStreaming = VerifiedStreaming,
+            Images = Images,
+            Tools = Tools,
+            DeclaredImages = DeclaredImages,
+            DeclaredTools = DeclaredTools,
+            DeclaredContextWindow = _declaredContextWindow,
+            DeclaredMaxOutputTokens = _declaredMaxOutputTokens,
+            DeclaredReasoningEfforts = _declaredEfforts,
+            DisabledReasoningEfforts = [.. _disabledEfforts],
             ReasoningEfforts = [.. _efforts],
-            VerifiedReasoningEfforts = [.. _verifiedEfforts],
             ContextWindow = context,
             MaxOutputTokens = output,
         };
-        return new AiModelProfile { ModelId = ModelId, Alias = Alias.Trim(), Enabled = Enabled, Favorite = Favorite, Capabilities = caps };
+        return new AiModelProfile { ModelId = ModelId, Alias = Alias.Trim(), CatalogName = CatalogName, Enabled = Enabled, Favorite = Favorite, Capabilities = caps };
     }
 
     private static bool TryReadLimit(string text, out int? value)
@@ -177,27 +188,8 @@ public sealed partial class AiModelDraft : ObservableObject
         return true;
     }
 
-    private static AiCapabilityState ToState(bool? value)
-    {
-        return value switch
-        {
-            true => AiCapabilityState.Supported,
-            false => AiCapabilityState.Unsupported,
-            null => AiCapabilityState.Unknown,
-        };
-    }
-
-    private static bool? ToFlag(AiCapabilityState state)
-    {
-        return state switch
-        {
-            AiCapabilityState.Supported => true,
-            AiCapabilityState.Unsupported => false,
-            _ => null,
-        };
-    }
-
-    partial void OnImagesChanged(AiCapabilityState value) => VerifiedImages = false;
-    partial void OnToolsChanged(AiCapabilityState value) => VerifiedTools = false;
-    partial void OnStreamingChanged(AiCapabilityState value) => VerifiedStreaming = false;
+    partial void OnImagesChanged(bool? value) => DeclaredImages = false;
+    partial void OnToolsChanged(bool? value) => DeclaredTools = false;
+    partial void OnContextWindowChanged(string value) => _declaredContextWindow = false;
+    partial void OnMaxOutputTokensChanged(string value) => _declaredMaxOutputTokens = false;
 }

@@ -1,0 +1,118 @@
+<arc:ArcWindow xmlns="https://github.com/avaloniaui"
+               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+               xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+               xmlns:loc="using:Vesper.Localization"
+               xmlns:lucide="https://github.com/AIDotNet/TKCode.Arc/lucide"
+               xmlns:skills="using:Vesper.Skills"
+               xmlns:vm="using:Vesper.ViewModels"
+               x:Class="Vesper.Views.SkillSettingsWindow" x:DataType="vm:SkillSettingsEditor"
+               Title="{loc:AppLangResource SkillsTitle}" WindowStartupLocation="CenterOwner"
+               Width="680" Height="480" MinWidth="590" MinHeight="390"
+               CanMinimize="False" UnavailableCaptionButtons="Hide">
+    <arc:ArcWindow.Styles>
+        <Style Selector="Border.skill-card">
+            <Setter Property="Background" Value="{arc:ArcDesignTokenResource Surface}" />
+            <Setter Property="BorderBrush" Value="{arc:ArcDesignTokenResource BorderSubtle}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{arc:ArcDesignTokenResource RadiusPanel}" />
+        </Style>
+        <Style Selector="TextBlock.hint">
+            <Setter Property="FontSize" Value="{arc:ArcDesignTokenResource TypeSM}" />
+            <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource TextSecondary}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="ListBox">
+            <Setter Property="Template">
+                <ControlTemplate TargetType="ListBox">
+                    <ScrollViewer Name="PART_ScrollViewer" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+                    </ScrollViewer>
+                </ControlTemplate>
+            </Setter>
+            <Setter Property="ItemContainerTheme">
+                <ControlTheme TargetType="ListBoxItem">
+                    <Setter Property="Background" Value="Transparent" />
+                    <Setter Property="Template">
+                        <ControlTemplate>
+                            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}" Background="{TemplateBinding Background}"
+                                              CornerRadius="{arc:ArcDesignTokenResource RadiusControl}" />
+                        </ControlTemplate>
+                    </Setter>
+                    <Style Selector="^:pointerover">
+                        <Setter Property="Background" Value="{arc:ArcDesignTokenResource SurfaceMuted}" />
+                    </Style>
+                    <Style Selector="^:selected">
+                        <Setter Property="Background" Value="{arc:ArcDesignTokenResource AccentSubtle}" />
+                    </Style>
+                </ControlTheme>
+            </Setter>
+        </Style>
+    </arc:ArcWindow.Styles>
+    <Grid x:Name="Body" Margin="20,16,20,20" RowDefinitions="Auto,*,Auto" RowSpacing="12" IsEnabled="{Binding !Busy}">
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <TextBlock Classes="hint" Text="{loc:AppLangResource SkillHowTo}" VerticalAlignment="Center" />
+            <arc:Button Grid.Column="1" Content="{loc:AppLangResource SlashReload}" Variant="Ghost" Size="Small" Click="OnReload" />
+            <arc:Button Grid.Column="2" Content="{loc:AppLangResource SkillImport}" Variant="Primary" Size="Small"
+                        IsEnabled="{Binding CanImport}" Click="OnImport" />
+        </Grid>
+        <Grid Grid.Row="1" ColumnDefinitions="2*,3*" ColumnSpacing="12" IsVisible="{Binding !!Selected}">
+            <Border Classes="skill-card" Padding="4">
+                <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected, Mode=TwoWay}" SelectionMode="AlwaysSelected">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <VirtualizingStackPanel />
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="skills:SkillDescriptor">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" Margin="7,8">
+                                <lucide:LucideIcon Kind="Sparkles" Size="15" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center" FontSize="{arc:ArcDesignTokenResource TypeBase}" />
+                                <lucide:LucideIcon Grid.Column="2" Kind="CircleOff" IsVisible="{Binding !Enabled}"
+                                                   Size="14" VerticalAlignment="Center" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Border>
+            <Border Grid.Column="1" Classes="skill-card" Padding="14">
+                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                        <TextBlock Text="{Binding Selected.Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                   FontWeight="Medium" FontSize="{arc:ArcDesignTokenResource TypeLG}" />
+                        <arc:Switch x:Name="Enabled" Grid.Column="1" Content="{loc:AppLangResource SlashEnabled}"
+                                    IsChecked="{Binding Selected.Enabled, Mode=OneWay, FallbackValue=False}" />
+                    </Grid>
+                    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Spacing="5" Margin="0,0,8,0">
+                            <TextBlock Text="{Binding Selected.Description}" TextWrapping="Wrap" />
+                            <TextBlock Classes="hint" Text="{loc:AppLangResource SkillVersion}" Margin="0,8,0,0" />
+                            <SelectableTextBlock Text="{Binding Selected.VersionLabel}" TextWrapping="Wrap" />
+                            <TextBlock Classes="hint" Text="{loc:AppLangResource SkillSource}" Margin="0,6,0,0" />
+                            <SelectableTextBlock Text="{Binding Selected.Source}" TextWrapping="Wrap" />
+                            <TextBlock Classes="hint" Text="{loc:AppLangResource SkillRequires}" Margin="0,6,0,0" />
+                            <SelectableTextBlock Text="{Binding Selected.ToolsLabel}" TextWrapping="Wrap" />
+                            <TextBlock Classes="hint" Text="{loc:AppLangResource SkillReferences}" Margin="0,6,0,0" />
+                            <SelectableTextBlock Text="{Binding Selected.References}" IsVisible="{Binding !!Selected.References}" TextWrapping="Wrap" />
+                            <TextBlock Text="{loc:AppLangResource SkillNoReferences}" IsVisible="{Binding !Selected.References}" />
+                        </StackPanel>
+                    </ScrollViewer>
+                    <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
+                        <arc:Button Variant="Ghost" Size="Small" HorizontalAlignment="Left" Foreground="{arc:ArcDesignTokenResource Danger}"
+                                    Content="{loc:AppLangResource Delete}" Click="OnDelete" />
+                        <arc:Button Grid.Column="1" Variant="Secondary" Size="Small" Content="{loc:AppLangResource SkillUpdate}" Click="OnUpdate" />
+                    </Grid>
+                </Grid>
+            </Border>
+        </Grid>
+        <StackPanel Grid.Row="1" IsVisible="{Binding !Selected}" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12">
+            <lucide:LucideIcon Kind="Sparkles" Size="26" HorizontalAlignment="Center" Foreground="{arc:ArcDesignTokenResource Accent}" />
+            <TextBlock Text="{loc:AppLangResource SkillEmpty}" FontSize="{arc:ArcDesignTokenResource TypeLG}" HorizontalAlignment="Center" />
+            <TextBlock Text="{loc:AppLangResource SkillFolderTip}" Classes="hint" MaxWidth="400" TextAlignment="Center" />
+        </StackPanel>
+        <TextBlock Grid.Row="2" Text="{Binding Error}" IsVisible="{Binding !!Error}" Foreground="{arc:ArcDesignTokenResource Danger}"
+                   TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Error}" />
+    </Grid>
+</arc:ArcWindow>

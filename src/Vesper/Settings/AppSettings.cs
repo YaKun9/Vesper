@@ -64,6 +64,8 @@ public sealed class AppSettings
     } = 14;
 
     public string? DockLayout { get; set; }
+    public bool AiWorkspaceActive { get; set; }
+    public bool AiConversationListHidden { get; set; }
     public WindowPlacement? Window { get; set; }
 
     public int SshKeepAliveSeconds

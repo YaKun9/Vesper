@@ -54,13 +54,7 @@ internal static class TerminalFonts
     internal static IEnumerable<string> GetInstalledFontNames(IFontCollection installed)
     {
         return installed.Select(family => family.Name)
-            .Where(name =>
-            {
-                return name.HasValue() &&
-                    !name.Any(char.IsControl) &&
-                    !name.Contains('#') &&
-                    !name.EqualsIgnoreCase(FontFamily.DefaultFontFamilyName);
-            })
+            .Where(name => name.HasValue() && !name.Any(char.IsControl) && !name.Contains('#') && !name.EqualsIgnoreCase(FontFamily.DefaultFontFamilyName))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Select(name => (Name: name, Rank: GetRecommendationRank(name)))
             .OrderBy(font => font.Rank < 0 ? int.MaxValue : font.Rank)
@@ -89,11 +83,6 @@ internal static class TerminalFonts
             return -1;
         }
 
-        return Array.FindIndex(_recommendations, family =>
-        {
-            return key == family ||
-                key.StartsWithOrdinal(family + "nerdfont") ||
-                key.StartsWithOrdinal(family + "nf");
-        });
+        return Array.FindIndex(_recommendations, family => key == family || key.StartsWithOrdinal(family + "nerdfont") || key.StartsWithOrdinal(family + "nf"));
     }
 }

@@ -18,6 +18,7 @@
         <LucideIcon Include="Activity;Server;SquareTerminal;Network;HardDrive;Container;Eraser;Database;Globe;Monitor;Sparkles;FileText" />
         <EmbeddedResource Include="Commands/builtin.json" LogicalName="Vesper.Commands.builtin.json" />
         <AvaloniaResource Include="Assets\vesper-app-icon.png" />
+        <None Update="Assets/LobeIcons.LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
         <None Update="Assets/vesper-fonts.conf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="$([MSBuild]::IsOSPlatform('Linux')) Or $(RuntimeIdentifier.StartsWith('linux-'))" />
     </ItemGroup>
 
@@ -31,6 +32,7 @@
         <PackageReference Include="Microsoft.Extensions.AI" />
         <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
         <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+        <PackageReference Include="ModelContextProtocol.Core" />
         <PackageReference Include="SSH.NET" />
         <PackageReference Include="StyleCop.Analyzers">
             <PrivateAssets>all</PrivateAssets>
@@ -43,6 +45,7 @@
         <PackageReference Include="TKCode.Arc.Icons.Lucide" />
         <PackageReference Include="TKCode.Arc.Markdown" />
         <PackageReference Include="TKCode.Arc.Terminal" />
+        <PackageReference Include="YamlDotNet" />
     </ItemGroup>
     <ItemGroup>
         <InternalsVisibleTo Include="Vesper.Tests" />

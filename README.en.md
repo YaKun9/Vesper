@@ -27,7 +27,7 @@
 
 ![Vesper in dark mode with sample hosts. Nginx passes its configuration check in the terminal. The assistant is waiting for approval to reload the service on edge-01.](docs/images/workspace-en.png)
 
-Ask the assistant to check Nginx on `edge-01`, then switch to `api-01` to compare logs. **The assistant stays on `edge-01`.** Standard mode is on by default. If the assistant proposes a reload, you can review the host and full command before approving it.
+Send `/service nginx` in the terminal sidebar on `edge-01`, then switch to `api-01` to read the application logs. **The assistant continues its read-only checks on `edge-01`.** To reload Nginx, ask in a follow-up message in the original chat. The default Standard mode requires your approval for each custom shell command.
 
 ## Quick start
 
@@ -39,18 +39,22 @@ cd Vesper
 dotnet run --project src/Vesper
 ```
 
-Select `+` in **SSH hosts**, enter your connection details, choose a password or private key, and select **Connect**. On first use, verify the server fingerprint through a trusted channel before selecting **Trust and connect**.
+Select `+` in **SSH hosts**. Enter the address, port, and username, supply a password or private key file, and select **Connect**. On the first connection, verify the server’s SHA-256 fingerprint through a trusted channel before selecting **Trust and connect**.
 
-**SSH and SFTP work without an AI service.**
+**SSH and SFTP work without an AI service.** To try the Nginx check above, open **Settings → AI assistant → Add service** and [configure a service and models](docs/guide.en.md#add-a-service-and-models). In the chat, select a model that supports tool calls.
 
 ## Inside the workspace
 
-- **[Manage multiple hosts](docs/guide.en.md#groups-and-broadcasting)** — Filter hosts by group, connect in batches, and switch between tabs. Turn on broadcast input to send the same keystrokes to every connected session.
+- **[Manage multiple hosts](docs/guide.en.md#groups-and-broadcasting)** — Filter hosts by group, connect in batches, and switch between tabs. Broadcast input sends the same keystrokes to every connected terminal, including those on unselected hosts.
 - **[Work with remote files](docs/guide.en.md#remote-files)** — Open SFTP from the folder icon below the terminal. Drop files to upload them, edit text, change permissions, or select a single log for AI analysis.
-- **[Troubleshoot with AI](docs/guide.en.md#ai-troubleshooting)** — Type `/service nginx`, paste an error screenshot, or save a frequent question as a [custom command](docs/guide.en.md#custom-commands). Start separate conversations on one terminal, each with its own model and access level.
+- **[Troubleshoot in the terminal sidebar](docs/guide.en.md#ai-troubleshooting)** — Start separate conversations on one terminal, each with its own model and access level. Paste an error screenshot or save a frequent question as a [custom command](docs/guide.en.md#custom-commands).
+- **[Investigate across hosts in the AI workspace](docs/guide.en.md#ai-workspace)** — Select a gateway and an application server in one chat, set access for each, and ask the assistant to compare logs for 502 errors. Take over in a terminal at any time. Use `/migrate` to rehearse a migration between two hosts without moving data or switching traffic.
+- **[Use skills and MCP](docs/guide.en.md#skills-and-mcp)** — Import local skills to reuse your team’s troubleshooting procedures. Connect an MCP server and select tools such as monitoring queries for the current chat.
 
 ## Privacy and security
 
 Vesper collects no telemetry and never uploads crash reports automatically. It encrypts saved passwords, private key passphrases, and API keys locally. For private key files, it stores only the path.
 
-Your questions, attachments, and relevant host data go directly to the AI service you configure. Vesper can miss secrets when masking tool results. [How images are shared](docs/guide.en.md#send-screenshots).
+Chat history is off by default. When you [save text history](docs/guide.en.md#save-text-history), Vesper encrypts it locally and saves only placeholders for images.
+
+Your questions, [images](docs/guide.en.md#send-screenshots), and relevant host data go to the selected model service. Vesper can miss secrets when masking tool results. Each MCP tool call requires separate approval. The MCP server receives the approved arguments and the model receives the result.

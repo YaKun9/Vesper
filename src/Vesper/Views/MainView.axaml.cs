@@ -40,6 +40,7 @@ public partial class MainView : UserControl
     private readonly DispatcherTimer _layoutTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private bool _logScrollQueued;
     private MainViewModel? _vm;
+    private AiWorkspacePanel? _workspacePanel;
 
     public MainView()
     {
@@ -100,8 +101,65 @@ public partial class MainView : UserControl
         var dialog = new GlobalSettingsWindow { DataContext = vm.CreateGlobalSettings() };
         if (await dialog.ShowDialog<bool>(DialogOwner))
         {
+            vm.Workspace.ResetLayout();
             Dock.LoadLayout(_declaredLayout);
         }
+    }
+
+    internal void FocusPrompt() => AgentPromptInput.Focus();
+
+    internal async Task ConfirmTakeoverAsync(ConversationTarget target)
+    {
+        var connection = target.Terminal.InputConnectionId;
+        var hint = AppLangResources.Get(AppLangResourceKind.WorkspaceTakeoverHint);
+        var action = AppLangResources.Get(AppLangResourceKind.WorkspaceTakeover);
+        var confirmed = await Dialog.ConfirmAsync(this, target.Summary, hint, action, AppLangResources.Get(AppLangResourceKind.Cancel));
+        // 用户确认期间可能重连，不能把对旧连接的确认用于新连接。
+        if (confirmed && connection == target.Terminal.InputConnectionId && !target.Manual)
+        {
+            await _vm!.Workspace.TakeOverAsync(target);
+        }
+    }
+
+    internal async Task ClearConversationAsync()
+    {
+        var vm = _vm!.Composer;
+        var draft = vm.Draft;
+        if (draft.HasAttachments)
+        {
+            var title = AppLangResources.Get(AppLangResourceKind.ComposerClearTitle);
+            var action = AppLangResources.Get(AppLangResourceKind.ComposerClearConfirm);
+            if (!await Dialog.ConfirmAsync(this, title, vm.Target, action, AppLangResources.Get(AppLangResourceKind.Cancel), isDanger: true) || draft != vm.Draft)
+            {
+                return;
+            }
+        }
+        vm.ClearChat();
+    }
+
+    internal async Task ShowHandoffAsync()
+    {
+        var main = _vm!;
+        var conversation = main.Conversations.Current;
+        if (conversation.Settings is not { } settings)
+        {
+            main.Composer.ShowError(AppLangResourceKind.ChooseChatModel);
+            return;
+        }
+        var recipient = main.Composer.Destination;
+        var dialog = new ConversationHandoff { DataContext = main };
+        dialog.Prepare(conversation, settings);
+        if (await dialog.ShowDialog<string?>(DialogOwner) is not { } material)
+        {
+            return;
+        }
+        if (recipient != main.Composer.Destination || !conversation.CanChangeModel)
+        {
+            main.Composer.ShowError(AppLangResourceKind.HandoffChanged);
+            return;
+        }
+        main.Composer.SetHandoff(material);
+        FocusPrompt();
     }
 
     internal void CapturePendingLayout()
@@ -135,6 +193,7 @@ public partial class MainView : UserControl
         SyncActivityBar();
         _vm?.Conversations.Current.RefreshLanguage();
         _vm?.Composer.RefreshLanguage();
+        _vm?.Workspace.RefreshLanguage();
         _vm?.HostList.RefreshLanguage();
     }
 
@@ -145,6 +204,8 @@ public partial class MainView : UserControl
             _vm.SessionManager.ActivationRequested -= OnSessionActivationRequested;
             _vm.SessionManager.Logs.CollectionChanged -= OnLogsCollectionChanged;
             _vm.Conversations.PropertyChanged -= OnConversationManagerPropertyChanged;
+            _vm.Workspace.PropertyChanged -= OnModeChanged;
+            _vm.Composer.MigrationRequested -= OnMigrationRequested;
         }
 
         _vm = DataContext as MainViewModel;
@@ -154,6 +215,9 @@ public partial class MainView : UserControl
             _vm.SessionManager.ActivationRequested += OnSessionActivationRequested;
             _vm.SessionManager.Logs.CollectionChanged += OnLogsCollectionChanged;
             _vm.Conversations.PropertyChanged += OnConversationManagerPropertyChanged;
+            _vm.Workspace.PropertyChanged += OnModeChanged;
+            _vm.Composer.MigrationRequested += OnMigrationRequested;
+            SyncMode();
             if (_vm.SessionManager.ActiveSession is { } initial)
             {
                 // 等 DocumentsSource 生成文档窗格，否则 FindPane 可能找不到初始会话。
@@ -161,6 +225,33 @@ public partial class MainView : UserControl
             }
         }
         SyncChatSession();
+    }
+
+    private void OnResume(object? sender, RoutedEventArgs e) => _vm!.Workspace.Resume(_vm.Conversations.Current);
+
+    private async void OnEditMigration(object? sender, RoutedEventArgs e) => await MigrationDialog.ConfigureAsync(this, _vm!);
+
+    private void OnLeaveMigration(object? sender, RoutedEventArgs e) => MigrationDialog.Leave(_vm!);
+
+    private async void OnMigrationRequested() => await MigrationDialog.RequestAsync(this, _vm!);
+
+    private void OnModeChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(AiWorkspace.Active))
+        {
+            SyncMode();
+        }
+    }
+
+    private void SyncMode()
+    {
+        if (_vm!.Workspace.Active && _workspacePanel is null)
+        {
+            _workspacePanel = new AiWorkspacePanel();
+            WorkspaceLayout.Child = _workspacePanel;
+        }
+        var target = _vm.Workspace.Active ? _workspacePanel!.ChatHost : SidebarChatHost;
+        _chat.MoveTo(target, ChatSurface, AgentPromptInput, _vm);
     }
 
     private void OnConversationManagerPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -233,7 +324,7 @@ public partial class MainView : UserControl
 
     private void OnEditPrompt(object? sender, MenuEntryClickedEventArgs e)
     {
-        AgentPromptInput.Focus();
+        FocusPrompt();
         if (e.Entry == PromptPaste)
         {
             AgentPromptInput.Paste();
@@ -256,8 +347,8 @@ public partial class MainView : UserControl
 
     private void OnAgentSlashSuggestionClick(object? sender, RoutedEventArgs e)
     {
-        var suggestion = (AgentSlashSuggestion)((Control)sender!).DataContext!;
-        _vm!.Composer.Menu.Complete(suggestion.Command);
+        var suggestion = (AgentMenuEntry)((Control)sender!).DataContext!;
+        _vm!.Composer.Menu.Complete(suggestion);
     }
 
     private async void OnManageConversations(object? sender, RoutedEventArgs e) => await ConversationLibrary.ShowAsync(DialogOwner, _vm!);
@@ -265,8 +356,8 @@ public partial class MainView : UserControl
     private void OnNewConversation(object? sender, RoutedEventArgs e)
     {
         var manager = _vm!.Conversations;
-        manager.New(manager.Current.Terminal);
-        AgentPromptInput.Focus();
+        manager.New(_vm!.Workspace.Active || manager.Current.Terminal?.HasTerminal != true ? null : manager.Current.Terminal);
+        FocusPrompt();
     }
 
     private async void OnEarlier(object? sender, RoutedEventArgs e)
@@ -284,42 +375,9 @@ public partial class MainView : UserControl
 
     private void OnRemoveHandoff(object? sender, RoutedEventArgs e) => _vm!.Composer.SetHandoff(null);
 
-    private async void OnHandoff(object? sender, RoutedEventArgs e)
-    {
-        var main = _vm!;
-        var conversation = main.Conversations.Current;
-        if (conversation.Settings is not { } settings)
-        {
-            main.Composer.ShowError(AppLangResourceKind.ChooseChatModel);
-            return;
-        }
-        var recipient = main.Composer.Destination;
-        var dialog = new ConversationHandoff { DataContext = main };
-        dialog.Prepare(conversation, settings);
-        if (await dialog.ShowDialog<string?>(DialogOwner) is not { } material)
-        {
-            return;
-        }
-        if (recipient != main.Composer.Destination || !conversation.CanChangeModel)
-        {
-            main.Composer.ShowError(AppLangResourceKind.HandoffChanged);
-            return;
-        }
-        main.Composer.SetHandoff(material);
-        AgentPromptInput.Focus();
-    }
+    private async void OnHandoff(object? sender, RoutedEventArgs e) => await ShowHandoffAsync();
 
-    private async void OnClearChat(object? sender, RoutedEventArgs e)
-    {
-        var vm = _vm!.Composer;
-        var draft = vm.Draft;
-        if (!draft.HasAttachments || (await Dialog.ConfirmAsync(this, AppLangResources.Get(AppLangResourceKind.ComposerClearTitle),
-                vm.Target, AppLangResources.Get(AppLangResourceKind.ComposerClearConfirm), AppLangResources.Get(AppLangResourceKind.Cancel), isDanger: true)
-            && draft == vm.Draft))
-        {
-            vm.ClearChat();
-        }
-    }
+    private async void OnClearChat(object? sender, RoutedEventArgs e) => await ClearConversationAsync();
 
     private async void OnPickImages(object? sender, RoutedEventArgs e) => await _composerInput.PickAsync();
 
@@ -328,6 +386,8 @@ public partial class MainView : UserControl
     private void OnRemoveImage(object? sender, RoutedEventArgs e) => _vm!.Composer.Images.Remove((AgentImage)((Control)sender!).DataContext!);
 
     private void OnDismissImageError(object? sender, RoutedEventArgs e) => _vm!.Composer.Images.DismissError();
+
+    private async void OnRetryConnection(object? sender, RoutedEventArgs e) => await _vm!.Composer.RetryAsync((AgentChatMessage)((Control)sender!).DataContext!);
 
     private void OnRestoreImages(object? sender, RoutedEventArgs e) => _vm!.Composer.Restore((AgentChatMessage)((Control)sender!).DataContext!);
 

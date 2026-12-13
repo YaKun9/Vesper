@@ -11,8 +11,7 @@ namespace Vesper.Views;
 /// <summary>只在可见区域保留缩略图。滚动离屏、标签切换和容器复用时立即释放。</summary>
 public sealed class AgentImageThumbnail : Image
 {
-    public static readonly StyledProperty<AgentImage?> AttachmentProperty =
-        AvaloniaProperty.Register<AgentImageThumbnail, AgentImage?>(nameof(Attachment));
+    public static readonly StyledProperty<AgentImage?> AttachmentProperty = AvaloniaProperty.Register<AgentImageThumbnail, AgentImage?>(nameof(Attachment));
 
     private AgentImage? _observed;
     private CancellationTokenSource? _loading;

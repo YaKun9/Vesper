@@ -12,25 +12,29 @@
                x:Class="Vesper.Views.GlobalSettingsWindow"
                x:DataType="vm:GlobalSettingsViewModel"
                Title="{loc:AppLangResource GlobalSettings}"
-               Width="760"
-               Height="560"
-               CanResize="False"
-               CanMinimize="False"
+               Width="960"
+               Height="640"
+               MinWidth="800"
+               MinHeight="520"
                UnavailableCaptionButtons="Hide"
                WindowStartupLocation="CenterOwner">
 
     <arc:ArcWindow.Styles>
+        <Style Selector="arc|TitleBar.settings-header /template/ Border#PART_Root">
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Background" Value="{arc:ArcDesignTokenResource Surface}" />
+        </Style>
         <Style Selector="arc|Button.settings-nav">
             <Setter Property="Variant" Value="Ghost" />
             <Setter Property="Size" Value="Small" />
-            <Setter Property="Height" Value="32" />
-            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="FontWeight" Value="Normal" />
             <Setter Property="Padding" Value="10,0" />
             <Setter Property="HorizontalContentAlignment" Value="Left" />
         </Style>
         <Style Selector="arc|Button.settings-nav.selected">
             <Setter Property="Background" Value="{arc:ArcDesignTokenResource AccentSubtle}" />
-            <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource Foreground}" />
+            <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource Accent}" />
         </Style>
         <Style Selector="Border.settings-card">
             <Setter Property="Background" Value="{arc:ArcDesignTokenResource Surface}" />
@@ -94,19 +98,39 @@
         </Style>
     </arc:ArcWindow.Styles>
 
-    <Grid ColumnDefinitions="180,*" Background="{arc:ArcDesignTokenResource Background}">
-        <Border Background="{arc:ArcDesignTokenResource SurfaceMuted}"
+    <arc:ArcWindow.TitleBar>
+        <arc:TitleBar Title="" Classes="settings-header" Height="38" Background="{arc:ArcDesignTokenResource Surface}">
+            <arc:TitleBar.LeftContent>
+                <Grid Width="{OnPlatform macOS=112, Default=178}">
+                    <Border IsVisible="{Binding #SettingsSidebar.IsVisible}" Background="{arc:ArcDesignTokenResource SurfaceMuted}"
+                            IsHitTestVisible="False" Margin="{OnPlatform macOS='-76,0,0,0', Default='-10,0,0,0'}"
+                            BorderBrush="{arc:ArcDesignTokenResource BorderSubtle}" BorderThickness="0,0,1,0" Height="38" />
+                    <arc:Button Size="Small" Width="28" Padding="0" HorizontalAlignment="Right" Margin="0,0,6,0" VerticalAlignment="Center"
+                                Variant="Ghost" Click="OnToggleSettingsSidebar" AutomationProperties.Name="{loc:AppLangResource SettingsToggleSidebar}">
+                        <Panel>
+                            <lucide:LucideIcon Kind="ChevronsLeft" Size="16" IsVisible="{Binding #SettingsSidebar.IsVisible}" Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
+                            <lucide:LucideIcon Kind="ChevronsRight" Size="16" IsVisible="{Binding !#SettingsSidebar.IsVisible}" Foreground="{arc:ArcDesignTokenResource TextSecondary}" />
+                        </Panel>
+                    </arc:Button>
+                </Grid>
+            </arc:TitleBar.LeftContent>
+        </arc:TitleBar>
+    </arc:ArcWindow.TitleBar>
+
+    <Grid ColumnDefinitions="Auto,*" Background="{arc:ArcDesignTokenResource Surface}">
+        <Border x:Name="SettingsSidebar" Background="{arc:ArcDesignTokenResource SurfaceMuted}" Width="188"
                 BorderBrush="{arc:ArcDesignTokenResource BorderSubtle}"
                 BorderThickness="0,0,1,0">
-            <StackPanel Margin="12,20" Spacing="4">
-                <TextBlock Margin="10,0,0,8"
+            <StackPanel Margin="10,2,10,20" Spacing="3">
+                <views:VesperBrand Margin="-10,0,-10,13" />
+                <TextBlock Margin="12,0,0,4"
                            Text="{loc:AppLangResource Settings}"
                            Classes="setting-description"
                            FontWeight="Medium" />
                 <arc:Button Classes="settings-nav"
                             Classes.selected="{Binding ShowsAppearance}"
                             AutomationProperties.Name="{loc:AppLangResource Appearance}"
-                            Command="{Binding SelectSectionCommand}"
+                            Click="OnSelectSection"
                             CommandParameter="{x:Static vm:SettingsSection.Appearance}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <lucide:LucideIcon Kind="SlidersHorizontal" Size="16" VerticalAlignment="Center" />
@@ -116,7 +140,7 @@
                 <arc:Button Classes="settings-nav"
                             Classes.selected="{Binding ShowsTerminal}"
                             AutomationProperties.Name="{loc:AppLangResource Terminal}"
-                            Command="{Binding SelectSectionCommand}"
+                            Click="OnSelectSection"
                             CommandParameter="{x:Static vm:SettingsSection.Terminal}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <lucide:LucideIcon Kind="Terminal" Size="16" VerticalAlignment="Center" />
@@ -126,20 +150,20 @@
                 <arc:Button Classes="settings-nav"
                             Classes.selected="{Binding ShowsAi}"
                             AutomationProperties.Name="{loc:AppLangResource AiService}"
-                            Command="{Binding SelectSectionCommand}"
+                            Click="OnSelectSection"
                             CommandParameter="{x:Static vm:SettingsSection.Ai}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <lucide:LucideIcon Kind="Sparkles" Size="16" VerticalAlignment="Center" />
+                        <lucide:LucideIcon Kind="Sparkle" Size="16" VerticalAlignment="Center" />
                         <TextBlock Text="{loc:AppLangResource AiService}" VerticalAlignment="Center" />
                     </StackPanel>
                 </arc:Button>
                 <arc:Button Classes="settings-nav"
                             Classes.selected="{Binding ShowsWorkspace}"
                             AutomationProperties.Name="{loc:AppLangResource Workspace}"
-                            Command="{Binding SelectSectionCommand}"
+                            Click="OnSelectSection"
                             CommandParameter="{x:Static vm:SettingsSection.Workspace}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <lucide:LucideIcon Kind="LayoutGrid" Size="16" VerticalAlignment="Center" />
+                        <lucide:LucideIcon Kind="PanelsLeftBottom" Size="16" VerticalAlignment="Center" />
                         <TextBlock Text="{loc:AppLangResource Workspace}" VerticalAlignment="Center" />
                     </StackPanel>
                 </arc:Button>
@@ -411,7 +435,7 @@
                     <Border Classes="settings-card">
                         <StackPanel Spacing="8">
                             <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock Classes="setting-title" Text="{loc:AppLangResource CatalogServices}" VerticalAlignment="Center" />
+                                <TextBlock Classes="setting-title" Text="{loc:AppLangResource ManageModelsTitle}" VerticalAlignment="Center" />
                                 <arc:Button Grid.Column="1" Variant="Secondary" Size="Small" Command="{Binding OpenServiceCommand}">
                                     <StackPanel Orientation="Horizontal" Spacing="5">
                                         <lucide:LucideIcon Kind="Plus" Size="15" VerticalAlignment="Center" />
@@ -485,6 +509,25 @@
                             </Grid>
                         </Grid>
                     </Border>
+                    <Border Classes="settings-card">
+                        <StackPanel Spacing="6">
+                            <arc:Button Variant="Ghost" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                        Size="Small" Padding="0" Click="OnSkills">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Classes="setting-title" Text="{loc:AppLangResource SkillsTitle}" />
+                                    <lucide:LucideIcon Grid.Column="1" Kind="ChevronRight" Size="14" VerticalAlignment="Center" />
+                                </Grid>
+                            </arc:Button>
+                            <Border Classes="settings-divider" />
+                            <arc:Button Variant="Ghost" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                        Size="Small" Padding="0" Click="OnMcp">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Classes="setting-title" Text="{loc:AppLangResource McpTitle}" />
+                                    <lucide:LucideIcon Grid.Column="1" Kind="ChevronRight" Size="14" VerticalAlignment="Center" />
+                                </Grid>
+                            </arc:Button>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
 
                 <StackPanel Spacing="12" IsVisible="{Binding ShowsWorkspace}">
@@ -512,10 +555,11 @@
             </StackPanel>
         </ScrollViewer>
 
-        <Grid Grid.Column="1" Margin="24,20" IsVisible="{Binding Catalog.Editing}" RowDefinitions="Auto,*,Auto" RowSpacing="12">
+        <views:AiModelManagerView x:Name="ModelManager" Grid.Column="1" IsVisible="{Binding Catalog.Managing}" />
+        <Grid Grid.Column="1" Margin="30,0,30,22" IsVisible="{Binding Catalog.EditingConnection}" RowDefinitions="Auto,*,Auto" RowSpacing="12">
             <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
                 <arc:Button Variant="Ghost" Size="Small" Padding="0" Width="{arc:ArcDesignTokenResource ControlSizeSM}"
-                            Command="{Binding SelectSectionCommand}" CommandParameter="{x:Static vm:SettingsSection.Ai}"
+                            Click="OnConnectionBack"
                             AutomationProperties.Name="{loc:AppLangResource SlashBackToAi}" ToolTip.Tip="{loc:AppLangResource SlashBackToAi}">
                     <lucide:LucideIcon Kind="ChevronLeft" Size="16" />
                 </arc:Button>
@@ -525,19 +569,19 @@
                            Classes="page-title" VerticalAlignment="Center" />
                 <arc:Switch Grid.Column="2" IsChecked="{Binding Ai.Enabled, Mode=TwoWay}" Content="{loc:AppLangResource SlashEnabled}" VerticalAlignment="Center" />
                 <arc:Button Grid.Column="3" IsVisible="{Binding Ai.IsExisting}" Variant="Ghost" Size="Small" Click="OnDeleteService"
-                            Content="{loc:AppLangResource Delete}" Foreground="{arc:ArcDesignTokenResource Danger}" />
+                            Content="{loc:AppLangResource CatalogDeleteService}" Foreground="{arc:ArcDesignTokenResource Danger}" />
             </Grid>
             <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" x:Name="EditorScroll">
                 <StackPanel Spacing="12">
                     <Border Classes="settings-card">
                         <StackPanel Spacing="8">
-                            <Grid ColumnDefinitions="*,236" ColumnSpacing="16">
+                            <Grid ColumnDefinitions="*,320" ColumnSpacing="16">
                                 <TextBlock Text="{loc:AppLangResource CatalogName}" Classes="setting-title" VerticalAlignment="Center" />
                                 <arc:Input Classes="field-value" Grid.Column="1" Size="Small" Label="{loc:AppLangResource CatalogName}"
                                            IsLabelVisible="False" Text="{Binding Ai.Name}" />
                             </Grid>
                             <Border Classes="settings-divider" />
-                            <Grid ColumnDefinitions="*,236" ColumnSpacing="16">
+                            <Grid ColumnDefinitions="*,320" ColumnSpacing="16">
                                 <StackPanel Spacing="3">
                                     <TextBlock Text="{loc:AppLangResource AiEndpoint}" Classes="setting-title" />
                                     <TextBlock Text="{Binding Ai.EndpointDescription}"
@@ -554,7 +598,7 @@
 
                             <Border Classes="settings-divider" />
 
-                            <Grid ColumnDefinitions="*,236" ColumnSpacing="16">
+                            <Grid ColumnDefinitions="*,320" ColumnSpacing="16">
                                 <StackPanel Spacing="3">
                                     <TextBlock Text="{loc:AppLangResource ApiKey}" Classes="setting-title" />
                                     <TextBlock Text="{loc:AppLangResource ApiKeyDescription}"
@@ -570,7 +614,7 @@
 
                             <Border Classes="settings-divider" />
 
-                            <Grid ColumnDefinitions="*,236" ColumnSpacing="16">
+                            <Grid ColumnDefinitions="*,320" ColumnSpacing="16">
                                 <TextBlock Text="{loc:AppLangResource AiProtocol}" Classes="setting-title" VerticalAlignment="Center" />
                                 <arc:Select Classes="field-value" Grid.Column="1" Size="Small" SelectedValue="{Binding Ai.Protocol, Mode=TwoWay}" AutomationProperties.Name="{loc:AppLangResource AiProtocol}">
                                     <arc:SelectItem Content="Chat Completions" Value="{x:Static models:AiProtocol.ChatCompletions}" />
@@ -579,9 +623,9 @@
                                 </arc:Select>
                             </Grid>
 
-                            <Border Classes="settings-divider" />
+                            <Border Classes="settings-divider" IsVisible="{Binding !Ai.Items.Count}" />
 
-                            <Grid ColumnDefinitions="*,200,28" ColumnSpacing="8">
+                            <Grid IsVisible="{Binding !Ai.Items.Count}" ColumnDefinitions="*,320" ColumnSpacing="8">
                                 <StackPanel Spacing="3">
                                     <TextBlock Text="{loc:AppLangResource AiModel}" Classes="setting-title" />
                                     <TextBlock Text="{loc:AppLangResource AiModelDescription}"
@@ -592,7 +636,7 @@
                                            IsLabelVisible="False"
                                            Size="Small"
                                            Text="{Binding Ai.Model}"
-                                           Placeholder="{loc:AppLangResource AiModelExample}"
+                                           Placeholder="{Binding Ai.Selected.ModelId, TargetNullValue={loc:AppLangResource AiModelExample}}"
                                            VerticalAlignment="Center">
                                     <arc:Input.Suffix>
                                         <arc:Button x:Name="ModelDirectoryButton" Variant="Ghost" Size="Small" Padding="4,0"
@@ -604,11 +648,6 @@
                                         </arc:Button>
                                     </arc:Input.Suffix>
                                 </arc:Input>
-                                <arc:Button Grid.Column="2" Variant="Secondary" Size="Small" Padding="0" Width="28"
-                                            Command="{Binding Ai.AddModelCommand}" VerticalAlignment="Center"
-                                            AutomationProperties.Name="{loc:AppLangResource CatalogAddModel}" ToolTip.Tip="{loc:AppLangResource CatalogAddModel}">
-                                    <lucide:LucideIcon Kind="Plus" Size="15" />
-                                </arc:Button>
                                 <Popup x:Name="ModelMenu" PlacementTarget="{Binding #ModelInput}"
                                        Placement="BottomEdgeAlignedRight" VerticalOffset="4" IsLightDismissEnabled="True">
                                     <Border Width="{Binding #ModelInput.Bounds.Width}" Padding="4"
@@ -625,9 +664,9 @@
                                                     </ItemsPanelTemplate>
                                                 </ListBox.ItemsPanel>
                                                 <ListBox.ItemTemplate>
-                                                    <DataTemplate x:DataType="x:String">
+                                                    <DataTemplate x:DataType="models:AiModelProfile">
                                                         <Border Background="Transparent" Padding="7,4" Tapped="OnModelTapped">
-                                                            <TextBlock Text="{Binding}" ToolTip.Tip="{Binding}" TextTrimming="CharacterEllipsis"
+                                                            <TextBlock Text="{Binding ModelId}" ToolTip.Tip="{Binding DisplayName}" TextTrimming="CharacterEllipsis"
                                                                        FontSize="{arc:ArcDesignTokenResource TypeBase}" />
                                                         </Border>
                                                     </DataTemplate>
@@ -639,63 +678,6 @@
                                     </Border>
                                 </Popup>
                             </Grid>
-                        </StackPanel>
-                    </Border>
-
-                    <Border Classes="settings-card" IsVisible="{Binding !!Ai.Items.Count}">
-                        <StackPanel Spacing="9">
-                            <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4">
-                                <TextBlock Text="{loc:AppLangResource CatalogModels}" VerticalAlignment="Center" Classes="setting-title" />
-                                <arc:Button Grid.Column="1" Size="Small" Variant="Ghost" Padding="0" Width="{arc:ArcDesignTokenResource ControlSizeSM}"
-                                            Command="{Binding Ai.MoveUpCommand}" IsEnabled="{Binding Ai.CanMoveUp}"
-                                            AutomationProperties.Name="{loc:AppLangResource SlashUp}" ToolTip.Tip="{loc:AppLangResource SlashUp}">
-                                    <lucide:LucideIcon Kind="ChevronUp" Size="16" />
-                                </arc:Button>
-                                <arc:Button Grid.Column="2" Size="Small" Variant="Ghost" Padding="0" Width="{arc:ArcDesignTokenResource ControlSizeSM}"
-                                            Command="{Binding Ai.MoveDownCommand}" IsEnabled="{Binding Ai.CanMoveDown}"
-                                            AutomationProperties.Name="{loc:AppLangResource SlashDown}" ToolTip.Tip="{loc:AppLangResource SlashDown}">
-                                    <lucide:LucideIcon Kind="ChevronDown" Size="16" />
-                                </arc:Button>
-                                <arc:Button Grid.Column="3" Variant="Ghost" Size="Small" Content="{loc:AppLangResource Delete}"
-                                            Command="{Binding Ai.RemoveModelCommand}" IsEnabled="{Binding !!Ai.Selected}" />
-                            </Grid>
-                            <ListBox Classes="catalog-list" MaxHeight="164" x:Name="ServiceModels" SelectionMode="AlwaysSelected"
-                                     ItemsSource="{Binding Ai.Items}" SelectedItem="{Binding Ai.Selected, Mode=TwoWay}">
-                                <ListBox.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <VirtualizingStackPanel />
-                                    </ItemsPanelTemplate>
-                                </ListBox.ItemsPanel>
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:AiModelDraft">
-                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5" Margin="7,6">
-                                            <TextBlock Text="{Binding ModelId}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ModelId}"
-                                                       FontFamily="{arc:ArcDesignTokenResource MonoFontFamily}" VerticalAlignment="Center" />
-                                            <lucide:LucideIcon Grid.Column="1" Kind="CircleOff" IsVisible="{Binding !Enabled}" Size="14" VerticalAlignment="Center" />
-                                            <lucide:LucideIcon Grid.Column="2" Kind="Star" IsVisible="{Binding Favorite}" Size="14" VerticalAlignment="Center" />
-                                        </Grid>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
-                            <Border Classes="settings-divider" />
-                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-                                <arc:Input Label="{loc:AppLangResource CatalogAlias}" Size="Small" Text="{Binding Ai.Selected.Alias, Mode=TwoWay}"
-                                           Classes="field-value" IsLabelVisible="False" Placeholder="{loc:AppLangResource CatalogAlias}" />
-                                <arc:Switch Grid.Column="1" Content="{loc:AppLangResource CatalogFavorite}" VerticalAlignment="Center"
-                                            IsChecked="{Binding Ai.Selected.Favorite, Mode=TwoWay}" />
-                                <arc:Switch Grid.Column="2" Content="{loc:AppLangResource SlashEnabled}" VerticalAlignment="Center"
-                                            IsChecked="{Binding Ai.Selected.Enabled, Mode=TwoWay}" />
-                            </Grid>
-                            <arc:Button Command="{Binding Ai.ToggleCapabilitiesCommand}" Variant="Ghost" Size="Small" HorizontalAlignment="Left">
-                                <StackPanel Orientation="Horizontal" Spacing="4">
-                                    <TextBlock Text="{loc:AppLangResource CatalogCapabilities}" VerticalAlignment="Center" />
-                                    <lucide:LucideIcon Kind="ChevronDown" Size="14" IsVisible="{Binding !Ai.ShowCapabilities}" VerticalAlignment="Center" />
-                                    <lucide:LucideIcon Kind="ChevronUp" Size="14" IsVisible="{Binding Ai.ShowCapabilities}" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </arc:Button>
-                            <StackPanel IsVisible="{Binding Ai.ShowCapabilities}">
-                                <views:AiCapabilitiesView DataContext="{Binding Ai}" />
-                            </StackPanel>
                         </StackPanel>
                     </Border>
                 </StackPanel>

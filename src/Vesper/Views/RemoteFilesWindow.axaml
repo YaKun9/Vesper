@@ -177,6 +177,25 @@
                               IsReadOnly="{Binding IsExpired}" AutomationProperties.Name="{Binding DocumentPath}" />
             </Panel>
         </Grid>
+        <arc:Dialog x:Name="RecipientDialog" Title="{loc:AppLangResource FilesAnalysisRecipient}">
+            <ItemsControl x:Name="Recipients">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="services:ConversationTarget">
+                        <arc:Button arc:Dialog.Result="{Binding}" Height="NaN" Margin="0,2" Padding="10,8"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="{Binding Owner.Title}" TextTrimming="CharacterEllipsis" FontWeight="Medium" />
+                                <TextBlock Classes="hint" Text="{Binding Owner.ModelLabel}" />
+                                <TextBlock Classes="hint" Text="{Binding Owner.Targets.Summary}" />
+                            </StackPanel>
+                        </arc:Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <arc:Dialog.Actions>
+                <arc:Button Content="{loc:AppLangResource Cancel}" arc:Dialog.Result="{x:False}" />
+            </arc:Dialog.Actions>
+        </arc:Dialog>
         <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" MinHeight="28">
             <TextBlock Classes="hint" Text="{Binding CountLabel}" IsVisible="{Binding !IsEditing}" />
             <TextBlock Grid.Column="1" Classes="hint" Classes.error="{Binding HasError}" Text="{Binding Status}" ToolTip.Tip="{Binding Status}" />

@@ -72,7 +72,7 @@ internal static class CommandManifest
                 "Ports" => AppLangResourceKind.SlashPortsPrompt,
                 "Disk" => AppLangResourceKind.SlashDiskPrompt,
                 "Docker" => AppLangResourceKind.SlashDockerPrompt,
-                "ClearChat" => null,
+                "ClearChat" or "Migration" => null,
                 _ => throw new InvalidDataException($"Unknown built-in handler {item.Handler}."),
             };
             var signature = item.Handler switch
@@ -81,11 +81,17 @@ internal static class CommandManifest
                 "ServiceDiagnosis" => item.Parameters is [{ Name: "unit", Type: "ServiceUnit", Required: true }],
                 _ => item.Parameters.Length == 0,
             };
-            if (!signature || item.AllowNotes != prompt.HasValue || !item.Execution.EqualsOrdinal(prompt.HasValue ? "Model" : "ClearChat"))
+            var execution = item.Handler switch
+            {
+                "ClearChat" => AgentSlashExecution.ClearChat,
+                "Migration" => AgentSlashExecution.Migration,
+                _ => AgentSlashExecution.Model,
+            };
+            if (!signature || item.AllowNotes != prompt.HasValue || !item.Execution.EqualsOrdinal(execution.ToString()))
             {
                 throw new InvalidDataException($"Unexpected signature for {item.Id}.");
             }
-            result[index] = new AgentSlashCommand(item.Id, item.Name, icon, category, item.Aliases, Resource(item.Description), Resource(item.Keywords), item.Parameters.Length == 0 ? null : Resource(item.Parameters[0].Hint), prompt);
+            result[index] = new AgentSlashCommand(item.Id, item.Name, icon, category, item.Aliases, Resource(item.Description), Resource(item.Keywords), item.Parameters.Length == 0 ? null : Resource(item.Parameters[0].Hint), prompt, execution);
         }
         foreach (var id in new[] { "diagnose", "health", "clear" })
         {

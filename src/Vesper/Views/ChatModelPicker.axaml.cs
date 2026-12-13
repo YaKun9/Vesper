@@ -36,14 +36,7 @@ public partial class ChatModelPicker : UserControl
 
     private MainViewModel Main => (MainViewModel)DataContext!;
 
-    private static Effort ToEffort(string level) => new(level, AppLangResources.Get(level switch
-    {
-        "low" => ChatReasoningLow,
-        "medium" => ChatReasoningMedium,
-        "high" => ChatReasoningHigh,
-        "xhigh" => ChatReasoningXHigh,
-        _ => throw new ArgumentOutOfRangeException(nameof(level)),
-    }));
+    private static Effort ToEffort(string level) => new(level, AiReasoning.Label(level));
 
     private void OnChoose(object? sender, RoutedEventArgs e)
     {
@@ -103,8 +96,11 @@ public partial class ChatModelPicker : UserControl
             return;
         }
         var query = Search.Text?.Trim() ?? string.Empty;
-        var rows = query.IsEmpty() ? _options : [.. _options.Where(row => row.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-            row.Detail.Contains(query, StringComparison.OrdinalIgnoreCase))];
+        var rows = _options;
+        if (query.IsNotEmpty())
+        {
+            rows = [.. _options.Where(row => row.Name.ContainsIgnoreCase(query) || row.Detail.ContainsIgnoreCase(query))];
+        }
         Choices.ItemsSource = rows;
         NoResults.IsVisible = rows.Length == 0;
         if (rows.Length != 0)

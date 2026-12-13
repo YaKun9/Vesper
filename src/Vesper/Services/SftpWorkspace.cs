@@ -306,8 +306,7 @@ internal sealed class SftpWorkspace(SshTransport.FileChannel channel, string hom
         await channel.SetPermissionsAsync(temporary, short.Parse(original.Entry.Permissions, CultureInfo.InvariantCulture), original.Entry, ct);
         // POSIX 重命名保留临时文件的内容和属性。先回读核对，提交成功后只用替换路径的快照，不再发起可取消的读取。
         var saved = await ReadTextAsync(temporary, ct, (text, buffer));
-        if (saved.HasBom != original.HasBom || saved.Entry.Permissions != original.Entry.Permissions
-            || saved.Entry.Owner != original.Entry.Owner || saved.Entry.Group != original.Entry.Group)
+        if (saved.HasBom != original.HasBom || saved.Entry.Permissions != original.Entry.Permissions || saved.Entry.Owner != original.Entry.Owner || saved.Entry.Group != original.Entry.Group)
         {
             throw new RemoteFileException(RemoteFileFailure.Changed);
         }

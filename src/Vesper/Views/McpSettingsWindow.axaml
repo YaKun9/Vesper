@@ -1,0 +1,203 @@
+<arc:ArcWindow xmlns="https://github.com/avaloniaui"
+               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+               xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+               xmlns:lucide="https://github.com/AIDotNet/TKCode.Arc/lucide"
+               xmlns:loc="using:Vesper.Localization"
+               xmlns:vm="using:Vesper.ViewModels"
+               xmlns:services="using:Vesper.Services"
+               x:Class="Vesper.Views.McpSettingsWindow"
+               x:DataType="vm:McpSettingsViewModel"
+               Title="{loc:AppLangResource McpTitle}"
+               Width="760" Height="570" MinWidth="660" MinHeight="465"
+               CanMinimize="False" UnavailableCaptionButtons="Hide" WindowStartupLocation="CenterOwner">
+    <arc:ArcWindow.Styles>
+        <Style Selector="TextBlock.mcp-note">
+            <Setter Property="FontSize" Value="{arc:ArcDesignTokenResource TypeSM}" />
+            <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource TextSecondary}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="Border.mcp-card">
+            <Setter Property="Padding" Value="12" />
+            <Setter Property="CornerRadius" Value="{arc:ArcDesignTokenResource RadiusPanel}" />
+            <Setter Property="Background" Value="{arc:ArcDesignTokenResource Surface}" />
+            <Setter Property="BorderBrush" Value="{arc:ArcDesignTokenResource BorderSubtle}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="ListBox.catalog-list">
+            <Setter Property="Template">
+                <ControlTemplate TargetType="ListBox">
+                    <ScrollViewer Name="PART_ScrollViewer" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+                    </ScrollViewer>
+                </ControlTemplate>
+            </Setter>
+            <Setter Property="ItemContainerTheme">
+                <ControlTheme TargetType="ListBoxItem">
+                    <Setter Property="Background" Value="Transparent" />
+                    <Setter Property="Template">
+                        <ControlTemplate>
+                            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              Background="{TemplateBinding Background}"
+                                              CornerRadius="{arc:ArcDesignTokenResource RadiusControl}" />
+                        </ControlTemplate>
+                    </Setter>
+                    <Style Selector="^:pointerover">
+                        <Setter Property="Background" Value="{arc:ArcDesignTokenResource SurfaceMuted}" />
+                    </Style>
+                    <Style Selector="^:selected">
+                        <Setter Property="Background" Value="{arc:ArcDesignTokenResource AccentSubtle}" />
+                    </Style>
+                </ControlTheme>
+            </Setter>
+        </Style>
+    </arc:ArcWindow.Styles>
+    <Grid Margin="16" ColumnDefinitions="184,1,*" ColumnSpacing="14" IsEnabled="{Binding !Saving}">
+        <Grid RowDefinitions="Auto,*" RowSpacing="10" IsEnabled="{Binding !Editing}">
+            <arc:Button Size="Small" Variant="Secondary" HorizontalAlignment="Stretch" Click="OnAdd">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <lucide:LucideIcon Kind="Plus" Size="14" VerticalAlignment="Center" />
+                    <TextBlock Text="{loc:AppLangResource McpAdd}" />
+                </StackPanel>
+            </arc:Button>
+            <ListBox Grid.Row="1" x:Name="DirectoryList" Classes="catalog-list" ItemsSource="{Binding Servers}"
+                     SelectedItem="{Binding Selected, Mode=TwoWay}" AutomationProperties.Name="{loc:AppLangResource McpTitle}">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="services:McpServer">
+                        <StackPanel Margin="8,7" Spacing="3">
+                            <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Classes="mcp-note" Text="{Binding Status}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Grid>
+        <Border Grid.Column="1" Background="{arc:ArcDesignTokenResource BorderSubtle}" />
+        <Grid Grid.Column="2" RowDefinitions="*,Auto" RowSpacing="8">
+            <Grid IsVisible="{Binding !Editing}">
+                <Grid RowDefinitions="Auto,Auto,*" IsVisible="{Binding HasServer}" RowSpacing="10">
+                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4">
+                        <TextBlock Text="{Binding Selected.Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                   FontSize="{arc:ArcDesignTokenResource TypeLG}" FontWeight="Medium" />
+                        <arc:Button Grid.Column="1" Size="Small" Variant="Ghost" Content="{loc:AppLangResource McpEdit}" Click="OnEdit" />
+                        <arc:Button Grid.Column="2" Size="Small" Variant="Secondary" Content="{loc:AppLangResource McpEnable}"
+                                    IsVisible="{Binding !Selected.Enabled}" Click="OnToggle" />
+                        <arc:Button Grid.Column="2" Size="Small" Variant="Secondary" Content="{loc:AppLangResource McpDisable}"
+                                    IsVisible="{Binding Selected.Enabled}" Click="OnToggle" />
+                        <arc:Button Grid.Column="3" Size="Small" Variant="Ghost" Foreground="{arc:ArcDesignTokenResource Danger}"
+                                    Content="{loc:AppLangResource Delete}" Click="OnDelete" />
+                    </Grid>
+                    <Border Classes="mcp-card" Grid.Row="1">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="{Binding Selected.Destination}" TextWrapping="Wrap" MaxLines="3"
+                                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Selected.Destination}" />
+                            <TextBlock Classes="mcp-note" Text="{loc:AppLangResource McpDisabledHint}" IsVisible="{Binding !Selected.Enabled}" />
+                            <TextBlock Text="{Binding Selected.Error}" Foreground="{arc:ArcDesignTokenResource Danger}" TextWrapping="Wrap"
+                                       IsVisible="{Binding Selected.Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            <WrapPanel ItemSpacing="6" LineSpacing="6">
+                                <arc:Button x:Name="ConnectButton" IsVisible="{Binding Selected.CanConnect}" Content="{loc:AppLangResource McpConnect}"
+                                            Size="Small" Variant="Primary" Click="OnConnect" />
+                                <arc:Button Content="{loc:AppLangResource McpRefresh}" IsVisible="{Binding Selected.CanRefresh}"
+                                            Size="Small" Variant="Secondary" Click="OnRefresh" />
+                                <arc:Button Content="{loc:AppLangResource McpDisconnect}" IsVisible="{Binding Selected.CanDisconnect}"
+                                            Size="Small" Variant="Ghost" Click="OnDisconnect" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                    <Grid Grid.Row="2" RowDefinitions="Auto,*" RowSpacing="6" IsVisible="{Binding Selected.Online}">
+                        <TextBlock Classes="mcp-note" Text="{Binding ToolHint}" />
+                        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl ItemsSource="{Binding Tools}" Margin="0,0,7,0">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <VirtualizingStackPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:McpToolChoice">
+                                        <Border Classes="mcp-card" Margin="0,0,0,7">
+                                            <StackPanel Spacing="6">
+                                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                                                    <arc:Checkbox IsChecked="{Binding Allowed, Mode=TwoWay}" IsVisible="{Binding CanSelect}" IsEnabled="{Binding CanChangeAllowed}">
+                                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                                                    </arc:Checkbox>
+                                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" FontWeight="Medium"
+                                                               TextTrimming="CharacterEllipsis" IsVisible="{Binding !CanSelect}" />
+                                                    <TextBlock Grid.Column="1" Classes="mcp-note" Text="{loc:AppLangResource McpRemembered}"
+                                                               IsVisible="{Binding Remembered}" VerticalAlignment="Center" />
+                                                    <arc:Button Grid.Column="2" Variant="Ghost" Size="Small" Click="OnSchema"
+                                                                ToolTip.Tip="{loc:AppLangResource McpInputSchema}"
+                                                                AutomationProperties.Name="{loc:AppLangResource McpInputSchema}">
+                                                        <lucide:LucideIcon Kind="Code" Size="14" />
+                                                    </arc:Button>
+                                                </Grid>
+                                                <TextBlock Classes="mcp-note" Text="{Binding Description}" TextTrimming="CharacterEllipsis"
+                                                           MaxLines="4" ToolTip.Tip="{Binding Description}" />
+                                                <SelectableTextBlock IsVisible="{Binding ShowSchema}" Text="{Binding Schema}"
+                                                                     TextWrapping="Wrap" FontSize="{arc:ArcDesignTokenResource TypeSM}" />
+                                                <arc:Checkbox IsVisible="{Binding Allowed}" IsChecked="{Binding Diagnostics, Mode=TwoWay}" IsEnabled="{Binding CanChangeDiagnostics}">
+                                                    <TextBlock Text="{loc:AppLangResource McpInDiagnostics}" TextWrapping="Wrap" />
+                                                </arc:Checkbox>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
+                </Grid>
+            </Grid>
+            <Grid IsVisible="{Binding Editing}" RowDefinitions="*,Auto" RowSpacing="10">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="12" Margin="0,0,6,0">
+                        <Grid ColumnDefinitions="*,200" ColumnSpacing="10">
+                            <arc:Input x:Name="ServiceName" Label="{loc:AppLangResource McpServerName}" Text="{Binding Editor.Name, Mode=TwoWay}" Size="Small" />
+                            <arc:Select Grid.Column="1" Size="Small" Label="{loc:AppLangResource McpTransport}" SelectedValue="{Binding Editor.Transport, Mode=TwoWay}">
+                                <arc:SelectItem Content="Streamable HTTP" Value="{x:Static services:McpTransportKind.StreamableHttp}" />
+                                <arc:SelectItem Content="stdio" Value="{x:Static services:McpTransportKind.Stdio}" />
+                            </arc:Select>
+                        </Grid>
+                        <StackPanel IsVisible="{Binding !Editor.Local}" Spacing="10">
+                            <arc:Input Size="Small" Label="{loc:AppLangResource McpEndpoint}" Placeholder="https://example.org/mcp"
+                                       Text="{Binding Editor.Endpoint, Mode=TwoWay}" />
+                            <arc:PasswordField Size="Small" Label="{loc:AppLangResource McpBearer}" Text="{Binding Editor.Token, Mode=TwoWay}" />
+                        </StackPanel>
+                        <StackPanel IsVisible="{Binding Editor.Local}" Spacing="10">
+                            <arc:Input Size="Small" Label="{loc:AppLangResource McpProgram}" Text="{Binding Editor.Program, Mode=TwoWay}" />
+                            <arc:Input Size="Small" Label="{loc:AppLangResource McpDirectory}" Text="{Binding Editor.WorkingDirectory, Mode=TwoWay}" />
+                            <arc:Textarea Size="Small" Label="{loc:AppLangResource McpArguments}" IsResizable="False"
+                                          FrameMinHeight="68" FrameHeight="68" Text="{Binding Editor.Arguments, Mode=TwoWay}" />
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="{loc:AppLangResource McpEnvironment}" VerticalAlignment="Center" />
+                                <arc:Button Grid.Column="1" Variant="Secondary" Size="Small" Content="{loc:AppLangResource McpAddVariable}" Click="OnAddVariable" />
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding Editor.Variables}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:McpVariable">
+                                        <Grid ColumnDefinitions="*,*,Auto,Auto" ColumnSpacing="6" Margin="0,0,0,6">
+                                            <arc:Input Size="Small" Label="{loc:AppLangResource McpEnvName}" Text="{Binding Name, Mode=TwoWay}" />
+                                            <arc:PasswordField Grid.Column="1" Size="Small" Label="{loc:AppLangResource McpEnvValue}" Text="{Binding Value, Mode=TwoWay}" />
+                                            <arc:Checkbox Grid.Column="2" Content="{loc:AppLangResource McpEnvSecret}" VerticalAlignment="Bottom" Margin="0,0,0,5" IsChecked="{Binding Secret, Mode=TwoWay}" />
+                                            <arc:Button Grid.Column="3" Variant="Ghost" Size="Small" VerticalAlignment="Bottom"
+                                                        AutomationProperties.Name="{loc:AppLangResource McpRemoveVariable}" Click="OnRemoveVariable">
+                                                <lucide:LucideIcon Kind="X" Size="14" />
+                                            </arc:Button>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                        <arc:Switch Content="{loc:AppLangResource McpEnabled}" IsChecked="{Binding Editor.Enabled, Mode=TwoWay}" />
+                        <TextBlock Classes="mcp-note" Text="{loc:AppLangResource McpSaveBeforeConnect}" />
+                    </StackPanel>
+                </ScrollViewer>
+                <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                    <arc:Button Size="Small" Variant="Secondary" Content="{loc:AppLangResource Cancel}" Click="OnCancel" />
+                    <arc:Button Size="Small" Variant="Primary" Content="{loc:AppLangResource Save}" Click="OnSave" />
+                </StackPanel>
+            </Grid>
+            <TextBlock Grid.Row="1" Text="{Binding Error}" TextWrapping="Wrap" Foreground="{arc:ArcDesignTokenResource Danger}"
+                       IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </Grid>
+    </Grid>
+</arc:ArcWindow>

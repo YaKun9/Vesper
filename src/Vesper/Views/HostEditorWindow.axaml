@@ -177,7 +177,7 @@
                             <lucide:LucideIcon Kind="Ellipsis" Size="16" />
                         </arc:Button>
                     </arc:DropdownMenu.Trigger>
-                    <arc:MenuEntry Header="{loc:AppLangResource Delete}" IsDestructive="True" Icon="{x:Static arc:ArcIcons.Trash2}" />
+                    <arc:MenuEntry Header="{loc:AppLangResource DeleteHost}" IsDestructive="True" Icon="{x:Static arc:ArcIcons.Trash2}" />
                 </arc:DropdownMenu>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
                     <arc:Button Content="{loc:AppLangResource Cancel}" Variant="Ghost" Size="Small"

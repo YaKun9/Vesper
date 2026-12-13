@@ -1,0 +1,30 @@
+<arc:Dialog xmlns="https://github.com/avaloniaui"
+            xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+            xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+            xmlns:loc="using:Vesper.Localization"
+            xmlns:lucide="https://github.com/AIDotNet/TKCode.Arc/lucide"
+            x:Class="Vesper.Views.MigrationDialog"
+            Title="{loc:AppLangResource WorkspaceMigration}" Size="Large">
+    <StackPanel Spacing="14">
+        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="14" RowSpacing="8">
+            <arc:Input x:Name="SourceHost" Label="{loc:AppLangResource WorkspaceMigrationSource}" IsReadOnly="True" Size="Small" />
+            <arc:Input x:Name="DestinationHost" Label="{loc:AppLangResource WorkspaceMigrationDestination}" IsReadOnly="True" Size="Small" Grid.Row="1" />
+            <arc:Button Grid.RowSpan="2" Grid.Column="1" Variant="Ghost" VerticalAlignment="Center" Click="OnSwap"
+                        AutomationProperties.Name="{loc:AppLangResource MigrationSwap}" ToolTip.Tip="{loc:AppLangResource MigrationSwap}">
+                <lucide:LucideIcon Kind="ArrowDownUp" Size="16" />
+            </arc:Button>
+        </Grid>
+        <arc:Textarea x:Name="Scope" Label="{loc:AppLangResource WorkspaceMigrationScope}" FrameHeight="74" FrameMinHeight="60" Size="Small" />
+        <StackPanel x:Name="Checks" Spacing="9">
+            <arc:Checkbox x:Name="Backup" Content="{loc:AppLangResource WorkspaceBackupOk}" />
+            <arc:Checkbox x:Name="Increment" Content="{loc:AppLangResource WorkspaceIncrementOk}" IsEnabled="{Binding #Backup.IsChecked}" />
+        </StackPanel>
+        <TextBlock Text="{loc:AppLangResource WorkspaceRehearsal}" Foreground="{arc:ArcDesignTokenResource TextSecondary}" TextWrapping="Wrap" />
+    </StackPanel>
+    <arc:Dialog.Actions>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+            <arc:Button Variant="Secondary" Content="{loc:AppLangResource Cancel}" arc:Dialog.Result="{x:False}" />
+            <arc:Button x:Name="Apply" Content="{loc:AppLangResource MigrationStart}" arc:Dialog.Result="{x:True}" />
+        </StackPanel>
+    </arc:Dialog.Actions>
+</arc:Dialog>

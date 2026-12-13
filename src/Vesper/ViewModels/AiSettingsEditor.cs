@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Vesper.Localization;
@@ -32,14 +31,40 @@ public sealed partial class AiSettingsEditor : ObservableObject
             }
             Selected = Items.FirstOrDefault();
         }
+        Directory = new AiModelDirectory(this);
     }
 
     public bool IsExisting => _original is not null;
+    public AiModelDirectory Directory { get; }
+    public bool HasEdits => Directory.Changed || Directory.Default != Settings.AppSettings.Current.Ai.DefaultModel || Model.HasValue();
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ServiceState))]
+    public partial bool Connected { get; private set; }
+
+    public bool IsReady => Enabled && ApiKey.HasValue() && AiModelService.TryGetEndpoint(Endpoint.Trim(), out _);
+
+    public string ServiceState
+    {
+        get
+        {
+            if (!Enabled)
+            {
+                return AppLangResources.Get(AppLangResourceKind.CatalogDisabled);
+            }
+            if (!IsReady)
+            {
+                return AppLangResources.Get(AppLangResourceKind.CatalogIncomplete);
+            }
+            return AppLangResources.Get(Connected ? AppLangResourceKind.Connected : AppLangResourceKind.ModelListEnabled);
+        }
+    }
 
     [ObservableProperty]
     public partial string Name { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ServiceState), nameof(IsReady))]
     public partial bool Enabled { get; set; }
 
     [ObservableProperty]
@@ -56,18 +81,12 @@ public sealed partial class AiSettingsEditor : ObservableObject
     public partial string ApiKey { get; set; }
 
     [ObservableProperty]
-    public partial string[] Models { get; private set; } = [];
+    public partial AiModelProfile[] Models { get; private set; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanMoveUp), nameof(CanMoveDown))]
     public partial AiModelDraft? Selected { get; set; }
 
-    [ObservableProperty]
-    public partial bool ShowCapabilities { get; set; }
-
     public ObservableCollection<AiModelDraft> Items { get; } = [];
-    public bool CanMoveUp => Selected is not null && Items.IndexOf(Selected) > 0;
-    public bool CanMoveDown => Selected is not null && Items.IndexOf(Selected) < Items.Count - 1;
 
     public string Status { get => _statusKind is { } kind ? AppLangResources.Get(kind) : field; private set; } = string.Empty;
 
@@ -99,7 +118,6 @@ public sealed partial class AiSettingsEditor : ObservableObject
             if (item.Build() is not { } model)
             {
                 Selected = item;
-                ShowCapabilities = true;
                 SetStatus(AppLangResourceKind.CatalogInvalidLimits);
                 return null;
             }
@@ -128,6 +146,8 @@ public sealed partial class AiSettingsEditor : ObservableObject
 
     internal void RefreshLanguage()
     {
+        Directory.RefreshLanguage();
+        OnPropertyChanged(nameof(ServiceState));
         OnPropertyChanged(nameof(EndpointHint));
         OnPropertyChanged(nameof(EndpointDescription));
         OnPropertyChanged(nameof(Status));
@@ -144,7 +164,6 @@ public sealed partial class AiSettingsEditor : ObservableObject
     {
         FetchModelsCommand.Cancel();
         TestConnectionCommand.Cancel();
-        VerifyCommand.Cancel();
     }
 
     private static string FormatError(AiSettings settings, Exception error)
@@ -168,36 +187,22 @@ public sealed partial class AiSettingsEditor : ObservableObject
         SetStatus(null);
     }
 
-    partial void OnSelectedChanged(AiModelDraft? oldValue, AiModelDraft? newValue)
+    partial void OnSelectedChanged(AiModelDraft? value)
     {
-        if (oldValue is not null)
-        {
-            oldValue.PropertyChanged -= OnModelEdited;
-        }
-        newValue?.PropertyChanged += OnModelEdited;
         TestConnectionCommand.Cancel();
-        VerifyCommand.Cancel();
         SetStatus(null);
-    }
-
-    private void OnModelEdited(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName is nameof(AiModelDraft.Images) or nameof(AiModelDraft.Tools) or nameof(AiModelDraft.Streaming)
-            or nameof(AiModelDraft.SelectedEffort) or nameof(AiModelDraft.SelectedEffortEnabled))
-        {
-            VerifyCommand.Cancel();
-            TestConnectionCommand.Cancel();
-            SetStatus(null);
-        }
     }
 
     private void InvalidateDirectory()
     {
         CancelRequests();
+        Connected = false;
+        OnPropertyChanged(nameof(ServiceState));
+        OnPropertyChanged(nameof(IsReady));
         Models = [];
         foreach (var item in Items)
         {
-            item.ClearVerification();
+            item.ApplyDirectory(null);
         }
         SetStatus(null);
     }
@@ -213,12 +218,12 @@ public sealed partial class AiSettingsEditor : ObservableObject
         var item = Items.FirstOrDefault(i => i.ModelId == model);
         if (item is null)
         {
-            item = new AiModelDraft(new AiModelProfile { ModelId = model });
+            var candidate = Models.FirstOrDefault(option => option.ModelId == model);
+            item = new AiModelDraft(candidate is null ? new AiModelProfile { ModelId = model } : candidate with { Enabled = true });
             Items.Add(item);
         }
         Selected = item;
         Model = string.Empty;
-        RefreshOrder();
     }
 
     [RelayCommand]
@@ -227,7 +232,6 @@ public sealed partial class AiSettingsEditor : ObservableObject
         var index = Items.IndexOf(Selected!);
         Items.RemoveAt(index);
         Selected = Items.Count == 0 ? null : Items[Math.Min(index, Items.Count - 1)];
-        RefreshOrder();
     }
 
     [RelayCommand]
@@ -242,17 +246,7 @@ public sealed partial class AiSettingsEditor : ObservableObject
         var index = Items.IndexOf(item);
         Items.Move(index, index + delta);
         Selected = item;
-        RefreshOrder();
     }
-
-    private void RefreshOrder()
-    {
-        OnPropertyChanged(nameof(CanMoveUp));
-        OnPropertyChanged(nameof(CanMoveDown));
-    }
-
-    [RelayCommand]
-    private void ToggleCapabilities() => ShowCapabilities = !ShowCapabilities;
 
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task FetchModelsAsync(CancellationToken ct)
@@ -263,7 +257,16 @@ public sealed partial class AiSettingsEditor : ObservableObject
         {
             var models = await AiModelService.ListModelsAsync(settings, ct);
             ct.ThrowIfCancellationRequested();
-            Models = [.. models.Where(id => id.HasValue()).Distinct(StringComparer.Ordinal)];
+            Connected = true;
+            var directory = models.ToDictionary(item => item.ModelId, StringComparer.Ordinal);
+            foreach (var item in Items)
+            {
+                if (directory.TryGetValue(item.ModelId, out var profile))
+                {
+                    item.ApplyDirectory(profile);
+                }
+            }
+            Models = models;
             if (Models.Length == 0)
             {
                 SetStatus(AppLangResourceKind.AiNoModels);
@@ -271,6 +274,7 @@ public sealed partial class AiSettingsEditor : ObservableObject
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
+            Connected = false;
             var error = FormatError(settings, ex);
             if (Models.Length != 0)
             {
@@ -287,45 +291,20 @@ public sealed partial class AiSettingsEditor : ObservableObject
     private AiSettings GetSettings(string model) => new() { ServiceId = ServiceId, Protocol = Protocol, Endpoint = Endpoint.Trim(), Model = model.Trim(), ApiKey = ApiKey.Trim() };
 
     [RelayCommand]
-    private Task TestConnectionAsync(CancellationToken ct) => CheckAsync(null, ct);
-
-    [RelayCommand]
-    private Task VerifyAsync(string capability, CancellationToken ct) => CheckAsync(capability, ct);
-
-    private async Task CheckAsync(string? capability, CancellationToken ct)
+    private async Task TestConnectionAsync(CancellationToken ct)
     {
-        var item = Selected;
-        var model = capability is null && Model.HasValue() ? Model.Trim() : item?.ModelId ?? string.Empty;
-        var settings = GetSettings(model);
+        var settings = GetSettings(Model.HasValue() ? Model : Selected?.ModelId ?? string.Empty);
         SetStatus(null);
         try
         {
-            if (capability is null)
-            {
-                VerifyCommand.Cancel();
-                await AiModelService.TestConnectionAsync(settings, ct);
-            }
-            else
-            {
-                TestConnectionCommand.Cancel();
-                if (capability == nameof(AiModelDraft.SelectedEffort))
-                {
-                    settings.ReasoningEffort = item!.SelectedEffort;
-                }
-                await AiModelService.TestCapabilitiesAsync(settings, capability == nameof(AiModelDraft.Images), capability == nameof(AiModelDraft.Tools), ct);
-            }
+            await AiModelService.TestConnectionAsync(settings, ct);
             ct.ThrowIfCancellationRequested();
-            if (item?.ModelId == model)
-            {
-                // 写回验证结果会触发字段变更。只取消用户编辑前的请求，不取消刚完成的检查。
-                item.PropertyChanged -= OnModelEdited;
-                item.MarkVerified(capability ?? nameof(AiModelDraft.Streaming));
-                item.PropertyChanged += OnModelEdited;
-            }
+            Connected = true;
             SetStatus(AppLangResourceKind.AiConnected);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
+            Connected = false;
             SetStatus(null, FormatError(settings, ex));
         }
         catch (Exception) when (ct.IsCancellationRequested)

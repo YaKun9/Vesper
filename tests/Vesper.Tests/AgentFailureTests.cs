@@ -95,7 +95,18 @@ public sealed class AgentFailureTests
         Assert.Null(conversation.PendingApproval);
 
         // 模拟旧 UI 决定重入，单靠对象引用相等无法证明目标仍是原连接。
-        conversation.PendingApproval = pending;
+        using var stale = agent.RentClient(host.Ai);
+        using var turn = new CancellationTokenSource();
+        conversation.Execution.Register(turn);
+        try
+        {
+            Assert.Throws<OperationCanceledException>(() => conversation.Execution.Publish(pending, stale));
+            Assert.Null(conversation.PendingApproval);
+        }
+        finally
+        {
+            conversation.Execution.Unregister(turn);
+        }
         var reply = AgentChatMessage.CreateStreamingAssistant();
         await Assert.ThrowsAsync<InvalidOperationException>(() => agent.ResolveApprovalAsync(conversation, host.Ai, pending, true, reply, TestContext.Current.CancellationToken));
         reply.Complete();

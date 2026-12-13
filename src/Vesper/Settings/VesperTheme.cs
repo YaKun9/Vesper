@@ -23,28 +23,34 @@ internal static class VesperTheme
     {
         var slate = ArcThemePreset.Create("vesper-slate", preset =>
         {
-            preset.ForLight(light => light
-                .Token(nameof(ArcDesignTokenKind.Background), "#EEF3F9")
-                .Token(nameof(ArcDesignTokenKind.Surface), "#FFFFFF")
-                .Token(nameof(ArcDesignTokenKind.SurfaceRaised), "#FFFFFF")
-                .Token(nameof(ArcDesignTokenKind.SurfaceMuted), "#F4F7FB")
-                .Token(nameof(ArcDesignTokenKind.BorderSubtle), "#DCE3EE")
-                .Token(nameof(ArcDesignTokenKind.Border), "#CBD5E1")
-                .Token(nameof(ArcDesignTokenKind.BorderStrong), "#94A3B8")
-                .Token(nameof(ArcDesignTokenKind.Foreground), "#0E1525")
-                .Token(nameof(ArcDesignTokenKind.TextSecondary), "#475569")
-                .Token(nameof(ArcDesignTokenKind.TextMuted), "#5D6D84"));
-            preset.ForDark(dark => dark
-                .Token(nameof(ArcDesignTokenKind.Background), "#090E1A")
-                .Token(nameof(ArcDesignTokenKind.Surface), "#0E1525")
-                .Token(nameof(ArcDesignTokenKind.SurfaceRaised), "#192434")
-                .Token(nameof(ArcDesignTokenKind.SurfaceMuted), "#142031")
-                .Token(nameof(ArcDesignTokenKind.BorderSubtle), "#223247")
-                .Token(nameof(ArcDesignTokenKind.Border), "#30455C")
-                .Token(nameof(ArcDesignTokenKind.BorderStrong), "#48617A")
-                .Token(nameof(ArcDesignTokenKind.Foreground), "#EEF3F9")
-                .Token(nameof(ArcDesignTokenKind.TextSecondary), "#9AB0C1")
-                .Token(nameof(ArcDesignTokenKind.TextMuted), "#7F8FA5"));
+            preset.ForLight(light =>
+            {
+                light
+                    .Token(nameof(ArcDesignTokenKind.Background), "#EEF3F9")
+                    .Token(nameof(ArcDesignTokenKind.Surface), "#FFFFFF")
+                    .Token(nameof(ArcDesignTokenKind.SurfaceRaised), "#FFFFFF")
+                    .Token(nameof(ArcDesignTokenKind.SurfaceMuted), "#F4F7FB")
+                    .Token(nameof(ArcDesignTokenKind.BorderSubtle), "#DCE3EE")
+                    .Token(nameof(ArcDesignTokenKind.Border), "#CBD5E1")
+                    .Token(nameof(ArcDesignTokenKind.BorderStrong), "#94A3B8")
+                    .Token(nameof(ArcDesignTokenKind.Foreground), "#0E1525")
+                    .Token(nameof(ArcDesignTokenKind.TextSecondary), "#475569")
+                    .Token(nameof(ArcDesignTokenKind.TextMuted), "#5D6D84");
+            });
+            preset.ForDark(dark =>
+            {
+                dark
+                    .Token(nameof(ArcDesignTokenKind.Background), "#090E1A")
+                    .Token(nameof(ArcDesignTokenKind.Surface), "#0E1525")
+                    .Token(nameof(ArcDesignTokenKind.SurfaceRaised), "#192434")
+                    .Token(nameof(ArcDesignTokenKind.SurfaceMuted), "#142031")
+                    .Token(nameof(ArcDesignTokenKind.BorderSubtle), "#223247")
+                    .Token(nameof(ArcDesignTokenKind.Border), "#30455C")
+                    .Token(nameof(ArcDesignTokenKind.BorderStrong), "#48617A")
+                    .Token(nameof(ArcDesignTokenKind.Foreground), "#EEF3F9")
+                    .Token(nameof(ArcDesignTokenKind.TextSecondary), "#9AB0C1")
+                    .Token(nameof(ArcDesignTokenKind.TextMuted), "#7F8FA5");
+            });
         });
         theme.Accent(Color.Parse("#3F729B")).Preset(slate);
     }

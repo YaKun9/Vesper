@@ -11,16 +11,40 @@ internal static partial class ReadOnlyChecks
 {
     private static readonly string[] _healthChecks = ["system_overview", "cpu_and_load", "memory_usage", "disk_usage", "failed_services"];
 
-    internal static async Task<string> RunAsync(SessionManager manager, SshSessionService session, AgentChatMessage message, long? connectionId, string kind, string target, CancellationToken ct)
+    internal static string DisplayName(string detail)
+    {
+        var separator = detail.IndexOf(':');
+        var label = (separator < 0 ? detail : detail[..separator]) switch
+        {
+            "system_overview" => AppLangResourceKind.ChatOverview,
+            "cpu_and_load" => AppLangResourceKind.ChatCpu,
+            "memory_usage" => AppLangResourceKind.ChatMemory,
+            "disk_usage" => AppLangResourceKind.ChatDisk,
+            "top_processes" => AppLangResourceKind.ChatProcesses,
+            "listening_ports" => AppLangResourceKind.ChatPorts,
+            "network_interfaces" => AppLangResourceKind.ChatInterfaces,
+            "failed_services" => AppLangResourceKind.ChatFailures,
+            "service_status" => AppLangResourceKind.ChatService,
+            "service_logs" => AppLangResourceKind.ChatServiceLogs,
+            "docker_ps" => AppLangResourceKind.ChatContainers,
+            "kernel_dmesg" => AppLangResourceKind.ChatKernel,
+            _ => AppLangResourceKind.ChatProbe,
+        };
+        var name = AppLangResources.Get(label);
+        return separator < 0 ? name : name + detail[separator..];
+    }
+
+    internal static async Task<string> RunAsync(SessionManager manager, SshSessionService session, AgentChatMessage message, long? connectionId, string kind, string target, CancellationToken ct, Action<bool>? reportSuccess = null)
     {
         if (!TryBuildProbeCommand(kind, target, out var command, out var error))
         {
-            message.RecordToolCall("run_readonly_probe", $"{kind} ({target})", AppLangResources.Get(AppLangResourceKind.ToolRejectedArguments));
+            message.RecordToolCall("run_readonly_probe", $"{kind} ({target})", AppLangResources.Get(AppLangResourceKind.ToolRejectedArguments), session.HostName);
             return error;
         }
 
         var detail = target.IsEmpty() ? kind : $"{kind}: {target}";
         var report = await ExecuteAsync(manager, session, message, connectionId, detail, command, ct);
+        reportSuccess?.Invoke(report.ExitCode == 0);
         if (report.ExitCode is null)
         {
             return report.Error;
@@ -28,10 +52,10 @@ internal static partial class ReadOnlyChecks
         return $"Probe: {detail}\nCommand: {command}\nExitCode: {report.ExitCode}\nSTDOUT:\n{report.Output}\nSTDERR:\n{report.Error}";
     }
 
-    internal static async Task<string> HealthAsync(SessionManager manager, SshSessionService session, AgentChatMessage message, long? connectionId, CancellationToken ct)
+    internal static async Task<string> HealthAsync(SessionManager manager, SshSessionService session, AgentChatMessage message, long? connectionId, CancellationToken ct, Action<bool>? reportSuccess = null)
     {
         ct.ThrowIfCancellationRequested();
-        if (connectionId is null || session.InputConnectionId != connectionId)
+        if (connectionId is null || session.AgentConnectionId != connectionId)
         {
             return AppLangResources.Format(AppLangResourceKind.SessionNotConnected, SensitiveDataRedactor.Redact(session.HostName));
         }
@@ -41,6 +65,11 @@ internal static partial class ReadOnlyChecks
         for (var i = 0; i < reports.Length; i += 2)
         {
             ct.ThrowIfCancellationRequested();
+            if (OpsAgentService.CurrentTurn is { } turn)
+            {
+                await turn.Conversation.Plan.WaitAsync(ct);
+                turn.EnsureCurrent();
+            }
             var first = CheckAsync(i);
             if (i + 1 < reports.Length)
             {
@@ -52,6 +81,7 @@ internal static partial class ReadOnlyChecks
             }
         }
         ct.ThrowIfCancellationRequested();
+        reportSuccess?.Invoke(reports.All(item => item.ExitCode == 0));
         return JsonSerializer.Serialize(reports, ProbeJsonContext.Default.ProbeReportArray);
 
         async Task CheckAsync(int index)
@@ -126,17 +156,18 @@ internal static partial class ReadOnlyChecks
     private static async Task<ProbeReport> ExecuteAsync(SessionManager manager, SshSessionService session, AgentChatMessage message, long? connectionId, string detail, string command, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        if (connectionId is not { } id || id != session.InputConnectionId)
+        if (connectionId is not { } id || id != session.AgentConnectionId)
         {
             return new ProbeReport(detail, null, string.Empty, AppLangResources.Format(AppLangResourceKind.SessionNotConnected, SensitiveDataRedactor.Redact(session.HostName)), 0);
         }
-        var trace = message.RecordToolCall("run_readonly_probe", detail);
+        var trace = message.RecordToolCall("run_readonly_probe", detail, host: session.HostName);
         var start = Stopwatch.GetTimestamp();
         try
         {
             ct.ThrowIfCancellationRequested();
             manager.AppendLog(session.HostName, AppLangResources.Format(AppLangResourceKind.ReadOnlyProbeLog, detail, command), LogLevel.Agent);
             var (exitCode, stdout, stderr) = await session.ExecuteRemoteCommandAsync(id, command, ct);
+            trace.Checked = exitCode == 0;
             trace.Status = AppLangResources.Format(AppLangResourceKind.ToolExitCode, exitCode);
             return new ProbeReport(detail, exitCode, stdout, stderr, (long)Stopwatch.GetElapsedTime(start).TotalMilliseconds);
         }

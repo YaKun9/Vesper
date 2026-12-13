@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Vesper.Models;
+using Vesper.Skills;
 
 namespace Vesper.Services;
 
@@ -14,7 +15,12 @@ internal enum HistoryState
 }
 
 // 索引仅记录可恢复的选择。Running 和 Prepared 供界面标为中断、待核实，不能据此重建执行上下文。
-internal sealed record HistorySummary(Guid Id, string Title, DateTimeOffset UpdatedUtc, bool Archived, bool Pinned, string? HostId, Guid? ServiceId, string? ModelId, string? Reasoning, HistoryState State, bool Named = false);
+internal sealed record HistorySummary(Guid Id, string Title, DateTimeOffset UpdatedUtc, bool Archived, bool Pinned, Guid? ServiceId, string? ModelId, string? Reasoning, HistoryState State, bool Named = false, SavedTarget[]? Targets = null, SkillPreferences? Skills = null, McpToolRef[]? McpTools = null)
+{
+    // 只在升级首版单目标索引时读取。新索引省略此字段，不能将它列为必需的构造参数。
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? HostId { get; init; }
+}
 
 // 只接收已完成的显示文字和独立的操作摘要，绝不序列化气泡、工具参数、审批对象、模型配置或附件。
 internal sealed record HistoryEntry(Guid Id, DateTimeOffset CreatedUtc, AgentMessageRole Role, string Text, bool HasImages, string? HostId, Guid? ServiceId, string? ModelId);

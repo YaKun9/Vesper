@@ -18,5 +18,25 @@
         <Style Selector=":is(TemplatedControl).technical-value">
             <Setter Property="FontFamily" Value="{arc:ArcDesignTokenResource MonoFontFamily}" />
         </Style>
+        <!-- 选择器在有限宽度内排列内容，让长名称省略，并为图标和下拉箭头留出位置。 -->
+        <Style Selector="Button.picker-button">
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource Foreground}" />
+            <Setter Property="Padding" Value="5,0" />
+            <Setter Property="Template">
+                <ControlTemplate TargetType="Button">
+                    <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"
+                            CornerRadius="{arc:ArcDesignTokenResource RadiusControl}">
+                        <ContentPresenter Content="{TemplateBinding Content}" VerticalContentAlignment="Center"
+                                          HorizontalContentAlignment="Stretch" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Button.picker-button:pointerover, Button.picker-button:focus-visible">
+            <Setter Property="Background" Value="{arc:ArcDesignTokenResource SurfaceMuted}" />
+        </Style>
     </Application.Styles>
 </Application>

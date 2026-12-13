@@ -1,5 +1,7 @@
+using Vesper.Localization;
 using Vesper.Models;
 using Vesper.Services;
+using Vesper.Settings;
 using Vesper.ViewModels;
 
 namespace Vesper.Tests;
@@ -75,12 +77,14 @@ public sealed class SessionApprovalTests
         await origin.ConnectAsync(first);
         var second = manager.CreateSession(other.Profile, activate: false);
         await other.ConnectAsync(second);
+        origin.Ai.Model = "multiline";
         var pending = await RequestApprovalAsync(agent, firstChat, origin.Ai);
-
-        firstChat.PendingApproval = pending with { CommandPreview = "forbidden\n" };
+        Assert.Contains('\n', pending.CommandPreview);
         Assert.False(firstChat.CanInjectPendingApproval);
         viewModel.InjectPendingToTerminalCommand.Execute(null);
-        firstChat.PendingApproval = pending;
+        firstChat.ResetChat();
+        origin.Ai.Model = "local";
+        await RequestApprovalAsync(agent, firstChat, origin.Ai);
         Assert.True(firstChat.CanInjectPendingApproval);
         viewModel.InjectPendingToTerminalCommand.Execute(null);
 
@@ -95,6 +99,102 @@ public sealed class SessionApprovalTests
         Assert.Equal("marker", other.Input);
         Assert.Empty(origin.Commands);
         Assert.Empty(other.Commands);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("disconnect")]
+    [InlineData("takeover")]
+    [InlineData("close")]
+    [InlineData("downgrade")]
+    public async Task UnselectedHostCannotInterruptAnApproval(string reason)
+    {
+        await using var origin = await LoopbackHost.StartAsync();
+        await using var other = await LoopbackHost.StartAsync();
+        using var manager = new SessionManager();
+        var agent = new OpsAgentService(manager);
+        var first = manager.CreateSession(origin.Profile);
+        var second = manager.CreateSession(other.Profile, activate: false);
+        await origin.ConnectAsync(first);
+        await other.ConnectAsync(second);
+        var previous = AppSettings.Current.Ai;
+        try
+        {
+            AppSettings.Current.Ai = AiCatalog.FromSettings(origin.Ai);
+            var chat = manager.Conversations.For(first);
+            chat.Targets.Add(second);
+            var inactive = chat.Targets.Items[1];
+            var grant = Assert.IsType<FullAccessRequest>(manager.Conversations.CaptureFullAccess(inactive));
+            Assert.True(manager.TryGrantFullAccess(grant));
+            inactive.IsSelected = false;
+            var pending = await RequestApprovalAsync(agent, chat, origin.Ai);
+            var originalSession = chat.AgentSession;
+            var revision = chat.Revision;
+            switch (reason)
+            {
+                case "disconnect":
+                    second.Disconnect();
+                    break;
+                case "takeover":
+                    manager.Conversations.SetManual(second, true);
+                    break;
+                case "close":
+                    manager.CloseSession(second);
+                    break;
+                case "downgrade":
+                    Assert.True(chat.TrySetAgentAccess(inactive, AgentAccessMode.ReadOnly));
+                    break;
+            }
+
+            Assert.True(inactive.Released || !inactive.IsFull);
+            Assert.Same(pending, chat.PendingApproval);
+            Assert.Same(originalSession, chat.AgentSession);
+            Assert.Equal(revision, chat.Revision);
+            Assert.False(chat.Plan.Paused);
+            var reply = AgentChatMessage.CreateStreamingAssistant();
+            await agent.ResolveApprovalAsync(chat, origin.Ai, pending, true, reply, TestContext.Current.CancellationToken);
+            reply.Complete();
+            Assert.Equal("printf vesper-test\n", origin.Commands);
+            Assert.Empty(other.Commands);
+        }
+        finally
+        {
+            AppSettings.Current.Ai = previous;
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task RejectAtRequestLimitRecordsTheDecisionAndReleasesTheClient()
+    {
+        await using var host = await LoopbackHost.StartAsync();
+        using var manager = new SessionManager();
+        var agent = new OpsAgentService(manager);
+        var session = manager.CreateSession(host.Profile);
+        await host.ConnectAsync(session);
+        var chat = manager.Conversations.For(session);
+        var pending = await RequestApprovalAsync(agent, chat, host.Ai);
+        var lease = agent.RentClient(host.Ai);
+        var client = lease.Client;
+        lease.Dispose();
+        // 首次提问占一次请求。拒绝仍须记账，续接不能越过第 48 次请求。
+        for (var i = 1; i < 48; i++)
+        {
+            chat.Plan.Request();
+        }
+
+        var reply = AgentChatMessage.CreateStreamingAssistant();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => agent.ResolveApprovalAsync(chat, host.Ai, pending, false, reply, TestContext.Current.CancellationToken));
+        reply.Complete();
+        Assert.Null(chat.PendingApproval);
+        Assert.Empty(host.Commands);
+        Assert.Contains(AppLangResources.Get(AppLangResourceKind.WorkspaceRejected), Assert.Single(chat.Plan.Evidence).Result);
+
+        // 填满空闲池后，已拒绝的回合不能再占用活动租约。
+        for (var i = 0; i < 4; i++)
+        {
+            using var replacement = agent.RentClient(new AiSettings { Model = $"other-{i}", Endpoint = host.Ai.Endpoint, ApiKey = host.Ai.ApiKey });
+        }
+        using var next = agent.RentClient(host.Ai);
+        Assert.NotSame(client, next.Client);
     }
 
     private static async Task<PendingApprovalItem> RequestApprovalAsync(OpsAgentService agent, AgentConversation conversation, AiSettings ai)

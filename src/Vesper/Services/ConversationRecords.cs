@@ -21,6 +21,8 @@ public sealed partial class ConversationRecords : ObservableObject
         _owner = owner;
         _history = history;
         _state = history?.Snapshot?.State ?? HistoryState.Idle;
+        // 重启后没有在途调用。保留未核实标志，后续普通问答不能覆盖缺失的执行回执。
+        _unknown = _state == HistoryState.Prepared;
         Remaining = history?.Count ?? 0;
         Updated = history?.Snapshot?.UpdatedUtc ?? DateTimeOffset.UtcNow;
     }
@@ -144,12 +146,13 @@ public sealed partial class ConversationRecords : ObservableObject
         _state = HistoryState.Running;
         if (question is not null)
         {
-            Identify(question);
-            if (!_owner.Named && !_owner.HasChatMessages && question.Text.HasValue())
+            // 连接中的问题已提前显示。首次真正交付的问题才参与命名和保存。
+            if (!_owner.Named && question.Text.HasValue() && !_owner.ChatMessages.Any(item => item.IsUser && item.Transferable))
             {
                 var title = SensitiveDataRedactor.Redact(question.Text).Split('\n', 2)[0].Trim();
                 _owner.Title = title.Length > 42 ? string.Concat(title.AsSpan(0, 42), "…") : title;
             }
+            Identify(question);
         }
         if (_history is { } history)
         {
@@ -190,7 +193,7 @@ public sealed partial class ConversationRecords : ObservableObject
         }
     }
 
-    internal async Task ExecutionFinishedAsync(string status, bool submitted, bool completed)
+    internal async Task ExecutionFinishedAsync(string status, bool submitted, bool completed, string? hostId = null)
     {
         if (_history is not { } history || _prepared == 0)
         {
@@ -199,7 +202,7 @@ public sealed partial class ConversationRecords : ObservableObject
         _prepared--;
         _unknown |= submitted && !completed;
         var summary = Summary();
-        var entry = new HistoryEntry(Guid.NewGuid(), DateTimeOffset.UtcNow, AgentMessageRole.Notice, status, false, summary.HostId, summary.ServiceId, summary.ModelId);
+        var entry = new HistoryEntry(Guid.NewGuid(), DateTimeOffset.UtcNow, AgentMessageRole.Notice, status, false, hostId, summary.ServiceId, summary.ModelId);
         try
         {
             await history.SaveAsync(summary, [entry]);
@@ -219,8 +222,10 @@ public sealed partial class ConversationRecords : ObservableObject
         }
     }
 
-    private static HistoryEntry ToEntry(AgentChatMessage message) =>
-        new(message.MessageId, message.CreatedUtc, message.Role, message.Text, message.Images.Count != 0, message.SourceHost, message.SourceModel?.ServiceId, message.SourceModel?.ModelId);
+    private static HistoryEntry ToEntry(AgentChatMessage message)
+    {
+        return new HistoryEntry(message.MessageId, message.CreatedUtc, message.Role, message.Text, message.Images.Count != 0, message.SourceHost, message.SourceModel?.ServiceId, message.SourceModel?.ModelId);
+    }
 
     private void Identify(AgentChatMessage message)
     {
@@ -229,8 +234,11 @@ public sealed partial class ConversationRecords : ObservableObject
         message.Transferable = message.Role != AgentMessageRole.Notice;
     }
 
-    private HistorySummary Summary() => new(_owner.Id, _owner.Title, Updated, _owner.Archived, _owner.Pinned, _owner.HostId,
-        _owner.Model?.ServiceId, _owner.Model?.ModelId, _owner.Reasoning, _prepared > 0 || _unknown ? HistoryState.Prepared : _state, _owner.Named);
+    private HistorySummary Summary()
+    {
+        var state = _prepared > 0 || _unknown ? HistoryState.Prepared : _state;
+        return new HistorySummary(_owner.Id, _owner.Title, Updated, _owner.Archived, _owner.Pinned, _owner.Model?.ServiceId, _owner.Model?.ModelId, _owner.Reasoning, state, _owner.Named, _owner.Targets.References, _owner.Skills.Preferences, _owner.Mcp.References);
+    }
 
     private async void Observe(Task write)
     {

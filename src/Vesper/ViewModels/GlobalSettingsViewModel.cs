@@ -42,8 +42,7 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
         var options = new List<InterfaceFontOption> { new(string.Empty), new("Geist") };
         // Avalonia 12.2.1 也会把字形查找失败的名字加入 SystemFonts。仅向平台核实当前系统字体。
         var preference = _settings.UiFontFamily;
-        options.AddRange(families.Select(name => new InterfaceFontOption(name,
-            !name.EqualsIgnoreCase(preference) || FontManager.Current.SystemFonts.TryGetFamilyTypefaces(name, out _))));
+        options.AddRange(families.Select(name => new InterfaceFontOption(name, !name.EqualsIgnoreCase(preference) || FontManager.Current.SystemFonts.TryGetFamilyTypefaces(name, out _))));
         var selected = options.FirstOrDefault(option => option.Family.EqualsIgnoreCase(preference));
         if (selected is null)
         {

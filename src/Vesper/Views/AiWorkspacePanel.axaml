@@ -1,0 +1,130 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:arc="https://github.com/AIDotNet/TKCode.Arc"
+             xmlns:loc="using:Vesper.Localization"
+             xmlns:lucide="https://github.com/AIDotNet/TKCode.Arc/lucide"
+             xmlns:services="using:Vesper.Services"
+             xmlns:views="using:Vesper.Views"
+             xmlns:vm="using:Vesper.ViewModels"
+             x:Name="WorkspaceRoot"
+             x:DataType="vm:MainViewModel"
+             x:Class="Vesper.Views.AiWorkspacePanel">
+
+    <UserControl.Styles>
+        <Style Selector="Button.nav">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <ControlTemplate TargetType="Button">
+                    <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter Content="{TemplateBinding Content}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Setter Property="Foreground" Value="{arc:ArcDesignTokenResource Foreground}" />
+            <Setter Property="FontWeight" Value="Normal" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="Padding" Value="12,0" />
+        </Style>
+        <Style Selector="Button.nav:pointerover">
+            <Setter Property="Background" Value="{arc:ArcDesignTokenResource Background}" />
+        </Style>
+        <Style Selector="Button.nav.active">
+            <Setter Property="Background" Value="{arc:ArcDesignTokenResource AccentSubtle}" />
+        </Style>
+    </UserControl.Styles>
+    <Grid ColumnDefinitions="Auto,*" Background="{arc:ArcDesignTokenResource Surface}">
+        <Border Width="188" IsVisible="{Binding Workspace.ShowingList}" Background="{arc:ArcDesignTokenResource SurfaceMuted}"
+                BorderBrush="{arc:ArcDesignTokenResource BorderSubtle}" BorderThickness="0,0,1,0" Padding="0,0,0,14">
+            <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
+                <views:VesperBrand Margin="0,-3,0,4" />
+                <Button Grid.Row="1" Classes="nav" Margin="8,0" Click="OnNewChat">
+                    <StackPanel Orientation="Horizontal" Spacing="11" VerticalAlignment="Center">
+                        <lucide:LucideIcon Kind="SquarePen" Size="16" VerticalAlignment="Center" />
+                        <TextBlock Text="{loc:AppLangResource NewConversation}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Panel Grid.Row="2" Margin="8,2,8,10" Height="32">
+                    <Button Classes="nav" Click="OnSearch" IsVisible="{Binding !#SearchRow.IsVisible}">
+                        <StackPanel Orientation="Horizontal" Spacing="11" VerticalAlignment="Center">
+                            <lucide:LucideIcon Kind="Search" Size="16" VerticalAlignment="Center" />
+                            <TextBlock Text="{loc:AppLangResource ConversationSearch}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Grid x:Name="SearchRow" ColumnDefinitions="*,Auto" IsVisible="False">
+                        <arc:Input x:Name="Query" Size="Small" IsLabelVisible="False" Label="{loc:AppLangResource ConversationSearch}"
+                                   Placeholder="{loc:AppLangResource ConversationSearch}" Text="{Binding Workspace.Filter, Mode=TwoWay}" />
+                        <arc:Button Grid.Column="1" Size="Small" Variant="Ghost" Width="24" Padding="0" Click="OnDismiss"
+                                    AutomationProperties.Name="{loc:AppLangResource ComposerClose}">
+                            <lucide:LucideIcon Kind="X" Size="14" />
+                        </arc:Button>
+                    </Grid>
+                </Panel>
+                <Panel Grid.Row="3">
+                    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl ItemsSource="{Binding Workspace.Conversations}" Margin="8,0">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ConversationRow">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Heading}" Foreground="{arc:ArcDesignTokenResource TextSecondary}"
+                                                   Margin="9,10,0,5" FontSize="{arc:ArcDesignTokenResource TypeSM}"
+                                                   IsVisible="{Binding Heading, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                        <Button Classes="nav" Classes.active="{Binding Chat.IsCurrent}" Height="30" Margin="0,0,3,3"
+                                                    Command="{Binding #WorkspaceRoot.DataContext.Workspace.SelectCommand}" CommandParameter="{Binding Chat}"
+                                                    ToolTip.Tip="{Binding Chat.Title}">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                                                <TextBlock Text="{Binding Chat.Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                <lucide:LucideIcon Grid.Column="1" Kind="Clock" Size="13" VerticalAlignment="Center"
+                                                                   Foreground="{arc:ArcDesignTokenResource Warning}" IsVisible="{Binding Chat.HasPendingApproval}" />
+                                            </Grid>
+                                        </Button>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <TextBlock Text="{loc:AppLangResource WorkspaceNoMatch}" FontSize="{arc:ArcDesignTokenResource TypeSM}"
+                               Foreground="{arc:ArcDesignTokenResource TextSecondary}" Margin="18,12,0,0">
+                        <TextBlock.IsVisible>
+                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                <Binding Path="Workspace.Filter" Converter="{x:Static StringConverters.IsNotNullOrEmpty}" />
+                                <Binding Path="!Workspace.Conversations.Length" />
+                            </MultiBinding>
+                        </TextBlock.IsVisible>
+                    </TextBlock>
+                </Panel>
+                <Button Grid.Row="4" Classes="nav" Margin="8,6,8,0" Click="OnSettings">
+                    <StackPanel Orientation="Horizontal" Spacing="11" VerticalAlignment="Center">
+                        <lucide:LucideIcon Kind="Settings" Size="17" VerticalAlignment="Center" />
+                        <TextBlock Text="{loc:AppLangResource Settings}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </Border>
+        <Border Grid.Column="1" Height="1" VerticalAlignment="Top" Background="{arc:ArcDesignTokenResource BorderSubtle}" />
+        <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*" Margin="16,8,16,14" MaxWidth="950">
+            <TextBlock Text="{Binding Workspace.Error}" TextWrapping="Wrap" Foreground="{arc:ArcDesignTokenResource Danger}"
+                       IsVisible="{Binding Workspace.Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <ScrollViewer Grid.Row="1" MaxHeight="210" HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding Conversations.Current.Targets.Items}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="services:ConversationTarget">
+                            <ContentControl Content="{Binding Terminal.HostKeyConfirmation.Request}" IsVisible="{Binding !!Terminal.HostKeyConfirmation.Request}">
+                                <ContentControl.ContentTemplate>
+                                    <DataTemplate><views:HostKeyVerificationView /></DataTemplate>
+                                </ContentControl.ContentTemplate>
+                            </ContentControl>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+            <Border x:Name="WorkspaceChatHost" Grid.Row="2" />
+        </Grid>
+    </Grid>
+</UserControl>
