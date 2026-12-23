@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -17,6 +18,7 @@ public enum SettingsSection
     Terminal,
     Ai,
     Workspace,
+    About,
 }
 
 public sealed record TerminalFontOption(string Family);
@@ -64,11 +66,15 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
         SelectedTerminalFont = selectedFont;
     }
 
+    public static string AppVersion { get; } = typeof(GlobalSettingsViewModel).Assembly
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsAppearance))]
     [NotifyPropertyChangedFor(nameof(ShowsTerminal))]
     [NotifyPropertyChangedFor(nameof(ShowsAi))]
     [NotifyPropertyChangedFor(nameof(ShowsWorkspace))]
+    [NotifyPropertyChangedFor(nameof(ShowsAbout))]
     public partial SettingsSection SelectedSection { get; set; } = SettingsSection.Appearance;
 
     public bool ShowsAppearance => SelectedSection == SettingsSection.Appearance;
@@ -119,6 +125,7 @@ public sealed partial class GlobalSettingsViewModel : ObservableObject
 
     public bool ShowsAi => SelectedSection == SettingsSection.Ai;
     public bool ShowsWorkspace => SelectedSection == SettingsSection.Workspace;
+    public bool ShowsAbout => SelectedSection == SettingsSection.About;
 
     public IReadOnlyList<InterfaceFontOption> InterfaceFontOptions { get; }
     public IReadOnlyList<int> InterfaceFontSizes { get; } = [.. Enumerable.Range(InterfaceTypography.MinimumSize, InterfaceTypography.MaximumSize - InterfaceTypography.MinimumSize + 1)];

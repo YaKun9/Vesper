@@ -121,6 +121,36 @@
                 <target>Remove model</target>
             </segment>
         </unit>
+        <unit id="AiSettingsSaved">
+            <segment>
+                <source>AI 设置已保存</source>
+                <target>AI settings saved</target>
+            </segment>
+        </unit>
+        <unit id="About">
+            <segment>
+                <source>关于</source>
+                <target>About</target>
+            </segment>
+        </unit>
+        <unit id="AboutDescription">
+            <segment>
+                <source>管理多台 Linux 主机的 SSH 工作台，内置 SFTP 和可选的 AI 排障助手。</source>
+                <target>An SSH workspace for multiple Linux hosts with built-in SFTP and an optional AI troubleshooting assistant.</target>
+            </segment>
+        </unit>
+        <unit id="AboutVersion">
+            <segment>
+                <source>版本</source>
+                <target>Version</target>
+            </segment>
+        </unit>
+        <unit id="AboutLicense">
+            <segment>
+                <source>许可证</source>
+                <target>License</target>
+            </segment>
+        </unit>
         <unit id="ModelSave">
             <segment>
                 <source>保存更改</source>

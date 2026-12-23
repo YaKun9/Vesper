@@ -113,6 +113,7 @@ public partial class GlobalSettingsWindow : ArcWindow
         if (!catalog.Editing)
         {
             settings.OpenServiceCommand.Execute(next.Services.Single(item => item.ServiceId == settings.Ai.ServiceId));
+            Toast.Show(this, AppLangResources.Get(AppLangResourceKind.AiSettingsSaved), ToastKind.Success);
         }
     }
 
