@@ -17,7 +17,7 @@
   <a href="https://avaloniaui.net/"><img src="https://img.shields.io/badge/Avalonia-12-8B44AC" alt="Avalonia 12" /></a>
   <a href="docs/development.en.md#publish-a-native-aot-build"><img src="https://img.shields.io/badge/Native_AOT-Enabled-0EA5E9" alt="Native AOT enabled" /></a>
   <a href="docs/development.en.md#publish-a-native-aot-build"><img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-3F729B" alt="Windows, macOS and Linux" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-22A06B" alt="MIT License" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MITNC--1.1-22A06B" alt="MITNC-1.1 License" /></a>
 </p>
 
 <p align="center">

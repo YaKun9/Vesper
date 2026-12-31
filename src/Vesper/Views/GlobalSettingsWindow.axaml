@@ -579,7 +579,7 @@
                             <TextBlock Text="{loc:AppLangResource AboutVersion}" Classes="setting-title" />
                             <SelectableTextBlock Grid.Column="1" Text="{x:Static vm:GlobalSettingsViewModel.AppVersion}" HorizontalAlignment="Right" />
                             <TextBlock Grid.Row="1" Text="{loc:AppLangResource AboutLicense}" Classes="setting-title" />
-                            <TextBlock Grid.Row="1" Grid.Column="1" Text="MIT" HorizontalAlignment="Right" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="MITNC-1.1" HorizontalAlignment="Right" />
                         </Grid>
                     </Border>
                     <TextBlock Text="© 2026 YaKun9" Classes="setting-description" />

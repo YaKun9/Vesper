@@ -17,7 +17,7 @@
   <a href="https://avaloniaui.net/"><img src="https://img.shields.io/badge/Avalonia-12-8B44AC" alt="Avalonia 12" /></a>
   <a href="docs/development.md#发布-native-aot-版本"><img src="https://img.shields.io/badge/Native_AOT-Enabled-0EA5E9" alt="已启用 Native AOT" /></a>
   <a href="docs/development.md#发布-native-aot-版本"><img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-3F729B" alt="支持 Windows、macOS 和 Linux" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-22A06B" alt="MIT 许可证" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MITNC--1.1-22A06B" alt="MITNC-1.1 许可证" /></a>
 </p>
 
 <p align="center">
